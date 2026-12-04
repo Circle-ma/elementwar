@@ -1,7 +1,7 @@
 class_name TutorialUI
 extends RefCounted
 
-## ELEMENT WARS v4 - Beginner Onboarding & Field Manual UI Suite
+## ELEMENT WARS v5 - Beginner Onboarding & Field Manual UI Suite
 ## Builds: Welcome Launcher, Non-Blocking Coach Bar, 6-Lesson Picker,
 ## Lesson Complete Modal, and [H] 4-Tab Interactive Rules Codex.
 
@@ -181,14 +181,14 @@ func _build_welcome_overlay(parent: Control) -> void:
 	welcome_overlay.add_child(v)
 
 	var title := Label.new()
-	title.text = "✦  ELEMENT WARS v4 · 元素法則戰術  ✦"
+	title.text = "✦  ELEMENT WARS v5 · 萬物律動  ✦"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
 	v.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "零隨機確定性戰棋 ｜ 水油對稱相變 ｜ 四拍敵勢劫持 ｜ 雙刃封印物與序列晉升"
+	sub.text = "零隨機確定性戰棋 ｜ 水油對稱相變 ｜ 四拍裂隙伏擊 ｜ 雙刃封印物與序列晉升"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_size_override("font_size", 13)
 	sub.add_theme_color_override("font_color", Color(0.72, 0.84, 0.96))
@@ -521,7 +521,7 @@ func _build_codex_overlay(parent: Control) -> void:
 	var hdr := HBoxContainer.new()
 	v.add_child(hdr)
 	var title := Label.new()
-	title.text = "📘 ELEMENT WARS v4 · 隨身規則圖鑑（隨時按 [H] 查閱）"
+	title.text = "📘 ELEMENT WARS v5 · 隨身規則圖鑑（隨時按 [H] 查閱）"
 	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", Color(0.58, 0.88, 1.0))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -604,8 +604,8 @@ static func _codex_controls_text() -> String:
 		"[color=#ffe45c][b]■ 完整快捷鍵一覽[/b][/color]",
 		"• [b][1] / [2] / [3][/b]：切換卡爾（雷鑄士）／維拉（霜蝕師）／索爾（焚風者）",
 		"• [b][M][/b]：移動（每輪 1 次）　　[b][F][/b]：靈步（耗 1 靈能額外微調 1 格）",
-		"• [b][Q] / [W][/b]：英雄專屬雙主技　　[b][E][/b]：通用近身推擊　　[b][C][/b]：觸媒瓶（已行動時耗 1 靈可速投）",
-		"• [b][Shift][/b]：序列 8 靈能增幅 (+1 靈)　　[b][T][/b]：序列 7 延時符　　[b][L][/b]：序列 6 物質轉律",
+		"• [b][Q] / [W][/b]：英雄專屬雙主技　　[b][E][/b]：通用近身推擊　　[b][C][/b]：免費準備觸媒（0 行動、0 靈能、每英雄每輪限 1 次！）",
+		"• [b][Shift][/b]：序列 8 靈能增幅 (+1 靈)　　[b][T][/b]：序列 7 延時符 (1靈·免動·駐留2輪)　　[b][L][/b]：序列 6 轉律 (1靈·4格免動)",
 		"• [b][P][/b]：切換 Beat 3 世界脈搏預覽（查看風吹霧、火蔓延與液體下流軌跡）",
 		"• [b][Z][/b]：免費悔棋一步　　[b][R][/b]：重置本回合　　[b][Space][/b]：結束回合 → 世界脈搏 → 敵勢結算",
 		"• [b][H][/b]：開關本規則圖鑑　　[b][F11][/b]：切換全螢幕 (16:9)　　[b][F2][/b]：開關開發者沙盒關卡編輯器",
@@ -621,12 +621,12 @@ static func _codex_matter_text() -> String:
 		"",
 		"[color=#ff944d][b]■ 油系循環 (OIL · 液/固/氣)[/b][/color]",
 		"• [b]油面 (液)[/b]：可燃、滑面、沾染 [color=#ff944d]OILED 覆油[/color]；遇 [b]熱[/b] → 烈焰（每輪冒 [b]炭煙[/b]）；遇 [b]霜[/b] → 黏滯 [b]凝脂[/b]（煞停滑行）。",
-		"• [b]炭煙 (氣)[/b]：遮蔽視線且 [color=#ff6633][b]高度易爆！[/b][/color] 遭遇主動 [b]熱[/b] 或 [b]雷[/b] 立刻引爆 [b]4 格炭煙閃爆[/b]（全網 2 穿甲傷＋爆心外目標向外震飛 1 格！）。",
+		"• [b]炭煙 (氣)[/b]：遮蔽視線且 [color=#ff6633][b]高度易爆！[/b][/color] 遭遇主動 [b]熱[/b] 或 [b]雷[/b] 立刻引爆 [b]4 格炭煙閃爆[/b]（全網 2 穿甲傷、爆心易碎、外圍【力2震飛】連重甲也移位！）。",
 		"",
 		"[color=#ffe45c][b]■ 單槽沾染規則 (WET 與 OILED 互斥覆寫)[/b][/color]",
 		"• [b]WET 潮濕[/b]：導電；遇 [b]霜[/b] → 凍成 [b]活體冰雕 (FROZEN)[/b]（不打可跳過本輪；打破觸發 [b]+2 穿甲碎甲爆發[/b]）；遇 [b]熱[/b] → 蒸乾起水霧。",
-		"• [b]OILED 覆油[/b]：被推 [b]無視重型必滑行[/b]；遇 [b]熱[/b] → [b]油火爆燃 (2 穿甲＋冒煙)[/b]；遇 [b]霜[/b] → [b]凝脂定身 (ROOTED)[/b] 直接斷衝鋒！",
-		"• [b]雷 (SPARK) & 蝕 (BLIGHT)[/b]：首雷 0 傷蓄能 4 格導電網並斷蓄力、磁化金屬；雙雷引爆 [b]定向過載[/b]（2 穿甲，爆心暈眩、周圍震飛 1 格）。蝕剝甲 -1、賦予易碎，並讓敵人 Beat 4 攻推 -1！",
+		"• [b]OILED 覆油[/b]：被推 [b]無視重型必滑行[/b]；遇 [b]熱[/b] → [b]油火爆燃 (2 穿甲＋冒煙，可與熱震疊加！)[/b]；遇 [b]霜[/b] → [b]凝脂定身 (ROOTED)[/b] 直接斷衝鋒！",
+		"• [b]雷 (SPARK) & 蝕 (BLIGHT)[/b]：首雷 0 傷蓄能 4 格導電網並斷蓄力、磁化金屬；對已帶電網（含蓄電獵犬！）觸發 [b]定向過載[/b]（2 穿甲，爆心暈眩、周圍震飛 1 格）。蝕剝甲 -1、賦予易碎，並讓敵人 Beat 4 攻推 -1！",
 	])
 
 
@@ -636,9 +636,11 @@ static func _codex_beats_text() -> String:
 		"1. [color=#ff7a7a][b]Beat 1 敵勢鎖定[/b][/color]：敵人先移動（霜寒單位移動 -2），接著鎖定攻擊「座標」並顯示 #1 #2 編號紅線。",
 		"2. [color=#ffe45c][b]Beat 2 我方介入[/b][/color]：英雄自由移動、施技、推敵改道、遮擋視線或埋設延時符（全程可按 [Z] 悔棋）。",
 		"3. [color=#66d9ff][b]Beat 3 世界脈搏（早於敵人出手！）[/b][/color]：依序結算 ① 烈焰順風蔓延與燒毀木橋/木台 → ② 雲霧順風漂移 → ③ 液體往低處傾瀉 → ④ 蝕毒傷害與冰融。按 [P] 可提前預演！",
-		"4. [color=#ff7a7a][b]Beat 4 敵勢結算[/b][/color]：依 #1→#2 順序執行未失效意圖（攻擊不分敵我，推敵入刀口即觸發「借刀殺人」＋1 靈能！）。",
+		"4. [color=#ff7a7a][b]Beat 4 敵勢結算[/b][/color]：依 #1→#2 順序執行未失效意圖（狙擊手為直線射線，推位改道／插鐵楔擋槍／推敵借刀皆適用！）。",
+		"5. [color=#ff72aa][b]增援裂隙 (Spawn Portals)[/b][/color]：紅色裂隙代表下輪現身的敵軍！推敵／站人／釘鐵楔可 [b]堵門鎮壓[/b]（延遲 1 輪＋壓傷 1＋回饋 +1 靈能），燒斷裂隙木橋更可讓增援直接墜淵秒殺！",
 		"",
-		"[color=#99e6ff][b]■ 3D 高度與動能法則[/b][/color]",
+		"[color=#99e6ff][b]■ 3D 高度、氣候與動能法則[/b][/color]",
+		"• [b]三大氣候[/b]：溫帶（冰維持 3 脈衝）／ [color=#5ceeff]凜冬[/color]（冰面永不融化、火短命）／ [color=#ff9944]燥熱[/color]（烈焰燃料 +1、冰僅維持 1 脈衝）。",
 		"• [b]上坡成本[/b]：由高度 1 爬上 ▲2 高台需額外消耗 +1 移動力；高台遠程/投擲技能獲得 [b]+1 射程[/b]。",
 		"• [b]高度撞擊[/b]：將低地敵人推向 ▲2 高台側面觸發「撞高台」傷；從 ▲2 推落低地觸發 [b]高台墜撞[/b]（若目標易碎再引爆 +2 穿甲！）。",
 		"• [b]輕型 vs 重型[/b]：輕型受力 1 即移動；重型免疫力量 1 普通推擊，但 [b]冰面／覆油／磁軌牽引／增幅推擊(力2)[/b] 皆可推動重型！",
@@ -648,10 +650,10 @@ static func _codex_beats_text() -> String:
 static func _codex_sequences_relics_text() -> String:
 	var lines: PackedStringArray = [
 		"[color=#ffe45c][b]■ 序列晉升 (遠征每克復一關晉升 1 階，解鎖新法則)[/b][/color]",
-		"• [b]序列 9[/b]：基礎四動詞（熱／霜／雷／蝕）＋ 推擊 ＋ 觸媒速投 ＋ 靈步 [F]。",
-		"• [b]序列 8[/b]：解鎖 [color=#ffe45c][b][Shift] 靈能增幅[/b][/color]（耗 1 靈強化全技能範圍、推力或連擊）。",
-		"• [b]序列 7[/b]：解鎖 [color=#ffe45c][b][T] 延時符 (Overwatch)[/b][/color]（耗 1 靈與主行動預埋符陣，於敵方 Beat 4 踏入或出手時即時攔截）。",
-		"• [b]序列 6[/b]：解鎖 [color=#d68aff][b][L] 物質轉律[/b][/color]（每輪 1 次免主行動耗 1 靈：臨時賦予牆地導電、目標易碎、或血肉鍍金可磁吸！）。",
+		"• [b]序列 9[/b]：基礎四動詞（熱／霜／雷／蝕）＋ 推擊 ＋ 免費準備觸媒 [C] ＋ 靈步 [F]。",
+		"• [b]序列 8[/b]：解鎖 [color=#ffe45c][b][Shift] 靈能增幅[/b][/color]（耗 1 靈強化全技能範圍、導電 6 格延伸、推力或連擊）。",
+		"• [b]序列 7[/b]：解鎖 [color=#ffe45c][b][T] 延時符 (Overwatch)[/b][/color]（耗 1 靈、不佔主行動、駐留 2 輪！攔截衝鋒、驅離 AI 走位、或埋在增援裂隙上伏擊）。",
+		"• [b]序列 6[/b]：解鎖 [color=#d68aff][b][L] 物質轉律[/b][/color]（每輪 1 次免主行動耗 1 靈，於英雄 4 格內改寫材質：導電牆／易碎破壁／血肉鍍金磁吸！）。",
 		"",
 		"[color=#ffe45c][b]■ 六件雙刃封印物 (善用代價可化詛咒為武器)[/b][/color]",
 	]

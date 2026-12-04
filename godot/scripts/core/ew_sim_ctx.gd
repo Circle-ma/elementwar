@@ -1,8 +1,8 @@
 class_name EWSimCtx
 extends RefCounted
 
-## ELEMENT WARS v4 - Ephemeral Simulation Context & FIFO Event Queue
-## Isolated per simulate() invocation. Enforces bounded cascade depth & Flux economy.
+## ELEMENT WARS v5 - Ephemeral Simulation Context & FIFO Event Queue
+## Isolated per simulate() invocation. Enforces bounded cascade depth, Flux economy & No-Self-Overload.
 
 const EMERGENCE_FLUX_TAGS: Dictionary = {
 	"OVERLOAD": true,
@@ -19,6 +19,7 @@ const EMERGENCE_FLUX_TAGS: Dictionary = {
 	"FRIENDLY_FIRE": true,
 	"OVERWATCH_HIT": true,
 	"DROP_SLAM": true,
+	"SPAWN_BLOCK": true,
 }
 
 var state: EWState
@@ -31,6 +32,8 @@ var queue_ops_run: int = 0
 var major_tags: Dictionary = {}
 var overloaded_tiles: Dictionary = {}
 var flashover_tiles: Dictionary = {}
+var primed_spark_tiles: Dictionary = {} # Tiles newly charged in THIS cast (prevents 1-click self-overload!)
+var conductive_range_bonus: int = 0
 var active_actor_id: String = ""
 
 

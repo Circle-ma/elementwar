@@ -1,10 +1,10 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "meta": {
     "id": "bridge_ambush",
-    "title": "斷橋焚雷伏擊 (v4 自訂範例)",
-    "objective": "殲滅全部敵人（活用炭煙閃爆、蓄水缸滑撞、木偶築牆者燒毀與斷橋墜淵！）",
-    "hint": "範例 JSON 關卡：對(2,4)蓄水缸充雷→結冰成封雷冰塊→推向北方冰道撞敵；或點燃(5,3)油面生炭煙再引爆閃爆！",
+    "title": "斷橋焚雷伏擊 (v5 自訂範例)",
+    "objective": "殲滅全部敵人（活用炭煙閃爆、蓄水缸滑撞、橋上增援裂隙墜殺與木偶築牆者！）",
+    "hint": "範例 JSON v5 關卡：對(2,4)蓄水缸充雷→結冰成封雷冰塊→推向北方冰道撞敵；或燒斷(2,2)木橋讓橋上增援直接墜淵！",
     "max_rounds": 0,
     "require_objective_alive": false
   },
@@ -44,5 +44,8 @@
     { "preset": "IRON_KNIGHT", "id": "k_bridge", "pos": [2, 1] },
     { "preset": "SNIPER", "id": "sn_deck", "pos": [6, 1] },
     { "preset": "TIMBER_WARDEN", "id": "tw_east", "pos": [5, 2] }
+  ],
+  "pending_spawns": [
+    { "pos": [2, 2], "archetype": "ARSONIST", "id": "bridge_spawn_arson", "rounds_until": 1 }
   ]
 }

@@ -22,7 +22,7 @@ if not defined GODOT_EXE (
 
 if not defined GODOT_EXE (
   echo.
-  echo [ELEMENT WARS v4] 尚未找到 Godot 4.7+ 執行檔！
+  echo [ELEMENT WARS v5] 尚未找到 Godot 4.7+ 執行檔！
   echo 請先至 https://godotengine.org/download/windows/ 下載 Godot 4.7 (免安裝單檔)，
   echo 放進 Downloads 或設定 GODOT_BIN 後再雙擊 play_win.bat 即可遊玩。
   echo.

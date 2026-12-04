@@ -1,9 +1,9 @@
 class_name SandboxPanel
 extends PanelContainer
 
-## ELEMENT WARS v4 - Developer Sandbox Studio Panel
-## Brushes (Terrain/Surface/Air/Units + Metal/Wood/Gale Priest/Timber Warden),
-## Sequence Rank & Relic Builder (declarative!), Live EWConfig Tuning, & Diversity Bench.
+## ELEMENT WARS v5 - Developer Sandbox Studio Panel
+## Brushes (Terrain/Surface/Air/Units/Spawn Portals),
+## Sequence Rank & Relic Builder (declarative!), Live EWConfig Tuning, & 6-Axis Diversity Bench.
 
 signal state_modified()
 signal toggle_playtest_requested(enter_playtest: bool)
@@ -79,7 +79,9 @@ const UNIT_BRUSHES: Array[Dictionary] = [
 	{"cat": "BODY", "id": "WATER_TANK",    "label": "物·蓄水缸"},
 	{"cat": "BODY", "id": "ICE_BLOCK",     "label": "物·冰塊"},
 	{"cat": "BODY", "id": "IRON_SPIKE",    "label": "物·鐵楔"},
-	{"cat": "BODY", "id": "ERASE_BODY",    "label": "移除單位"},
+	{"cat": "BODY", "id": "SPAWN_ARSON",   "label": "裂隙·縱火"},
+	{"cat": "BODY", "id": "SPAWN_HOUND",   "label": "裂隙·獵犬"},
+	{"cat": "BODY", "id": "ERASE_BODY",    "label": "移除單位/裂隙"},
 ]
 
 
@@ -560,15 +562,15 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 				"WALL":
 					t.kind = EWTypes.TerrainKind.WALL; t.elevation = 2; t.material = EWTypes.TerrainMaterial.STONE
 					if c.body_id != "": state.remove_body(c.body_id)
-					c.surface = null; c.air = null
+					c.surface = null; c.air = null; state.overwatch_traps.erase(coord)
 				"WOOD_WALL":
 					t.kind = EWTypes.TerrainKind.WALL; t.elevation = 2; t.material = EWTypes.TerrainMaterial.WOOD; t.durability = 2
 					if c.body_id != "": state.remove_body(c.body_id)
-					c.surface = null; c.air = null
+					c.surface = null; c.air = null; state.overwatch_traps.erase(coord)
 				"PIT":
 					t.kind = EWTypes.TerrainKind.PIT; t.elevation = 0
 					if c.body_id != "": state.remove_body(c.body_id)
-					c.surface = null
+					c.surface = null; state.overwatch_traps.erase(coord)
 				"WATER_SRC":
 					t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 2; t.is_water_source = true
 					var ws := EWState.SurfaceLayer.new(); ws.substance = EWTypes.Substance.WATER; ws.phase = 0
@@ -608,9 +610,12 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 		"BODY":
 			if bid == "ERASE_BODY":
 				if c.body_id != "": state.remove_body(c.body_id)
-			else:
-				if c.terrain.kind == EWTypes.TerrainKind.WALL or c.terrain.kind == EWTypes.TerrainKind.PIT:
-					return false
+				for idx in range(state.pending_spawns.size() - 1, -1, -1):
+					if state.pending_spawns[idx].pos == coord:
+						state.pending_spawns.remove_at(idx)
+			elif bid == "SPAWN_ARSON" or bid == "SPAWN_HOUND":
+				_apply_spawn_brush(coord, bid)
+			elif c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT:
 				if c.body_id != "":
 					state.remove_body(c.body_id)
 				if bid in ["hero_kael", "hero_vela", "hero_sol"] and state.bodies.has(bid):
@@ -626,9 +631,27 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 						state.add_body(nb)
 						if nb.is_objective:
 							state.require_objective_alive = true
+			else:
+				return false
 
 	state.game_status = "PLAYING"
 	state_modified.emit()
+	return true
+
+
+func _apply_spawn_brush(coord: Vector2i, bid: String) -> bool:
+	var c := state.cell_at(coord)
+	if c.terrain.kind == EWTypes.TerrainKind.WALL or c.terrain.kind == EWTypes.TerrainKind.PIT:
+		return false
+	for idx in range(state.pending_spawns.size() - 1, -1, -1):
+		if state.pending_spawns[idx].pos == coord:
+			state.pending_spawns.remove_at(idx)
+	var sp := EWState.SpawnTelegraph.new()
+	sp.pos = coord
+	sp.archetype = "ARSONIST" if bid == "SPAWN_ARSON" else "STORM_HOUND"
+	sp.id = "sb_%s_%d_%d" % [sp.archetype.to_lower(), coord.x, coord.y]
+	sp.rounds_until = 1
+	state.pending_spawns.append(sp)
 	return true
 
 

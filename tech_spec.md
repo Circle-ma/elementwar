@@ -1,7 +1,7 @@
-# ELEMENT WARS v4：確定性系統架構與演算法規範
-### 模組化純函式模擬核心 × 宣告式資料驅動 × 15 條可驗證不變量
+# ELEMENT WARS v5：確定性系統架構與演算法規範
+### 模組化純函式模擬核心 × 宣告式資料驅動 × 17 條可驗證不變量
 
-> 本規範為 [manual.md](file:///Users/markma/projects/elementwars/manual.md) 的工程實作藍圖。所有實體特性、封印物規則、物件載體與平衡常數皆由 `EWTypes` 註冊表與 `EWConfig` 宣告注入，模擬核心嚴格拆分為零環狀依賴的單向 DAG 模組。
+> 本規範為 [manual.md](manual.md) 的工程實作藍圖；AI Agent 開發入口見 [AGENTS.md](AGENTS.md)。所有實體特性、封印物規則、物件載體與平衡常數皆由 `EWTypes` 註冊表與 `EWConfig` 宣告注入，模擬核心嚴格拆分為零環狀依賴的單向 DAG 模組。
 
 ---
 
@@ -15,39 +15,36 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 ```
 
 內部模組嚴格按單向依賴分層（絕對禁止反向引用）：
-1. `ew_types.gd` (`EWTypes`)：基礎列舉、座標工具、**宣告式註冊表（`RELICS`, `PROPS`, `SKILLS`, `ENEMIES`）**
+1. `ew_types.gd` (`EWTypes`)：基礎列舉、座標工具、**宣告式註冊表（`HEROES`, `RELICS`, `PROPS`, `SKILLS`, `ENEMIES`）**
 2. `ew_config.gd` (`EWConfig`)：隔離式平衡參數表（掛載於 `EWState`，禁止全局單例）
-3. `ew_state.gd` (`EWState`)：正規化四層網格、實體狀態與**通用規則衍生查詢（零硬編碼）**
-4. `ew_sim_ctx.gd` (`EWSimCtx`)：因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥
-5. `ew_queries.gd` (`EWQueries`)：純唯讀查詢（攀爬尋路、高地射程 `+1`、Bresenham 視線、導電/炭煙 BFS、磁力軸掃描、8 類意圖幾何預演）
-6. `ew_matter.gd` (`EWMatter`)：2×3 對稱物質相變、單槽沾染 (`WET`/`OILED`)、炭煙閃爆 (`Flashover`)、電容蓄能與方向震飛型過載、蝕毒腐蝕
+3. `ew_state.gd` (`EWState`)：正規化四層網格、實體狀態、`SpawnTelegraph` 與**通用規則衍生查詢（零硬編碼）**
+4. `ew_sim_ctx.gd` (`EWSimCtx`)：因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥、`primed_spark_tiles`
+5. `ew_queries.gd` (`EWQueries`)：純唯讀查詢（攀爬尋路、高地射程 `+1`、Bresenham 視線、直線狙擊射線、導電/炭煙 BFS、磁力軸掃描、9 類意圖幾何預演）
+6. `ew_matter.gd` (`EWMatter`)：2×3 對稱物質相變、單槽沾染 (`WET`/`OILED`)、可組合熱震、力 2 炭煙閃爆 (`Flashover`)、電容蓄能與方向震飛型過載、蝕毒腐蝕與資料驅動建構子
 7. `ew_kinetics.gd` (`EWKinetics`)：三介質動勢 (`STRIKE`/`GUST`/`MAGNET`)、台階碰撞與高台墜傷 (`Drop Slam`)、冰油滑行、資料驅動碎裂、`Overwatch` 延時觸發
-8. `ew_turn.gd` (`EWTurn`)：Beat 3 四步快照脈搏、Beat 4 依序敵勢結算、回合交界延後清理
-9. `ew_ai.gd` (`EWAI`)：Beat 1 霜寒/定身移動結算與共享規則 Utility AI
-10. `ew_sim.gd` (`EWSim`)：嚴格 Beat FSM 守衛、FIFO 佇列排空、序列 8/7/6 指令派遣、湧現招式命名
-11. `ew_scenarios.gd` (`EWScenarios`) & `ew_campaign.gd` (`EWCampaign`)：4 關遠征戰役、6 個湧現試煉與戰間封印物構築
-12. `ew_serializer.gd` (`EWSerializer`) & `ew_bot.gd` (`EWBot`)：v4 無損 JSON 編解碼（相容 v3）與策略多樣性基準評測
+8. `ew_turn.gd` (`EWTurn`)：Beat 3 四步快照脈搏、Beat 4 依序敵勢結算、回合交界延後清理與增援裂隙結算 (`resolve_pending_spawns`)
+9. `ew_ai.gd` (`EWAI`)：Beat 1 霜寒/定身移動結算與地形/深淵/延時符感知 Utility AI
+10. `ew_sim.gd` (`EWSim`)：嚴格 Beat FSM 守衛、FIFO 佇列排空、免費準備觸媒、序列 8/7/6 指令派遣、湧現招式命名
+11. `ew_scenarios.gd` (`EWScenarios`)、`ew_campaign.gd` (`EWCampaign`) & `ew_tutorial.gd` (`EWTutorial`)：4 關三大氣候遠征戰役、6 個湧現試煉、6 堂互動教學與戰間封印物構築
+12. `ew_serializer.gd` (`EWSerializer`) & `ew_bot.gd` (`EWBot`)：Schema v5 無損 JSON 編解碼（相容 v3/v4）與 6 軸策略多樣性基準評測
+13. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一無頭 CLI 與編輯器 MCP 的 AI 除錯、合法動作查詢、重播與參數掃描引擎
 
 ---
 
-## 2. 正規化 v4 資料模型
+## 2. 正規化 v5 資料模型
 
-### 2.1 新增關鍵列舉與狀態欄位
+### 2.1 關鍵列舉與狀態欄位
 - `Coating`: `NONE (0)` / `WET (1)` / `OILED (2)` —— 單槽互斥體表沾染。
-- `Verb`: `HEAT` / `FROST` / `SPARK` / `BLIGHT` —— 用於 `overwatch_traps` 延時符預埋。
-- `LawKind`: `CONDUCTIVE` / `BRITTLE` / `METALLIC` —— 用於序列 6 轉律。
-- `TerrainMaterial`: `STONE` / `WOOD` / `METAL`（刪除冗餘 `CRYSTAL`）。
-- `IntentKind`: 新增 `BUILD_WALL`（木偶築牆者）。
-- `BodyEntity` 新增與修正欄位：
-  - `coating: int`, `coating_rounds: int`（取代舊 `wet_rounds`）
-  - `chilled_rounds: int`（確保霜寒 `-2` 移動力**真正保留至次輪 Beat 1 敵人移動完畢**！）
-  - `rooted: bool`（凝脂纏足定身，取消移動與 `CHARGE`）
-  - `temp_metallic_rounds: int`（序列 6 轉律金屬化）
-  - 資料驅動載體欄位：`shatter_payload: String`, `shatter_radius: int`, `death_payload: String`, `solidifies_to_ice: bool`, `melts_to_water: bool`
-- `EWState` 新增欄位：
-  - `sequence_rank: int`（9..6，控制序列 8 增幅、序列 7 延時符、序列 6 轉律權限）
-  - `overwatch_traps: Dictionary`（`Vector2i -> { "caster_id": String, "verb": int }`）
-  - `law_rewrite_used: bool`（每輪限 1 次轉律）
+- `Verb`: `HEAT` / `FROST` / `SPARK` / `BLIGHT` —— 用於駐留 2 輪 `overwatch_traps` 延時符預埋。
+- `LawKind`: `CONDUCTIVE` / `BRITTLE` / `METALLIC` —— 用於序列 6 轉律（英雄 4 格範圍）。
+- `AmbientTemp`: `TEMPERATE`（冰 3 脈衝/燃料 2）、`FROST`（永冰/燃料 1）、`ARID`（冰 1 脈衝/燃料 +1）。
+- `IntentKind`: 全 9 類（含 `BUILD_WALL` 與雙態王 `BOSS_VENT_ERUPTION`；`RANGED_SNIPE` 採嚴格四向射線）。
+- `SpawnTelegraph`: `pos`, `archetype`, `id`, `hp_override`, `rounds_until` —— 預告增援裂隙，於 `ADVANCE_ROUND` 結算堵門穿甲壓傷／燒橋墜淵／延時伏擊。
+- `BodyEntity` 關鍵欄位：
+  - `coating`, `coating_rounds`, `chilled_rounds`, `rooted`, `temp_metallic_rounds`
+  - `catalyst_used_this_turn`（免費準備觸媒每英雄每輪限 1 次）
+- `EWState` 關鍵欄位：
+  - `sequence_rank`（9..6）、`overwatch_used_this_turn`、`overwatch_traps`（含 `ttl` 駐留回合）、`law_rewrite_used`、`pending_spawns`、`wave_schedule`、`ambient_temp`。
 
 ### 2.2 宣告式零硬編碼查詢
 `EWState` 不再出現任何 `if relic_ids.has("...")` 散落特例，所有性質皆由 `EWTypes.RELICS` 動態推導：
@@ -92,9 +89,9 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 
 ---
 
-## 4. 15 條自動化 Property-Based 不變量
+## 4. 17 條自動化 Property-Based 不變量
 
-`test_runner.gd` 每次隨機 Fuzz 後皆強制驗證以下 15 條不變量：
+`test_runner.gd` 每次隨機 Fuzz 後皆強制驗證以下 17 條不變量（140,900+ 斷言）：
 1. **無雙源真相**：`SurfaceLayer` 絕不出現 `WATER(+1)`。
 2. **純淨炭煙**：`SMOKE` 的 `spark` 與 `blight` 恆為 `0`。
 3. **封存絕緣**：`Ice` 表面絕不回報 `CONDUCTIVE`。
@@ -107,6 +104,8 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 10. **可終止性**：任何指令在 `MAX_CASCADE_DEPTH (16)` 與 `MAX_QUEUE_OPS (64)` 內終止。
 11. **合法 Beat FSM**：`state.beat` 恆為合法 4 拍之一。
 12. **單槽沾染互斥**：`coating` 為單一列舉值且與 `coating_rounds` 合法匹配。
-13. **延時符不入牆淵**：`overwatch_traps` 絕不懸掛在 `WALL` 或 `PIT` 之上。
+13. **延時符不入牆淵**：`overwatch_traps` 絕不懸掛在 `WALL` 或 `PIT` 之上（橋坍塌或木柵築牆時自動清除）。
 14. **序列界限合法**：`sequence_rank` 恆落於 `5..9`。
 15. **拍水守恆**：`STRIKE` 推擊非水源水面時，全場液態水格數絕不增加。
+16. **延時符駐留有效**：所有 `overwatch_traps` 之 `ttl >= 1`。
+17. **增援裂隙合法**：所有 `pending_spawns` 座標皆在界內、`rounds_until >= 1` 且為合法註冊敵型。

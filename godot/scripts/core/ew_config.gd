@@ -1,7 +1,7 @@
 class_name EWConfig
 extends RefCounted
 
-## ELEMENT WARS v4 - Pure Data Balance & Rules Configuration
+## ELEMENT WARS v5 - Pure Data Balance & Rules Configuration
 ## Attached to EWState (never a global singleton!) so UI tuning, parallel tests,
 ## and AI Agent parameter sweeps remain 100% isolated and deterministic.
 
@@ -20,10 +20,12 @@ var brittle_burst_damage: int = 2
 var overload_damage: int = 2
 var jolt_damage: int = 0
 var flashover_damage: int = 2
+var flashover_force: int = 2
 var oil_flare_damage: int = 2
 var heat_direct_damage: int = 1
 var shard_wave_damage: int = 1
 var pit_fall_damage: int = 3
+var spawn_block_damage: int = 1
 var burn_pulse_damage: int = 1
 var blight_pulse_damage: int = 1
 var blaze_flare_damage: int = 1
@@ -35,6 +37,7 @@ var blaze_fuel: int = 2
 var ice_decay_pulses: int = 3
 var brittle_duration: int = 2
 var coating_duration: int = 2
+var overwatch_duration: int = 2
 var boss_stagger_immunity: int = 1
 
 const PARAM_SPECS: Array[Dictionary] = [
@@ -46,6 +49,7 @@ const PARAM_SPECS: Array[Dictionary] = [
 	{"key": "overload_damage", "label": "雷網過載穿甲傷", "min": 0, "max": 6, "cat": "傷害數值"},
 	{"key": "jolt_damage", "label": "導電初擊電震傷", "min": 0, "max": 4, "cat": "傷害數值"},
 	{"key": "flashover_damage", "label": "炭煙閃爆穿甲傷", "min": 0, "max": 6, "cat": "傷害數值"},
+	{"key": "flashover_force", "label": "炭煙閃爆衝擊推力", "min": 1, "max": 3, "cat": "傷害數值"},
 	{"key": "oil_flare_damage", "label": "覆油爆燃穿甲傷", "min": 0, "max": 6, "cat": "傷害數值"},
 	{"key": "brittle_burst_damage", "label": "易碎碎甲爆發傷", "min": 0, "max": 6, "cat": "傷害數值"},
 	{"key": "collision_damage", "label": "撞牆／台階物理傷", "min": 0, "max": 4, "cat": "傷害數值"},
@@ -60,6 +64,7 @@ const PARAM_SPECS: Array[Dictionary] = [
 	{"key": "ice_decay_pulses", "label": "溫帶冰面壽命", "min": 1, "max": 8, "cat": "環境壽命"},
 	{"key": "brittle_duration", "label": "易碎持續回合", "min": 1, "max": 5, "cat": "環境壽命"},
 	{"key": "coating_duration", "label": "潮濕/覆油持續回合", "min": 1, "max": 5, "cat": "環境壽命"},
+	{"key": "overwatch_duration", "label": "延時符駐留回合", "min": 1, "max": 4, "cat": "環境壽命"},
 	{"key": "boss_stagger_immunity", "label": "首領抗踉蹌回合", "min": 0, "max": 3, "cat": "環境壽命"},
 ]
 
@@ -115,7 +120,7 @@ static func _all_keys() -> Array[String]:
 	var keys: Array[String] = []
 	for spec in PARAM_SPECS:
 		keys.append(spec["key"])
-	for extra in ["max_armor", "shard_wave_damage", "blaze_flare_damage"]:
+	for extra in ["max_armor", "shard_wave_damage", "blaze_flare_damage", "spawn_block_damage"]:
 		if not keys.has(extra):
 			keys.append(extra)
 	return keys

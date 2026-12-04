@@ -1,7 +1,7 @@
 class_name EWTurn
 extends RefCounted
 
-## ELEMENT WARS v4 - Beat 3 World Pulse, Beat 4 Enemy Execution & End-of-Round Cleanup
+## ELEMENT WARS v5 - Beat 3 World Pulse, Beat 4 Enemy Execution, Spawn Portals & Biome Cleanup
 ## Preserves Blight weaken through Beat 4 and Chill (-2 MP) into next round Beat 1!
 
 
@@ -36,9 +36,9 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 		var nc := state.cell_at(np)
 		if nc.surface != null and nc.surface.substance == EWTypes.Substance.OIL:
 			nc.surface.phase = 1
-			nc.surface.fuel = state.config.blaze_fuel
+			nc.surface.fuel = EWState.get_effective_blaze_fuel(state)
 		if nc.terrain.material == EWTypes.TerrainMaterial.WOOD:
-			nc.terrain.burning_fuel = state.config.blaze_fuel
+			nc.terrain.burning_fuel = EWState.get_effective_blaze_fuel(state)
 		ctx.emit("FIRE_SPREAD", {"pos": np, "text": "順風延燒"})
 
 	for fpos in fire_sources:
@@ -173,18 +173,19 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 		if EWState.has_relic_hook(b, "WET_SELF_CORRODE") and EWState.get_effective_coating(b) == EWTypes.Coating.WET:
 			EWMatter.apply_damage(ctx, b, 1, true, "CHALICE_CURSE")
 
-	if state.ambient_temp == EWTypes.AmbientTemp.TEMPERATE:
+	if state.ambient_temp != EWTypes.AmbientTemp.FROST:
+		var melt_step := 2 if state.ambient_temp == EWTypes.AmbientTemp.ARID else 1
 		for y in range(state.height):
 			for x in range(state.width):
 				var p := Vector2i(x, y)
 				var s := state.cell_at(p).surface
 				if s != null and EWState.is_sealed_surface(s):
-					s.ice_decay_pulses -= 1
+					s.ice_decay_pulses -= melt_step
 					if s.ice_decay_pulses <= 0:
 						var sp := s.spark
 						s.phase = 0
 						s.spark = 0
-						ctx.emit("PHASE_SHIFT", {"pos": p, "text": "冰面自然融解"})
+						ctx.emit("PHASE_SHIFT", {"pos": p, "text": "燥熱融冰" if melt_step > 1 else "冰面自然融解"})
 						if sp == 1:
 							EWMatter.trigger_overload(ctx, p, true)
 	EWKinetics.drain_queue(ctx)
@@ -208,13 +209,16 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 
 		var prev := EWQueries.compute_intent_preview(state, intent)
 		var boss_partial_pull: bool = bool(prev.get("partial_pull", false))
-		if not prev["active"] and not boss_partial_pull:
+		var boss_partial_vent: bool = bool(prev.get("partial_vent", false))
+		if not prev["active"] and not boss_partial_pull and not boss_partial_vent:
 			if state.bodies.has(intent.enemy_id):
 				ctx.emit("INTENT_SKIPPED", {"body_id": intent.enemy_id, "pos": state.bodies[intent.enemy_id].pos, "text": prev["reason"]})
 			continue
 
 		var enemy: EWState.BodyEntity = state.bodies[intent.enemy_id]
 		var weak_penalty := 1 if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
+		if weak_penalty > 0 and intent.damage > 0:
+			ctx.major_tags["BLIGHT_WEAKEN"] = true
 		var eff_dmg := maxi(0, intent.damage - weak_penalty)
 		var eff_force := maxi(0, intent.force - weak_penalty)
 		var tiles: Array = prev["tiles"]
@@ -269,10 +273,14 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 			EWTypes.IntentKind.RANGED_SNIPE:
 				for tpos in tiles:
 					var victim := state.body_at(tpos)
-					if victim != null and eff_dmg > 0:
+					if victim != null:
 						if victim.faction == EWTypes.Faction.ENEMY:
 							ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
-						EWMatter.apply_damage(ctx, victim, eff_dmg, false, "SNIPE")
+						if EWState.is_shatterable_prop(victim):
+							EWKinetics.shatter_prop(ctx, victim, intent.dir)
+						elif eff_dmg > 0:
+							EWMatter.apply_damage(ctx, victim, eff_dmg, false, "SNIPE")
+						break
 
 			EWTypes.IntentKind.FIREBOMB:
 				for tpos in tiles:
@@ -315,6 +323,23 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 							if v != null and eff_dmg > 0:
 								EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_SLAM")
 
+			EWTypes.IntentKind.BOSS_VENT_ERUPTION:
+				# Phase A: Always spills Oil on 4 adjacent cardinal tiles
+				for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+					var op := enemy.pos + EWTypes.dir_vec(d)
+					if state.in_bounds(op) and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.WALL:
+						EWMatter.splash_liquid(ctx, op, EWTypes.Substance.OIL, d)
+				if enemy.staggered:
+					ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：烈焰破招(僅噴油)！"})
+				else:
+					for tpos in tiles:
+						var v := state.body_at(tpos)
+						if v != null and eff_dmg > 0:
+							if v.faction == EWTypes.Faction.ENEMY:
+								ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
+							EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_VENT")
+						EWMatter.apply_thermal(ctx, tpos, +1)
+
 			EWTypes.IntentKind.WIND_SHIFT:
 				state.wind = intent.dir
 				ctx.emit("WIND_CHANGE", {"wind": state.wind, "pos": enemy.pos, "text": "敵方改風：" + EWTypes.DIR_NAMES[state.wind]})
@@ -342,6 +367,7 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 							ter.material = EWTypes.TerrainMaterial.WOOD
 							ter.durability = 2
 							state.cell_at(bp).surface = null
+							state.overwatch_traps.erase(bp)
 							ctx.emit("TERRAIN_BUILD", {"pos": bp, "text": "築起木柵"})
 
 		EWKinetics.drain_queue(ctx)
@@ -393,6 +419,7 @@ static func end_of_round_cleanup(ctx: EWSimCtx) -> void:
 		if b.faction == EWTypes.Faction.HERO:
 			b.moved_this_turn = false
 			b.acted_this_turn = false
+			b.catalyst_used_this_turn = false
 			b.free_wind_used = false
 
 	for y in range(state.height):
@@ -402,9 +429,119 @@ static func end_of_round_cleanup(ctx: EWSimCtx) -> void:
 				ter.temp_conductive_rounds -= 1
 			if ter.temp_brittle_rounds > 0:
 				ter.temp_brittle_rounds -= 1
-			var air := state.cell_at(Vector2i(x, y)).air
-			if air != null and air.temp_brittle_rounds > 0:
-				air.temp_brittle_rounds -= 1
 
 	state.law_rewrite_used = false
-	state.overwatch_traps.clear()
+	state.overwatch_used_this_turn = false
+	# Persistent Overwatch traps decay TTL instead of expiring immediately!
+	var expired_traps: Array[Vector2i] = []
+	for tp: Vector2i in state.overwatch_traps.keys():
+		var td: Dictionary = state.overwatch_traps[tp]
+		var ttl := int(td.get("ttl", 1)) - 1
+		if ttl <= 0:
+			expired_traps.append(tp)
+		else:
+			td["ttl"] = ttl
+	for tp in expired_traps:
+		state.overwatch_traps.erase(tp)
+
+
+static func resolve_pending_spawns(ctx: EWSimCtx) -> void:
+	var state := ctx.state
+	var remaining: Array[EWState.SpawnTelegraph] = []
+	for sp in state.pending_spawns:
+		if sp.rounds_until > 1:
+			var nxt_sp := sp.clone()
+			nxt_sp.rounds_until -= 1
+			remaining.append(nxt_sp)
+			continue
+		if not state.in_bounds(sp.pos):
+			continue
+		var c := state.cell_at(sp.pos)
+		if c.terrain.kind == EWTypes.TerrainKind.PIT:
+			ctx.award_reaction_flux("PIT_KILL", sp.pos)
+			ctx.emit("PIT_KILL", {"pos": sp.pos, "text": "增援墜入深淵！"})
+			continue
+		if c.terrain.kind == EWTypes.TerrainKind.WALL:
+			if c.terrain.durability > 0:
+				c.terrain.durability -= 1
+				if c.terrain.durability <= 0:
+					EWMatter.destroy_terrain(ctx, sp.pos)
+			var d_sp := sp.clone()
+			d_sp.rounds_until = 1
+			remaining.append(d_sp)
+			ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos)
+			ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "text": "牆垣封堵增援！"})
+			continue
+		var blocker := state.body_at(sp.pos)
+		if blocker != null:
+			var b_sp := sp.clone()
+			b_sp.rounds_until = 1
+			remaining.append(b_sp)
+			ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos)
+			ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "body_id": blocker.id, "text": "堵門鎮壓！"})
+			if EWState.is_shatterable_prop(blocker):
+				EWKinetics.shatter_prop(ctx, blocker, EWTypes.Dir.NONE)
+			else:
+				if state.config.spawn_block_damage > 0:
+					EWMatter.apply_damage(ctx, blocker, state.config.spawn_block_damage, true, "SPAWN_BLOCK", false)
+				if blocker.hp > 0 and EWState.is_collision_brittle(blocker):
+					EWMatter.trigger_brittle_burst(ctx, blocker)
+			EWKinetics.drain_queue(ctx)
+			continue
+
+		var eid := sp.id if (sp.id != "" and not state.bodies.has(sp.id)) else "wave_%s_r%d_%d_%d" % [sp.archetype.to_lower(), state.round, sp.pos.x, sp.pos.y]
+		var new_e := EWMatter.create_enemy_from_def(sp.archetype, eid, sp.pos, sp.hp_override)
+		state.add_body(new_e)
+		ctx.emit("SPAWN", {"pos": sp.pos, "body_id": new_e.id, "text": "增援現身：" + new_e.display_name})
+		EWKinetics.apply_step_on_tile(ctx, new_e, sp.pos)
+		if state.bodies.has(new_e.id) and new_e.hp > 0:
+			EWKinetics.check_overwatch_trigger(ctx, new_e, sp.pos)
+		EWKinetics.drain_queue(ctx)
+
+	state.pending_spawns = remaining
+
+	# Schedule new telegraphed waves for this round (or pull earliest wave forward if board is empty!)
+	var no_enemies_or_portals := state.get_enemies().is_empty() and state.pending_spawns.is_empty()
+	var pulled_early := false
+	var kept_waves: Array[Dictionary] = []
+	for w in state.wave_schedule:
+		var due := int(w.get("round", 99)) <= state.round
+		if not due and no_enemies_or_portals and not pulled_early:
+			due = true
+			pulled_early = true
+		if due:
+			for raw_s in w.get("spawns", []):
+				var spos: Vector2i = raw_s["pos"]
+				var safe_pos := _find_valid_spawn_tile(state, spos)
+				if safe_pos != Vector2i(-1, -1):
+					var nsp := EWState.SpawnTelegraph.new()
+					nsp.pos = safe_pos
+					nsp.archetype = String(raw_s.get("archetype", "ARSONIST"))
+					nsp.id = String(raw_s.get("id", ""))
+					nsp.hp_override = int(raw_s.get("hp", -1))
+					nsp.rounds_until = 1
+					state.pending_spawns.append(nsp)
+					var edef: Dictionary = EWTypes.ENEMIES.get(nsp.archetype, {})
+					ctx.emit("SPAWN_TELEGRAPH", {
+						"pos": safe_pos, "archetype": nsp.archetype,
+						"text": "裂隙預警：%s 下輪現身！" % String(edef.get("display_name", nsp.archetype))
+					})
+		else:
+			kept_waves.append(w)
+	state.wave_schedule = kept_waves
+
+
+static func _find_valid_spawn_tile(state: EWState, preferred: Vector2i) -> Vector2i:
+	if state.in_bounds(preferred):
+		var c := state.cell_at(preferred)
+		if c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT and state.find_pending_spawn_at(preferred) == null:
+			return preferred
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var p := preferred + Vector2i(dx, dy)
+				if state.in_bounds(p):
+					var c := state.cell_at(p)
+					if c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT and state.find_pending_spawn_at(p) == null:
+						return p
+	return Vector2i(-1, -1)

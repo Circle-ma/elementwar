@@ -1,7 +1,7 @@
 class_name EWMatter
 extends RefCounted
 
-## ELEMENT WARS v4 - Symmetric 2x3 Matter Engine, Coatings, Flashover, Capacitance & Blight
+## ELEMENT WARS v5 - Symmetric 2x3 Matter Engine, Coatings, Concussive Flashover, Capacitance & Blight
 ## Zero circular dependencies: emits kinetic knockbacks via ctx.enqueue().
 
 
@@ -70,8 +70,33 @@ static func handle_death(ctx: EWSimCtx, body: EWState.BodyEntity, source: String
 		oil.substance = EWTypes.Substance.OIL
 		var fiery_kill := source in ["HEAT", "BLAZE", "BLAZE_FLARE", "PULSE_BURN", "FLASHOVER", "OIL_FLARE"]
 		oil.phase = 1 if fiery_kill else 0
-		oil.fuel = ctx.state.config.blaze_fuel
+		oil.fuel = EWState.get_effective_blaze_fuel(ctx.state)
 		place_surface(ctx, pos, oil, EWTypes.Dir.NONE)
+
+
+static func create_hero_from_def(arch: String, pos: Vector2i, relics: Array[String] = [], spark: int = 0) -> EWState.BodyEntity:
+	var hdef: Dictionary = EWTypes.HEROES[arch]
+	var h := EWState.BodyEntity.new()
+	h.id = String(hdef["id"])
+	h.display_name = String(hdef["display_name"])
+	h.short_code = String(hdef["short_code"])
+	h.faction = EWTypes.Faction.HERO
+	h.archetype = arch
+	h.pos = pos
+	h.hp = int(hdef["hp"])
+	h.max_hp = int(hdef["hp"])
+	h.armor = int(hdef["armor"])
+	h.weight = int(hdef["weight"])
+	h.move_points = int(hdef["move_points"])
+	h.spark = spark
+	h.base_traits = (hdef["traits"] as Dictionary).duplicate()
+	for sk in hdef["skills"]:
+		h.skills.append(String(sk))
+	for rid in relics:
+		h.relic_ids.append(rid)
+		if EWTypes.RELICS.has(rid):
+			h.armor = mini(EWTypes.MAX_ARMOR, h.armor + int(EWTypes.RELICS[rid].get("armor_bonus", 0)))
+	return h
 
 
 static func create_prop_from_def(prop_key: String, id: String, pos: Vector2i) -> EWState.BodyEntity:
@@ -96,6 +121,25 @@ static func create_prop_from_def(prop_key: String, id: String, pos: Vector2i) ->
 	return p
 
 
+static func create_enemy_from_def(arch: String, id: String, pos: Vector2i, hp_override: int = -1) -> EWState.BodyEntity:
+	var edef: Dictionary = EWTypes.ENEMIES[arch]
+	var e := EWState.BodyEntity.new()
+	e.id = id
+	e.display_name = edef["display_name"]
+	e.short_code = edef["short_code"]
+	e.faction = EWTypes.Faction.ENEMY
+	e.archetype = arch
+	e.pos = pos
+	e.hp = hp_override if hp_override > 0 else int(edef["hp"])
+	e.max_hp = e.hp
+	e.armor = int(edef["armor"])
+	e.weight = int(edef["weight"])
+	e.move_points = int(edef["move_points"])
+	e.base_traits = (edef["traits"] as Dictionary).duplicate()
+	e.death_payload = String(edef["death_payload"])
+	return e
+
+
 static func destroy_terrain(ctx: EWSimCtx, pos: Vector2i) -> void:
 	if not ctx.state.in_bounds(pos):
 		return
@@ -106,6 +150,7 @@ static func destroy_terrain(ctx: EWSimCtx, pos: Vector2i) -> void:
 		ter.durability = -1
 		ter.burning_fuel = 0
 		ctx.state.cell_at(pos).surface = null
+		ctx.state.overwatch_traps.erase(pos)
 		ctx.emit("TERRAIN_BREAK", {"pos": pos, "text": "橋樑坍塌為深淵！"})
 		var b := ctx.state.body_at(pos)
 		if b != null:
@@ -202,7 +247,7 @@ static func apply_thermal(ctx: EWSimCtx, pos: Vector2i, delta: int) -> void:
 	# 4. TERRAIN LAYER (WOOD burning / extinguishing)
 	if cell.terrain.material == EWTypes.TerrainMaterial.WOOD and cell.terrain.kind != EWTypes.TerrainKind.PIT:
 		if delta == +1:
-			cell.terrain.burning_fuel = state.config.blaze_fuel
+			cell.terrain.burning_fuel = EWState.get_effective_blaze_fuel(state)
 			_emit_smoke(ctx, pos)
 			ctx.major_tags["BLAZE_FLARE"] = true
 			ctx.emit("PHASE_SHIFT", {"pos": pos, "text": "木質著火"})
@@ -259,7 +304,9 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 		ctx.emit("PHASE_SHIFT", {"pos": pos, "text": "水缸凍為冰塊"})
 		return
 
-	# Thermal Shock
+	# Thermal Shock (v5 Composable: no longer swallows Oil Flare / Wax Root on coated targets!)
+	var eff_coat := EWState.get_effective_coating(body)
+	var was_frozen := body.frozen
 	var is_cold := body.temp == -1 or body.chilled_rounds > 0 or body.frozen
 	var is_hot := body.temp == 1 or body.burning_rounds > 0
 	var is_shock := (delta == +1 and is_cold) or (delta == -1 and is_hot)
@@ -267,7 +314,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 		body.brittle_rounds = state.config.brittle_duration
 		ctx.award_reaction_flux("THERMAL_SHOCK", pos)
 		ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "熱震·易碎！"})
-		if delta == +1 and body.frozen:
+		if delta == +1 and was_frozen:
 			body.frozen = false
 			set_body_coating(body, EWTypes.Coating.WET, 1)
 			_emit_vapor(ctx, pos, 0, 0)
@@ -276,9 +323,27 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 			_emit_smoke(ctx, pos)
 		body.temp = 0
 		body.chilled_rounds = 0
+		if not was_frozen and eff_coat == EWTypes.Coating.OILED and body.hp > 0:
+			if delta == +1:
+				set_body_coating(body, EWTypes.Coating.NONE, 0)
+				if not EWState.has_relic_immunity(body, "BURN"):
+					body.burning_rounds = EWState.get_effective_blaze_fuel(state)
+					if state.config.oil_flare_damage > 0:
+						apply_damage(ctx, body, state.config.oil_flare_damage, true, "OIL_FLARE")
+				_emit_smoke(ctx, pos)
+				ctx.award_reaction_flux("OIL_FLARE", pos)
+				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "熱震油爆！"})
+			elif delta == -1:
+				set_body_coating(body, EWTypes.Coating.NONE, 0)
+				body.rooted = true
+				var wax_s := EWState.SurfaceLayer.new()
+				wax_s.substance = EWTypes.Substance.OIL
+				wax_s.phase = -1
+				place_surface(ctx, pos, wax_s, EWTypes.Dir.NONE)
+				ctx.award_reaction_flux("WAX_ROOT", pos)
+				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "熱震凝脂定身！"})
 		return
 
-	var eff_coat := EWState.get_effective_coating(body)
 	if delta == +1:
 		body.temp = 1
 		body.chilled_rounds = 0
@@ -290,7 +355,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 		elif eff_coat == EWTypes.Coating.OILED:
 			set_body_coating(body, EWTypes.Coating.NONE, 0)
 			if not EWState.has_relic_immunity(body, "BURN"):
-				body.burning_rounds = state.config.blaze_fuel
+				body.burning_rounds = EWState.get_effective_blaze_fuel(state)
 				if state.config.oil_flare_damage > 0:
 					apply_damage(ctx, body, state.config.oil_flare_damage, true, "OIL_FLARE")
 			_emit_smoke(ctx, pos)
@@ -301,7 +366,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 				apply_damage(ctx, body, state.config.heat_direct_damage, false, "HEAT")
 			var surf_is_oil := cell.surface != null and cell.surface.substance == EWTypes.Substance.OIL
 			if (b_traits.has("FLAMMABLE") or surf_is_oil) and not EWState.has_relic_immunity(body, "BURN"):
-				body.burning_rounds = state.config.blaze_fuel
+				body.burning_rounds = EWState.get_effective_blaze_fuel(state)
 				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "燃燒！"})
 	elif delta == -1:
 		body.temp = -1
@@ -354,16 +419,16 @@ static func _apply_thermal_to_surface(ctx: EWSimCtx, pos: Vector2i, cell: EWStat
 		elif s.substance == EWTypes.Substance.OIL:
 			if s.phase < 1:
 				s.phase = 1
-				s.fuel = state.config.blaze_fuel
+				s.fuel = EWState.get_effective_blaze_fuel(state)
 				_emit_smoke(ctx, pos)
 				ctx.major_tags["BLAZE_FLARE"] = true
 				ctx.emit("PHASE_SHIFT", {"pos": pos, "text": "烈焰點燃！"})
 			else:
-				s.fuel = state.config.blaze_fuel
+				s.fuel = EWState.get_effective_blaze_fuel(state)
 	elif delta == -1:
 		if s.substance == EWTypes.Substance.WATER and s.phase == 0:
 			s.phase = -1
-			s.ice_decay_pulses = state.config.ice_decay_pulses
+			s.ice_decay_pulses = EWState.get_effective_ice_decay(state)
 			var seal_txt := "封雷結冰！" if s.spark == 1 else ("封毒結冰" if s.blight == 1 else "結冰")
 			ctx.emit("PHASE_SHIFT", {"pos": pos, "text": seal_txt})
 		elif s.substance == EWTypes.Substance.OIL:
@@ -399,22 +464,26 @@ static func trigger_flashover(ctx: EWSimCtx, origin: Vector2i) -> void:
 		var c := state.cell_at(p)
 		if c.surface != null and c.surface.substance == EWTypes.Substance.OIL and c.surface.phase < 1:
 			c.surface.phase = 1
-			c.surface.fuel = state.config.blaze_fuel
+			c.surface.fuel = EWState.get_effective_blaze_fuel(state)
 		if c.terrain.material == EWTypes.TerrainMaterial.WOOD and c.terrain.kind != EWTypes.TerrainKind.PIT:
-			c.terrain.burning_fuel = state.config.blaze_fuel
+			c.terrain.burning_fuel = EWState.get_effective_blaze_fuel(state)
 		var tb := state.body_at(p)
 		if tb != null and not EWState.has_relic_immunity(tb, "FLASHOVER"):
 			if state.config.flashover_damage > 0:
 				apply_damage(ctx, tb, state.config.flashover_damage, true, "FLASHOVER")
 			if tb.hp > 0 and not EWState.has_relic_immunity(tb, "BURN"):
 				tb.burning_rounds = maxi(tb.burning_rounds, 1)
-			if tb.hp > 0 and p != origin:
-				var blast_dir := EWTypes.vec_to_dir(p - origin)
-				if blast_dir != EWTypes.Dir.NONE:
-					ctx.enqueue({
-						"op": "PUSH_BODY", "body_id": tb.id, "dir": blast_dir,
-						"force": 1, "medium": EWTypes.ImpulseMedium.STRIKE
-					})
+			if tb.hp > 0:
+				if p == origin:
+					tb.brittle_rounds = maxi(tb.brittle_rounds, state.config.brittle_duration)
+					ctx.emit("STATUS", {"pos": p, "body_id": tb.id, "text": "閃爆震脆！"})
+				else:
+					var blast_dir := EWTypes.vec_to_dir(p - origin)
+					if blast_dir != EWTypes.Dir.NONE:
+						ctx.enqueue({
+							"op": "PUSH_BODY", "body_id": tb.id, "dir": blast_dir,
+							"force": state.config.flashover_force, "medium": EWTypes.ImpulseMedium.STRIKE
+						})
 
 	ctx.cascade_depth -= 1
 
@@ -476,7 +545,7 @@ static func place_surface(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.Surfac
 
 	if existing.substance == EWTypes.Substance.OIL and incoming.substance == EWTypes.Substance.OIL and (existing.phase == 1 or incoming.phase == 1):
 		existing.phase = 1
-		existing.fuel = state.config.blaze_fuel
+		existing.fuel = EWState.get_effective_blaze_fuel(state)
 		var b := state.body_at(pos)
 		if b != null and state.config.blaze_flare_damage > 0 and not EWState.has_relic_immunity(b, "BURN"):
 			apply_damage(ctx, b, state.config.blaze_flare_damage, true, "BLAZE_FLARE")
@@ -565,8 +634,9 @@ static func apply_spark(ctx: EWSimCtx, origin: Vector2i) -> void:
 		ctx.cascade_depth -= 1
 		return
 
-	# 3. CONDUCTIVE NETWORK CHECK
-	var network := EWQueries.collect_conductive_network(state, origin, state.config.conductive_range)
+	# 3. CONDUCTIVE NETWORK CHECK (v5: No-Self-Overload on tiles freshly primed in THIS cast!)
+	var eff_cond_range := state.config.conductive_range + ctx.conductive_range_bonus
+	var network := EWQueries.collect_conductive_network(state, origin, eff_cond_range)
 	if network.is_empty():
 		ctx.emit("SPARK_FIZZLE", {"pos": origin, "text": "不導電"})
 		ctx.cascade_depth -= 1
@@ -574,7 +644,8 @@ static func apply_spark(ctx: EWSimCtx, origin: Vector2i) -> void:
 
 	var already_charged := false
 	for p in network:
-		if state.tile_has_active_spark(p):
+		var pkey := "%d,%d" % [p.x, p.y]
+		if state.tile_has_active_spark(p) and not ctx.primed_spark_tiles.has(pkey):
 			already_charged = true
 			break
 
@@ -583,6 +654,7 @@ static func apply_spark(ctx: EWSimCtx, origin: Vector2i) -> void:
 	else:
 		ctx.emit("SPARK_CHARGE", {"pos": origin, "tiles": network, "text": "導電蓄能"})
 		for p in network:
+			ctx.primed_spark_tiles["%d,%d" % [p.x, p.y]] = true
 			var c := state.cell_at(p)
 			if c.surface != null and EWState.get_surface_traits(c.surface).has("CONDUCTIVE"):
 				c.surface.spark = 1
@@ -611,7 +683,7 @@ static func trigger_overload(ctx: EWSimCtx, origin: Vector2i, force_origin: bool
 	ctx.cascade_depth += 1
 
 	var state := ctx.state
-	var network := EWQueries.collect_conductive_network(state, origin, state.config.conductive_range)
+	var network := EWQueries.collect_conductive_network(state, origin, state.config.conductive_range + ctx.conductive_range_bonus)
 	if force_origin and not network.has(origin):
 		network.push_front(origin)
 
@@ -694,12 +766,15 @@ static func apply_blight(ctx: EWSimCtx, pos: Vector2i, caster: EWState.BodyEntit
 	var b := state.body_at(pos)
 	if b != null and not EWState.is_immune_blight(b):
 		var tr := EWState.get_body_traits(b)
-		if b.armor > 0 or not tr.has("ORGANIC"):
-			if b.armor > 0:
-				b.armor -= 1
-				ctx.major_tags["CORRODE_BREAK"] = true
+		if b.armor > 0:
+			b.armor -= 1
+			ctx.major_tags["CORRODE_BREAK"] = true
 			b.brittle_rounds = state.config.brittle_duration
 			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "剝甲-1·易碎！"})
+		else:
+			b.brittle_rounds = state.config.brittle_duration
+			ctx.major_tags["CORRODE_BREAK"] = true
+			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "腐蝕易碎！"})
 		if tr.has("ORGANIC"):
 			b.blight = mini(EWTypes.MAX_BLIGHT, b.blight + 1)
 			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "蝕毒虛弱"})
@@ -716,6 +791,7 @@ static func cancel_channeling(ctx: EWSimCtx, enemy_id: String) -> void:
 		if it.enemy_id == enemy_id and is_chan and not it.cancelled:
 			it.cancelled = true
 			it.cancel_reason = "電震打斷蓄力"
+			ctx.major_tags["CHANNEL_BREAK"] = true
 			ctx.emit("INTENT_CANCEL", {"body_id": enemy_id, "text": "打斷蓄力！"})
 
 

@@ -1,7 +1,7 @@
 class_name EWTutorial
 extends RefCounted
 
-## ELEMENT WARS v4 - Interactive Beginner Tutorial Academy (6 Progressive Lessons)
+## ELEMENT WARS v5 - Interactive Beginner Tutorial Academy (6 Progressive Lessons)
 ## 100% pure data + stateless predicate evaluation. Runs on unmodified EWSim.
 ## Zero UI dependencies so every lesson can be deterministically verified headlessly.
 
@@ -41,10 +41,10 @@ static func get_lesson_list() -> Array[Dictionary]:
 			"id": "tut_04_oil_wind",
 			"index": 4,
 			"title": "第 4 課：油煙爆破與拖曳控風",
-			"subtitle": "凝脂定身斷衝鋒 · 按住拖曳控風 · [C] 速投觸媒 · 炭煙閃爆",
+			"subtitle": "凝脂定身斷衝鋒 · 按住拖曳控風 · [C] 免費觸媒 · 力2炭煙閃爆",
 			"est_time": "1 分鐘",
-			"tags": ["按住拖曳選向", "凝脂定身", "[C] 速投", "炭煙閃爆"],
-			"summary": "你已學會按住拖曳選向與油煙鏈：覆油遇霜定身斷衝鋒、遇熱爆燃、炭煙遇熱或雷引爆 4 格閃爆震飛！",
+			"tags": ["按住拖曳選向", "凝脂定身", "[C] 免費準備", "炭煙閃爆"],
+			"summary": "你已學會按住拖曳選向與油煙鏈：觸媒瓶皆為免費準備技，炭煙遇熱或雷引爆 4 格力2閃爆（連重甲也能震飛）！",
 		},
 		{
 			"id": "tut_05_blight_magnet",
@@ -99,107 +99,6 @@ static func build_lesson_state(lesson_id: String) -> EWState:
 	return st
 
 
-static func _make_hero_kael(pos: Vector2i, with_plate: bool = false, spark: int = 0) -> EWState.BodyEntity:
-	var h := EWState.BodyEntity.new()
-	h.id = "hero_kael"
-	h.display_name = "卡爾·雷鑄士"
-	h.short_code = "雷"
-	h.faction = EWTypes.Faction.HERO
-	h.archetype = "STORM_FORGER"
-	h.pos = pos
-	h.hp = 7
-	h.max_hp = 7
-	h.armor = 2 if with_plate else 1
-	h.weight = EWTypes.WeightClass.HEAVY
-	h.move_points = 3
-	h.spark = spark
-	h.base_traits = {"ORGANIC": true, "METALLIC": true, "CONDUCTIVE": true}
-	h.skills = ["ARC_LANCE", "RAIL_IMPULSE", "IRON_SPIKE"]
-	if with_plate:
-		h.relic_ids.append("LIGHTNING_PLATE")
-	return h
-
-
-static func _make_hero_vela(pos: Vector2i, with_chalice: bool = false) -> EWState.BodyEntity:
-	var h := EWState.BodyEntity.new()
-	h.id = "hero_vela"
-	h.display_name = "維拉·霜蝕師"
-	h.short_code = "霜"
-	h.faction = EWTypes.Faction.HERO
-	h.archetype = "FROST_ALCHEMIST"
-	h.pos = pos
-	h.hp = 5
-	h.max_hp = 5
-	h.armor = 0
-	h.weight = EWTypes.WeightClass.LIGHT
-	h.move_points = 4
-	h.base_traits = {"ORGANIC": true}
-	h.skills = ["RIME_SNAP", "VITRIOL_VIAL", "WATER_FLASK"]
-	if with_chalice:
-		h.relic_ids.append("GALVANIC_CHALICE")
-	return h
-
-
-static func _make_hero_sol(pos: Vector2i) -> EWState.BodyEntity:
-	var h := EWState.BodyEntity.new()
-	h.id = "hero_sol"
-	h.display_name = "索爾·焚風者"
-	h.short_code = "焚"
-	h.faction = EWTypes.Faction.HERO
-	h.archetype = "PYRO_GALE"
-	h.pos = pos
-	h.hp = 6
-	h.max_hp = 6
-	h.armor = 0
-	h.weight = EWTypes.WeightClass.LIGHT
-	h.move_points = 4
-	h.base_traits = {"ORGANIC": true}
-	h.skills = ["CINDER_SURGE", "GALE_SHIFT", "OIL_CASK"]
-	return h
-
-
-static func _set_pit(st: EWState, p: Vector2i) -> void:
-	var t := st.cell_at(p).terrain
-	t.kind = EWTypes.TerrainKind.PIT
-	t.elevation = 0
-
-
-static func _set_wall(st: EWState, p: Vector2i) -> void:
-	var t := st.cell_at(p).terrain
-	t.kind = EWTypes.TerrainKind.WALL
-	t.elevation = 2
-	t.material = EWTypes.TerrainMaterial.STONE
-	t.durability = -1
-
-
-static func _set_high(st: EWState, p: Vector2i) -> void:
-	var t := st.cell_at(p).terrain
-	t.kind = EWTypes.TerrainKind.FLOOR
-	t.elevation = 2
-
-
-static func _put_water(st: EWState, p: Vector2i, spark: int = 0) -> void:
-	var s := EWState.SurfaceLayer.new()
-	s.substance = EWTypes.Substance.WATER
-	s.phase = 0
-	s.spark = spark
-	st.cell_at(p).surface = s
-
-
-static func _put_oil(st: EWState, p: Vector2i) -> void:
-	var s := EWState.SurfaceLayer.new()
-	s.substance = EWTypes.Substance.OIL
-	s.phase = 0
-	st.cell_at(p).surface = s
-
-
-static func _put_smoke(st: EWState, p: Vector2i, life: int = 3) -> void:
-	var a := EWState.AirLayer.new()
-	a.kind = EWTypes.AirKind.SMOKE
-	a.lifespan = life
-	st.cell_at(p).air = a
-
-
 static func _add_intent(
 	st: EWState, enemy_id: String, order: int, kind: int, dir: int,
 	target_pos: Vector2i, dmg: int, force: int, rng: int, desc: String
@@ -229,12 +128,12 @@ static func _build_tut_01() -> EWState:
 	st.wind = EWTypes.Dir.NONE
 	st.flux = 0
 
-	_set_pit(st, Vector2i(4, 2))
-	_set_high(st, Vector2i(1, 1))
-	_set_high(st, Vector2i(2, 1))
+	EWScenarios._set_pit(st, Vector2i(4, 2))
+	EWScenarios._set_high(st, Vector2i(1, 1))
+	EWScenarios._set_high(st, Vector2i(2, 1))
 
-	st.add_body(_make_hero_kael(Vector2i(0, 2)))
-	st.add_body(_make_hero_sol(Vector2i(0, 1)))
+	st.add_body(EWScenarios._make_kael(Vector2i(0, 2)))
+	st.add_body(EWScenarios._make_sol(Vector2i(0, 1)))
 
 	var e_arson := EWScenarios.make_enemy("ARSONIST", "e_arson", Vector2i(3, 2), 4)
 	var e_sniper := EWScenarios.make_enemy("SNIPER", "e_sniper", Vector2i(2, 1), 1)
@@ -267,10 +166,10 @@ static func _build_tut_02() -> EWState:
 	br.durability = 1
 	br.burning_fuel = 1
 
-	_put_water(st, Vector2i(2, 1))
+	EWScenarios._put_water(st, Vector2i(2, 1))
 
-	st.add_body(_make_hero_sol(Vector2i(1, 1)))
-	st.add_body(_make_hero_vela(Vector2i(3, 3)))
+	st.add_body(EWScenarios._make_sol(Vector2i(1, 1)))
+	st.add_body(EWScenarios._make_vela(Vector2i(3, 3)))
 
 	var e_sniper := EWScenarios.make_enemy("SNIPER", "e_sniper", Vector2i(5, 1), 4)
 	var e_knight := EWScenarios.make_enemy("IRON_KNIGHT", "e_knight", Vector2i(4, 3), 7)
@@ -307,18 +206,18 @@ static func _build_tut_03() -> EWState:
 		Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2),
 		Vector2i(5, 1),
 	]:
-		_set_pit(st, p)
-	_put_water(st, Vector2i(3, 1))
-	_put_water(st, Vector2i(4, 1))
+		EWScenarios._set_pit(st, p)
+	EWScenarios._put_water(st, Vector2i(3, 1))
+	EWScenarios._put_water(st, Vector2i(4, 1))
 	st.add_body(EWScenarios.make_prop("IRON_PILLAR", "p_pillar", Vector2i(2, 1)))
 
 	# Bottom wet sniper corner with stone backstop wall
-	_put_water(st, Vector2i(2, 4))
-	_set_wall(st, Vector2i(3, 4))
+	EWScenarios._put_water(st, Vector2i(2, 4))
+	EWScenarios._set_wall(st, Vector2i(3, 4))
 
-	st.add_body(_make_hero_kael(Vector2i(1, 1)))
-	st.add_body(_make_hero_vela(Vector2i(2, 3)))
-	st.add_body(_make_hero_sol(Vector2i(1, 4)))
+	st.add_body(EWScenarios._make_kael(Vector2i(1, 1)))
+	st.add_body(EWScenarios._make_vela(Vector2i(2, 3)))
+	st.add_body(EWScenarios._make_sol(Vector2i(1, 4)))
 
 	var e_hound := EWScenarios.make_enemy("STORM_HOUND", "e_hound", Vector2i(3, 1), 2)
 	e_hound.coating = EWTypes.Coating.WET
@@ -352,14 +251,14 @@ static func _build_tut_04() -> EWState:
 	st.wind = EWTypes.Dir.W
 	st.flux = 0
 
-	_put_oil(st, Vector2i(3, 1))
-	_put_smoke(st, Vector2i(1, 3), 3)
-	_put_smoke(st, Vector2i(2, 3), 3)
-	_set_pit(st, Vector2i(5, 3))
+	EWScenarios._put_oil(st, Vector2i(3, 1))
+	EWScenarios._put_smoke(st, Vector2i(1, 3), 3)
+	EWScenarios._put_smoke(st, Vector2i(2, 3), 3)
+	EWScenarios._set_pit(st, Vector2i(5, 3))
 
-	st.add_body(_make_hero_sol(Vector2i(1, 2)))
-	st.add_body(_make_hero_vela(Vector2i(1, 1)))
-	st.add_body(_make_hero_kael(Vector2i(1, 4)))
+	st.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	st.add_body(EWScenarios._make_vela(Vector2i(1, 1)))
+	st.add_body(EWScenarios._make_kael(Vector2i(1, 4)))
 
 	var e_knight := EWScenarios.make_enemy("IRON_KNIGHT", "e_knight", Vector2i(3, 1), 7)
 	e_knight.coating = EWTypes.Coating.OILED
@@ -390,8 +289,8 @@ static func _build_tut_05() -> EWState:
 	st.flux = 0
 
 	# Kael starts off-row at (1,1) with spark=1 so Vela's Chalice spark won't premature-snap!
-	st.add_body(_make_hero_kael(Vector2i(1, 1), true, 1))
-	st.add_body(_make_hero_vela(Vector2i(3, 3), true))
+	st.add_body(EWScenarios._make_kael(Vector2i(1, 1), true, 1))
+	st.add_body(EWScenarios._make_vela(Vector2i(3, 3), true))
 
 	var e_knight := EWScenarios.make_enemy("IRON_KNIGHT", "e_knight", Vector2i(4, 2), 4)
 	st.add_body(e_knight)
@@ -413,24 +312,25 @@ static func _build_tut_06() -> EWState:
 	st.wind = EWTypes.Dir.NONE
 	st.flux = 3
 
-	_set_wall(st, Vector2i(2, 1))
-	_put_water(st, Vector2i(3, 1))
-	_put_water(st, Vector2i(2, 3))
-	_put_water(st, Vector2i(3, 3))
+	EWScenarios._set_wall(st, Vector2i(2, 1))
+	EWScenarios._put_water(st, Vector2i(3, 1))
+	EWScenarios._put_water(st, Vector2i(2, 3))
+	EWScenarios._put_water(st, Vector2i(3, 3))
 
-	st.add_body(_make_hero_kael(Vector2i(1, 1)))
-	st.add_body(_make_hero_vela(Vector2i(1, 3)))
+	st.add_body(EWScenarios._make_kael(Vector2i(1, 1)))
+	st.add_body(EWScenarios._make_vela(Vector2i(1, 3)))
 
 	var e_hound := EWScenarios.make_enemy("STORM_HOUND", "e_hound", Vector2i(3, 1), 2)
 	e_hound.coating = EWTypes.Coating.WET
 	e_hound.coating_rounds = 2
+	e_hound.spark = 1
 	var e_knight := EWScenarios.make_enemy("IRON_KNIGHT", "e_knight", Vector2i(3, 3), 4)
 	e_knight.coating = EWTypes.Coating.WET
 	e_knight.coating_rounds = 2
 	st.add_body(e_hound)
 	st.add_body(e_knight)
 
-	_add_intent(st, "e_hound", 1, EWTypes.IntentKind.CHANNEL_ARC, EWTypes.Dir.W, Vector2i(3, 1), 2, 0, 2, "隔牆蓄電 (石牆絕緣，需轉律導電!)")
+	_add_intent(st, "e_hound", 1, EWTypes.IntentKind.CHANNEL_ARC, EWTypes.Dir.W, Vector2i(3, 1), 2, 0, 2, "隔牆蓄電 (已帶⚡雷印1！轉律導通即逆電反噬)")
 	_add_intent(st, "e_knight", 2, EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, Vector2i(1, 3), 3, 2, 2, "涉水衝鋒 (沿 (2,3) 衝向維拉!)")
 	st.beat = EWTypes.Beat.PLAYER
 	return st
@@ -647,19 +547,19 @@ static func _steps_tut_04() -> Array[Dictionary]:
 		},
 		{
 			"check_id": "t4_quick_oil",
-			"instruction": "索爾本輪已行動，但剛賺了 1 靈能！按 [C] 火油瓶 [速投]，對 (3,3) 向右 (→) 潑油覆蓋兩名敵人！",
-			"why": "已行動英雄仍可消耗 1 靈能額外「速投觸媒瓶」；覆油 (OILED) 敵人遇熱爆燃、被推還會無視重型滑行！",
+			"instruction": "索爾本輪已行動，但觸媒瓶是免費準備技！按 [C] 火油瓶，對 (3,3) 向右 (→) 免費潑油覆蓋敵人！",
+			"why": "每位英雄每輪可免費使用 1 次 [C] 觸媒瓶（0 行動、0 靈能！），不論在主技能前鋪場或後補控皆無縫銜接！",
 			"hint_hero": "hero_sol",
 			"hint_action": "SKILL:OIL_CASK",
 			"focus_tiles": [Vector2i(3, 3)],
-			"focus_label": "速投潑油 →",
+			"focus_label": "免費潑油 →",
 			"arrow_from": Vector2i(3, 3),
 			"arrow_to": Vector2i(4, 3),
 		},
 		{
 			"check_id": "t4_flashover",
 			"instruction": "切 [3] 卡爾按 [Q] 弧槍點擊 (3,3) 炭煙，引爆 4 格「炭煙閃爆」斬縱火徒並震飛狙擊手墜淵！",
-			"why": "主動的「熱」或「雷」都能引爆連通炭煙：全網 2 穿甲並將爆心以外目標向外震飛 1 格！（水霧則可壓制炭煙）",
+			"why": "主動的「熱」或「雷」都能引爆連通炭煙：全網 2 穿甲、爆心易碎、外圍以【力2衝擊】震飛（連重甲也會移位）！",
 			"hint_hero": "hero_kael",
 			"hint_action": "SKILL:ARC_LANCE",
 			"focus_tiles": [Vector2i(3, 3)],
@@ -686,7 +586,7 @@ static func _steps_tut_05() -> Array[Dictionary]:
 		{
 			"check_id": "t5_align_kael",
 			"instruction": "切 [1] 卡爾（配戴《避雷鐵鎧》且已帶雷）按 [M]，向下移動 1 格至 (1,2) 與重騎士排成同軸！",
-			"why": "磁軌牽引可對 4 格內同軸的「磁化金屬」施力，完全無視重型抗推！",
+			"why": "注意《避雷鐵鎧》雖賦予 +1 甲與過載吸靈，代價是厚重鐵鎧移動力 -1（3→2格）且易受磁力拉扯！",
 			"hint_hero": "hero_kael",
 			"hint_action": "MOVE",
 			"focus_tiles": [Vector2i(1, 2)],
@@ -712,8 +612,8 @@ static func _steps_tut_06() -> Array[Dictionary]:
 	return [
 		{
 			"check_id": "t6_law_rewrite",
-			"instruction": "按 [L] 轉律（預設：導電轉律，不佔主行動！），點擊 (2,1) 絕緣石牆將其臨時轉為導電橋！",
-			"why": "序列 6 解鎖 [L] 轉律：每輪 1 次耗 1 靈能改寫法則（導電牆／易碎破壁／血肉鍍金磁吸），零行動消耗！",
+			"instruction": "按 [L] 轉律（預設：導電轉律，4格內不佔主行動！），點擊 (2,1) 絕緣石牆將其臨時轉為導電橋！",
+			"why": "序列 6 解鎖 [L] 轉律：每輪 1 次耗 1 靈能於英雄 4 格內改寫物理法則（導電牆／易碎破壁／鍍金磁吸），零行動消耗！",
 			"hint_hero": "hero_kael",
 			"hint_action": "REWRITE_LAW",
 			"focus_tiles": [Vector2i(2, 1)],
@@ -723,8 +623,8 @@ static func _steps_tut_06() -> Array[Dictionary]:
 		},
 		{
 			"check_id": "t6_empower_arc",
-			"instruction": "卡爾按 [Q] 弧槍 → 按 [Shift] 開啟「靈能增幅 (+1靈)」→ 點擊 (2,1) 導電石牆隔牆雙雷瞬爆！",
-			"why": "序列 8 解鎖 [Shift] 增幅！增幅弧槍連打目標與後方第 2 格，一招完成「隔牆蓄能 → 當場過載斬殺」並賺回 +1 靈！",
+			"instruction": "卡爾按 [Q] 弧槍 → 按 [Shift] 開啟「靈能增幅 (+1靈)」→ 點擊 (2,1) 導電石牆隔牆逆電反噬！",
+			"why": "序列 8 增幅弧槍可將導電傳導擴大至 6 格！蓄電獵犬本身已帶 ⚡雷印 1，隔牆導通立即引爆「逆電反噬」並賺回 +1 靈！",
 			"hint_hero": "hero_kael",
 			"hint_action": "SKILL_EMP:ARC_LANCE",
 			"focus_tiles": [Vector2i(2, 1)],
@@ -734,8 +634,8 @@ static func _steps_tut_06() -> Array[Dictionary]:
 		},
 		{
 			"check_id": "t6_overwatch",
-			"instruction": "切 [2] 維拉按 [T] 延時符·霜（序列 7 權能），在重騎士衝鋒必經的 (2,3) 埋設陷阱！",
-			"why": "序列 7 解鎖 [T] 延時符：在敵方 Beat 4 踏入或行動時即時觸發元素攔截；衝鋒中的潮濕重騎士踩霜會立刻被凍停！",
+			"instruction": "切 [2] 維拉按 [T] 延時符·霜（不佔主行動、駐留2輪！），在重騎士衝鋒必經的 (2,3) 埋設陷阱！",
+			"why": "序列 7 [T] 延時符僅耗 1 靈能不佔主行動，且可駐留 2 輪——不只攔截 Beat 4 衝鋒，更能預埋在敵方增援裂隙上伏擊！",
 			"hint_hero": "hero_vela",
 			"hint_action": "OVERWATCH",
 			"focus_tiles": [Vector2i(2, 3)],
@@ -902,16 +802,16 @@ static func _check_stuck(step: Dictionary, state: EWState) -> Dictionary:
 		hint = "💡 靈能不足以施放靈步！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
 	elif act == "REWRITE_LAW" and (state.law_rewrite_used or state.flux < 1):
 		hint = "💡 本輪轉律或靈能已用完！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
-	elif act == "OVERWATCH" and (h.acted_this_turn or state.flux < 1):
-		hint = "💡 行動或靈能不足以埋設延時符！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+	elif act == "OVERWATCH" and (state.overwatch_used_this_turn or state.flux < 1):
+		hint = "💡 本輪延時符或靈能已用完！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
 	elif act.begins_with("SKILL_EMP:") and (h.acted_this_turn or state.flux < 1):
 		hint = "💡 行動或靈能已耗盡！按 [Z] 悔棋 回到上一步（記得先開 [Shift] 增幅）！"
 	elif act.begins_with("SKILL:"):
 		var sid := act.substr(6)
 		var is_cat: bool = EWTypes.SKILLS.has(sid) and bool(EWTypes.SKILLS[sid]["is_catalyst"])
 		if is_cat:
-			if h.catalysts_left <= 0 or (h.acted_this_turn and state.flux < 1):
-				hint = "💡 觸媒瓶或速投靈能不足！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+			if h.catalysts_left <= 0 or h.catalyst_used_this_turn:
+				hint = "💡 免費觸媒瓶本輪已用完！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
 		elif h.acted_this_turn:
 			hint = "💡 這位英雄本輪行動已用完！按 [Z] 悔棋 回到上一步再試！"
 	return {"stuck": hint != "", "hint": hint}

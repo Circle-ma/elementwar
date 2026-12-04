@@ -1,9 +1,9 @@
 class_name BoardView
 extends Control
 
-## ELEMENT WARS v4 - Vector 2D Tactical Board Renderer & Drag-to-Aim Controller
-## Draws 3D elevation bevels, symmetric Water/Oil layers, Volatile Smoke vs Vapor,
-## Coating halos, Overwatch runes, Drag-to-Aim arrows, Smooth motion offsets & Flashover rings.
+## ELEMENT WARS v5 - Vector 2D Tactical Board Renderer & Drag-to-Aim Controller
+## Draws 3D elevation bevels, symmetric Water/Oil layers, Spawn Portals, Cardinal Sniper Rays,
+## Boss Vent Eruptions, Overwatch TTL runes, Drag-to-Aim arrows, Smooth motion offsets & Flashover rings.
 
 signal tile_hovered(coord: Vector2i)
 signal tile_clicked(coord: Vector2i, button_index: int)
@@ -205,6 +205,14 @@ func spawn_event_fx(events: Array) -> void:
 				_add_ring(ev.get("pos", Vector2i.ZERO), Color(1.0, 0.88, 0.35), tile_size * 1.1, 0.45)
 				_add_floater(ev.get("pos", Vector2i.ZERO), ev.get("text", "延時觸發!"), Color(1.0, 0.92, 0.42))
 				trigger_shake(6.0, 0.2)
+			"SPAWN_BLOCK", "SPAWN", "SPAWN_TELEGRAPH":
+				var sp_p: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(sp_p):
+					var scol := Color(1.0, 0.86, 0.32) if et == "SPAWN_BLOCK" else Color(0.95, 0.32, 0.58)
+					_add_ring(sp_p, scol, tile_size * 1.05, 0.45)
+					_add_floater(sp_p, String(ev.get("text", "")), scol)
+					if et == "SPAWN_BLOCK":
+						trigger_shake(5.5, 0.18)
 			"PHASE_SHIFT", "STATUS", "FIRE_SPREAD", "FLUX_GAIN", "INTENT_CANCEL", "OVERWATCH_SET", "LAW_REWRITE":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				var txt: String = ev.get("text", "")
@@ -308,7 +316,7 @@ func _draw() -> void:
 		var ty := board_origin.y + (y + 0.5) * tile_size + 4
 		draw_string(fnt, Vector2(board_origin.x - 18, ty), str(y), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.62, 0.72))
 
-	# Pass 1: Terrain, Surfaces & Overwatch Runes
+	# Pass 1: Terrain, Surfaces, Spawn Portals & Overwatch Runes
 	for y in range(state.height):
 		for x in range(state.width):
 			var p := Vector2i(x, y)
@@ -316,6 +324,7 @@ func _draw() -> void:
 			_draw_surface(p, state.cell_at(p))
 			if state.overwatch_traps.has(p):
 				_draw_overwatch_rune(p, state.overwatch_traps[p])
+	_draw_spawn_portals()
 
 	# Pass 2: Tactical Highlights
 	_draw_tactical_highlights()
@@ -447,10 +456,32 @@ func _draw_terrain(p: Vector2i, c: EWState.Cell) -> void:
 func _draw_overwatch_rune(p: Vector2i, trap: Dictionary) -> void:
 	var c := _tile_center(p)
 	var verb := int(trap.get("verb", 0))
+	var ttl := int(trap.get("ttl", 1))
 	var pulse := 1.0 + 0.08 * sin(anim_time * 5.5)
 	draw_arc(c, tile_size * 0.36 * pulse, 0, TAU, 24, Color(1.0, 0.86, 0.35, 0.88), 2.2)
 	var ico: String = String(EWTypes.VERB_ICONS.get(verb, "✦"))
-	draw_string(_get_font(), c + Vector2(-14, tile_size * 0.38), "延" + ico, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.92, 0.45))
+	draw_string(_get_font(), c + Vector2(-16, tile_size * 0.38), "延%s%d" % [ico, ttl], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.92, 0.45))
+
+
+func _draw_spawn_portals() -> void:
+	var fnt := _get_font()
+	for sp in state.pending_spawns:
+		if not state.in_bounds(sp.pos):
+			continue
+		var c := _tile_center(sp.pos)
+		var r := _tile_rect(sp.pos)
+		var pulse := 0.5 + 0.5 * sin(anim_time * 4.8 + float(sp.pos.x + sp.pos.y))
+		var blocked := state.body_at(sp.pos) != null
+		var col := Color(1.0, 0.84, 0.28) if blocked else Color(0.95, 0.26, 0.52)
+		draw_circle(c, tile_size * (0.28 + 0.05 * pulse), Color(col.r, col.g, col.b, 0.20 + 0.12 * pulse))
+		draw_arc(c, tile_size * (0.34 + 0.04 * pulse), 0, TAU, 24, Color(col.r, col.g, col.b, 0.88), 2.4)
+		draw_arc(c, tile_size * 0.22, anim_time * 2.2, anim_time * 2.2 + PI * 1.35, 16, Color(1.0, 0.72, 0.86, 0.78), 1.8)
+		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
+		var sc: String = String(edef.get("short_code", "敵"))
+		var tag := "🛡堵門!" if blocked else ("裂隙·%s" % sc)
+		var tag_pos := r.position + Vector2(4, 13)
+		draw_rect(Rect2(tag_pos - Vector2(2, 10), Vector2(tile_size - 6, 13)), Color(0.10, 0.04, 0.09, 0.88), true)
+		draw_string(fnt, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.92, 0.55) if blocked else Color(1.0, 0.65, 0.82))
 
 
 func _draw_surface(p: Vector2i, c: EWState.Cell) -> void:
@@ -623,9 +654,12 @@ func _draw_body(p: Vector2i, b: EWState.BodyEntity) -> void:
 	if eff_coat == EWTypes.Coating.WET: badges.append("濕")
 	elif eff_coat == EWTypes.Coating.OILED: badges.append("油")
 	if not badges.is_empty():
-		var b_str := " ".join(badges)
+		var shown: PackedStringArray = badges.slice(0, mini(3, badges.size()))
+		if badges.size() > 3:
+			shown.append("+%d" % (badges.size() - 3))
+		var b_str := " ".join(shown)
 		var pill_r := Rect2(r.position + Vector2(4, tile_size - 16), Vector2(tile_size - 8, 13))
-		draw_rect(pill_r, Color(0.05, 0.06, 0.09, 0.82), true)
+		draw_rect(pill_r, Color(0.05, 0.06, 0.09, 0.84), true)
 		var bcol := Color(1.0, 0.88, 0.35) if (b.stunned or b.spark == 1) else (Color(1.0, 0.55, 0.78) if b.brittle_rounds > 0 else Color(0.75, 0.94, 1.0))
 		draw_string(fnt, pill_r.position + Vector2(3, 10), b_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, bcol)
 
@@ -720,11 +754,34 @@ func _draw_enemy_intents() -> void:
 		var col := Color(0.35, 0.92, 0.52, 0.38) if will_cancel else Color(0.96, 0.22, 0.28, 0.28)
 		var line_col := Color(0.35, 0.95, 0.55, 0.85) if will_cancel else Color(1.0, 0.32, 0.36, 0.86)
 
-		for tp in tiles:
-			var r := _tile_rect(tp).grow(-4.0)
-			draw_rect(r, col, true)
-			draw_rect(r, line_col, false, 1.8)
-			draw_line(r.position, r.end, Color(line_col.r, line_col.g, line_col.b, 0.28), 1.0)
+		if it.kind == EWTypes.IntentKind.WIND_SHIFT:
+			var g_col := Color(0.35, 0.95, 0.55, 0.78) if will_cancel else Color(0.45, 0.90, 1.0, 0.65)
+			var wdv := Vector2(EWTypes.dir_vec(it.dir))
+			for tp in tiles:
+				var tc := _tile_center(tp)
+				_draw_arrow(tc - wdv * 10.0, tc + wdv * 12.0, g_col, 2.0)
+		elif it.kind == EWTypes.IntentKind.RANGED_SNIPE:
+			for tp in tiles:
+				var r := _tile_rect(tp).grow(-6.0)
+				draw_rect(r, Color(line_col.r, line_col.g, line_col.b, 0.14), true)
+			if not tiles.is_empty():
+				var last_tp: Vector2i = tiles[tiles.size() - 1]
+				draw_line(_tile_center(origin), _tile_center(last_tp), line_col, 2.6, true)
+				if state.body_at(last_tp) != null:
+					draw_arc(_tile_center(last_tp), tile_size * 0.32, 0, TAU, 20, line_col, 2.4)
+		elif it.kind == EWTypes.IntentKind.BOSS_VENT_ERUPTION:
+			var vcol := Color(0.35, 0.95, 0.55, 0.36) if will_cancel else Color(1.0, 0.48, 0.12, 0.34)
+			var vline := Color(0.35, 0.95, 0.55, 0.9) if will_cancel else Color(1.0, 0.65, 0.18, 0.92)
+			for tp in tiles:
+				var r := _tile_rect(tp).grow(-4.0)
+				draw_rect(r, vcol, true)
+				draw_rect(r, vline, false, 2.0)
+		else:
+			for tp in tiles:
+				var r := _tile_rect(tp).grow(-4.0)
+				draw_rect(r, col, true)
+				draw_rect(r, line_col, false, 1.8)
+				draw_line(r.position, r.end, Color(line_col.r, line_col.g, line_col.b, 0.28), 1.0)
 
 		if not tiles.is_empty():
 			if it.kind == EWTypes.IntentKind.WIND_SHIFT:
@@ -732,8 +789,9 @@ func _draw_enemy_intents() -> void:
 				draw_rect(Rect2(wbadge - Vector2(4, 11), Vector2(46, 15)), Color(0.16, 0.42, 0.56, 0.92), true)
 				draw_string(fnt, wbadge, "改風%s #%d" % [EWTypes.DIR_ARROWS[it.dir], it.order], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.95, 0.98, 1.0))
 			else:
-				var last_tp: Vector2i = tiles[tiles.size() - 1]
-				_draw_arrow(_tile_center(origin), _tile_center(last_tp), line_col, 2.2)
+				if it.kind != EWTypes.IntentKind.RANGED_SNIPE and it.kind != EWTypes.IntentKind.BOSS_VENT_ERUPTION:
+					var last_tp: Vector2i = tiles[tiles.size() - 1]
+					_draw_arrow(_tile_center(origin), _tile_center(last_tp), line_col, 2.2)
 				var badge_pos := _tile_rect(origin).position + Vector2(tile_size - 16, 15)
 				draw_circle(badge_pos, 9.0, Color(0.86, 0.16, 0.22) if not will_cancel else Color(0.16, 0.66, 0.34))
 				draw_string(fnt, badge_pos + Vector2(-6, 4), "#%d" % it.order, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
@@ -743,7 +801,7 @@ func _draw_enemy_intents() -> void:
 		if prev_state != null and after_prev.get("active", false):
 			var new_tiles: Array = after_prev["tiles"]
 			var new_origin: Vector2i = after_prev["origin"]
-			if new_origin != origin and not new_tiles.is_empty():
+			if (new_origin != origin or new_tiles != tiles) and not new_tiles.is_empty():
 				for ntp in new_tiles:
 					var nr := _tile_rect(ntp).grow(-5.0)
 					draw_rect(nr, Color(1.0, 0.78, 0.18, 0.35), true)
@@ -793,6 +851,13 @@ func _draw_pulse_preview_arrows() -> void:
 		var hc0 := _tile_center(hovered_tile)
 		var hdv := Vector2(EWTypes.dir_vec(hovered_aim_dir))
 		_draw_arrow(hc0, hc0 + hdv * tile_size * 0.62, Color(1.0, 0.92, 0.45, 0.78), 3.0)
+
+	for sp in next_st.pending_spawns:
+		if state.in_bounds(sp.pos) and next_st.body_at(sp.pos) != null and state.body_at(sp.pos) == null:
+			var sp_pos := _tile_rect(sp.pos).position + Vector2(2, -2)
+			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(0.16, 0.13, 0.04, 0.94), true)
+			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(1.0, 0.86, 0.30), false, 1.4)
+			draw_string(fnt, sp_pos, "🛡將堵門!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.94, 0.45))
 
 	for bid in state.bodies.keys():
 		var old_b: EWState.BodyEntity = state.bodies[bid]
@@ -873,6 +938,13 @@ func _draw_live_preview() -> void:
 		var hc0 := _tile_center(hovered_tile)
 		var hdv := Vector2(EWTypes.dir_vec(hovered_aim_dir))
 		_draw_arrow(hc0, hc0 + hdv * tile_size * 0.62, Color(1.0, 0.92, 0.45, 0.78), 3.0)
+
+	for sp in next_st.pending_spawns:
+		if state.in_bounds(sp.pos) and next_st.body_at(sp.pos) != null and state.body_at(sp.pos) == null:
+			var sp_pos := _tile_rect(sp.pos).position + Vector2(2, -2)
+			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(0.16, 0.13, 0.04, 0.94), true)
+			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(1.0, 0.86, 0.30), false, 1.4)
+			draw_string(fnt, sp_pos, "🛡將堵門!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.94, 0.45))
 
 	for bid in state.bodies.keys():
 		var old_b: EWState.BodyEntity = state.bodies[bid]

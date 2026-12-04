@@ -1,6 +1,6 @@
 extends SceneTree
 
-## ELEMENT WARS v4 - End-to-End UI, Expedition, Sequence 6/7, Drag-to-Aim & Sandbox Smoke Test
+## ELEMENT WARS v5 - End-to-End UI, Expedition, Sequence 6/7, Drag-to-Aim & Sandbox Smoke Test
 
 var passed: int = 0
 var failed: int = 0
@@ -23,7 +23,7 @@ func _run_all() -> void:
 	if _started:
 		return
 	_started = true
-	print("=== ELEMENT WARS v4 — UI, EXPEDITION & SANDBOX SMOKE TEST ===")
+	print("=== ELEMENT WARS v5 — UI, EXPEDITION & SANDBOX SMOKE TEST ===")
 
 	var ps: PackedScene = load("res://scenes/Main.tscn") as PackedScene
 	_assert(ps != null, "UI: Main.tscn loads cleanly")
@@ -61,11 +61,14 @@ func _run_all() -> void:
 	_assert(bv.show_pulse_preview and not bv.pulse_preview_result.is_empty(), "UI: [P] Pulse preview uses EWSim WORLD_PULSE")
 	btn_pulse.button_pressed = false
 
-	# 3. Execute Skill + Undo
+	# 3. Execute Skill + Undo (Note: in v5, Hound at (3,3) is live-charged so ARC_LANCE on (2,4) triggers Reverse-Arc Overload!)
+	var h_hp0: int = main.state.bodies["e_hound"].hp
 	main.call("_on_tile_clicked", Vector2i(2, 4), MOUSE_BUTTON_LEFT)
-	_assert(main.state.cell_at(Vector2i(2, 4)).surface.spark == 1, "UI: Click committed ARC_LANCE onto board")
+	_assert(main.state.bodies["hero_kael"].acted_this_turn and main.state.bodies["e_hound"].hp < h_hp0,
+		"UI: Click committed ARC_LANCE & triggered Reverse-Arc Overload on charging Hound")
 	main.call("_on_undo")
-	_assert(main.state.cell_at(Vector2i(2, 4)).surface.spark == 0, "UI: [Z] Undo cleanly reverted board state")
+	_assert(not main.state.bodies["hero_kael"].acted_this_turn and main.state.bodies["e_hound"].hp == h_hp0,
+		"UI: [Z] Undo cleanly reverted board state")
 
 	# 4. Expedition Mode Start + Sequence 7/6 UI + Relic Draft Flow
 	main.call("start_expedition")
@@ -100,7 +103,8 @@ func _run_all() -> void:
 	bv.tile_drag_aimed.emit(Vector2i(2, 5), EWTypes.Dir.S)
 	_assert(int(main.get("chosen_dir")) == EWTypes.Dir.S, "UI: Drag-to-Aim updated chosen_dir to S")
 	bv.tile_drag_released.emit(Vector2i(2, 5), EWTypes.Dir.S)
-	_assert(main.state.bodies["hero_vela"].acted_this_turn, "UI: Drag release committed directional skill")
+	_assert(main.state.bodies["hero_vela"].catalyst_used_this_turn and not main.state.bodies["hero_vela"].acted_this_turn,
+		"UI: Drag release committed FREE-ACTION WATER_FLASK without consuming Main Action!")
 
 	# Test End Turn Button Hover Preview (Combined Beat 3 + Beat 4)
 	main.set("end_turn_hovered", true)

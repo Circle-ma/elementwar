@@ -1,7 +1,7 @@
 class_name EWState
 extends RefCounted
 
-## ELEMENT WARS v4 - Normalized Orthogonal Data Model & Declarative Derived Queries
+## ELEMENT WARS v5 - Normalized Orthogonal Data Model & Declarative Derived Queries
 ## Strictly zero dual-source-of-truth & zero relic/prop archetype hardcoding.
 
 class TerrainLayer extends RefCounted:
@@ -51,7 +51,6 @@ class AirLayer extends RefCounted:
 	var spark: int = 0 # 0..1 (ONLY VAPOR)
 	var blight: int = 0 # 0..1 (ONLY VAPOR)
 	var lifespan: int = 3
-	var temp_brittle_rounds: int = 0
 
 	func clone() -> AirLayer:
 		var a := AirLayer.new()
@@ -59,8 +58,24 @@ class AirLayer extends RefCounted:
 		a.spark = spark
 		a.blight = blight
 		a.lifespan = lifespan
-		a.temp_brittle_rounds = temp_brittle_rounds
 		return a
+
+
+class SpawnTelegraph extends RefCounted:
+	var pos: Vector2i = Vector2i.ZERO
+	var archetype: String = "ARSONIST"
+	var id: String = ""
+	var hp_override: int = -1
+	var rounds_until: int = 1 # 1 = emerges at start of next round!
+
+	func clone() -> SpawnTelegraph:
+		var sp := SpawnTelegraph.new()
+		sp.pos = pos
+		sp.archetype = archetype
+		sp.id = id
+		sp.hp_override = hp_override
+		sp.rounds_until = rounds_until
+		return sp
 
 
 class BodyEntity extends RefCounted:
@@ -105,6 +120,7 @@ class BodyEntity extends RefCounted:
 	var move_points: int = 3
 	var moved_this_turn: bool = false
 	var acted_this_turn: bool = false
+	var catalyst_used_this_turn: bool = false
 	var catalysts_left: int = 2
 	var free_wind_used: bool = false
 	var is_objective: bool = false
@@ -146,6 +162,7 @@ class BodyEntity extends RefCounted:
 		b.move_points = move_points
 		b.moved_this_turn = moved_this_turn
 		b.acted_this_turn = acted_this_turn
+		b.catalyst_used_this_turn = catalyst_used_this_turn
 		b.catalysts_left = catalysts_left
 		b.free_wind_used = free_wind_used
 		b.is_objective = is_objective
@@ -216,7 +233,10 @@ var wind: int = EWTypes.Dir.NONE
 var flux: int = 1
 var sequence_rank: int = 8 # 9=Base, 8=Empower, 7=Overwatch, 6=Law Rewrite
 var law_rewrite_used: bool = false
-var overwatch_traps: Dictionary = {} # Vector2i -> { "caster_id": String, "verb": int }
+var overwatch_used_this_turn: bool = false
+var overwatch_traps: Dictionary = {} # Vector2i -> { "caster_id": String, "verb": int, "ttl": int }
+var pending_spawns: Array[SpawnTelegraph] = []
+var wave_schedule: Array[Dictionary] = [] # [{ "round": int, "spawns": [{ "pos": Vector2i, "archetype": String, "id": String, "hp": int }] }]
 var ambient_temp: int = EWTypes.AmbientTemp.TEMPERATE
 var config: EWConfig = EWConfig.new()
 var grid: Array = []
@@ -238,6 +258,8 @@ func init_empty(w: int = 8, h: int = 8) -> void:
 	bodies.clear()
 	intents.clear()
 	overwatch_traps.clear()
+	pending_spawns.clear()
+	wave_schedule.clear()
 
 
 func clone() -> EWState:
@@ -256,6 +278,7 @@ func clone() -> EWState:
 	st.flux = flux
 	st.sequence_rank = sequence_rank
 	st.law_rewrite_used = law_rewrite_used
+	st.overwatch_used_this_turn = overwatch_used_this_turn
 	st.ambient_temp = ambient_temp
 	st.config = config.clone() if config != null else EWConfig.new()
 	st.game_status = game_status
@@ -265,6 +288,14 @@ func clone() -> EWState:
 	for tp: Vector2i in overwatch_traps.keys():
 		var td: Dictionary = overwatch_traps[tp]
 		st.overwatch_traps[tp] = td.duplicate()
+
+	st.pending_spawns = []
+	for sp in pending_spawns:
+		st.pending_spawns.append(sp.clone())
+
+	st.wave_schedule = []
+	for w in wave_schedule:
+		st.wave_schedule.append(w.duplicate(true))
 
 	st.grid = []
 	for y in range(height):
@@ -358,8 +389,6 @@ static func get_air_traits(a: AirLayer) -> Dictionary:
 		t["CONDUCTIVE"] = true
 	elif a.kind == EWTypes.AirKind.SMOKE:
 		t["VOLATILE"] = true
-	if a.temp_brittle_rounds > 0:
-		t["BRITTLE"] = true
 	return t
 
 
@@ -458,6 +487,39 @@ static func extra_push_distance(b: BodyEntity) -> int:
 	return extra
 
 
+static func get_relic_move_delta(b: BodyEntity) -> int:
+	if b == null:
+		return 0
+	var delta := 0
+	for rid in b.relic_ids:
+		if EWTypes.RELICS.has(rid):
+			delta += int(EWTypes.RELICS[rid].get("move_delta", 0))
+	return delta
+
+
+static func get_effective_blaze_fuel(st: EWState) -> int:
+	var base := st.config.blaze_fuel if st.config != null else 2
+	if st.ambient_temp == EWTypes.AmbientTemp.ARID:
+		return base + 1
+	if st.ambient_temp == EWTypes.AmbientTemp.FROST:
+		return maxi(1, base - 1)
+	return base
+
+
+static func get_effective_ice_decay(st: EWState) -> int:
+	var base := st.config.ice_decay_pulses if st.config != null else 3
+	if st.ambient_temp == EWTypes.AmbientTemp.ARID:
+		return 1
+	return base
+
+
+func find_pending_spawn_at(pos: Vector2i) -> SpawnTelegraph:
+	for sp in pending_spawns:
+		if sp.pos == pos:
+			return sp
+	return null
+
+
 static func is_sealed_surface(s: SurfaceLayer) -> bool:
 	return s != null and s.substance == EWTypes.Substance.WATER and s.phase == -1
 
@@ -552,8 +614,8 @@ func get_enemies() -> Array[BodyEntity]:
 
 func compute_hash() -> int:
 	var parts: PackedStringArray = []
-	parts.append("R%dB%dW%dF%dQ%dL%dS%sC[%s]" % [
-		round, beat, wind, flux, sequence_rank, int(law_rewrite_used), game_status,
+	parts.append("R%dB%dW%dF%dQ%dL%dO%dA%dS%sC[%s]" % [
+		round, beat, wind, flux, sequence_rank, int(law_rewrite_used), int(overwatch_used_this_turn), ambient_temp, game_status,
 		config.compute_hash_str() if config != null else ""
 	])
 	var tkeys := overwatch_traps.keys()
@@ -562,7 +624,12 @@ func compute_hash() -> int:
 	)
 	for tp: Vector2i in tkeys:
 		var td: Dictionary = overwatch_traps[tp]
-		parts.append("OW:%d,%d=%s:%d" % [tp.x, tp.y, String(td.get("caster_id", "")), int(td.get("verb", 0))])
+		parts.append("OW:%d,%d=%s:%d:%d" % [
+			tp.x, tp.y, String(td.get("caster_id", "")), int(td.get("verb", 0)), int(td.get("ttl", 1))
+		])
+	for sp in pending_spawns:
+		parts.append("SP:%d,%d=%s:%s:%d" % [sp.pos.x, sp.pos.y, sp.id, sp.archetype, sp.rounds_until])
+	parts.append("WS:%d" % wave_schedule.size())
 
 	for y in range(height):
 		for x in range(width):
@@ -575,7 +642,7 @@ func compute_hash() -> int:
 				]
 			var a_str := "-"
 			if c.air != null:
-				a_str = "%d:%d:%d:%d:%d" % [c.air.kind, c.air.spark, c.air.blight, c.air.lifespan, c.air.temp_brittle_rounds]
+				a_str = "%d:%d:%d:%d" % [c.air.kind, c.air.spark, c.air.blight, c.air.lifespan]
 			parts.append("%d,%d=%d/%d/%d/%d/%d/%d|%s|%s|%s" % [
 				x, y, c.terrain.kind, c.terrain.elevation, c.terrain.durability,
 				c.terrain.burning_fuel, c.terrain.temp_conductive_rounds, c.terrain.temp_brittle_rounds,
@@ -585,10 +652,10 @@ func compute_hash() -> int:
 	bkeys.sort()
 	for k in bkeys:
 		var b: BodyEntity = bodies[k]
-		parts.append("B:%s@%d,%d:hp%d/%d:ar%d:t%d:ch%d:bu%d:co%d/%d:fr%d:rt%d:st%d:sg%d:si%d:br%d:tm%d:sp%d:bl%d:m%d:a%d" % [
+		parts.append("B:%s@%d,%d:hp%d/%d:ar%d:t%d:ch%d:bu%d:co%d/%d:fr%d:rt%d:st%d:sg%d:si%d:br%d:tm%d:sp%d:bl%d:m%d:a%d:cu%d:cl%d" % [
 			b.id, b.pos.x, b.pos.y, b.hp, b.max_hp, b.armor, b.temp, b.chilled_rounds, b.burning_rounds,
 			b.coating, b.coating_rounds, int(b.frozen), int(b.rooted), int(b.stunned), int(b.staggered),
 			b.stagger_immune_rounds, b.brittle_rounds, b.temp_metallic_rounds, b.spark, b.blight,
-			int(b.moved_this_turn), int(b.acted_this_turn)
+			int(b.moved_this_turn), int(b.acted_this_turn), int(b.catalyst_used_this_turn), b.catalysts_left
 		])
 	return "|".join(parts).hash()

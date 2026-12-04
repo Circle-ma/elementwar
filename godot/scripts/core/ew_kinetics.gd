@@ -1,7 +1,7 @@
 class_name EWKinetics
 extends RefCounted
 
-## ELEMENT WARS v4 - Unified Impulse, Elevation Collision/Drop-Slam, Sliding, Shatter & Overwatch
+## ELEMENT WARS v5 - Unified Impulse, Elevation Collision/Drop-Slam, Sliding, Shatter & Overwatch
 ## Also hosts drain_queue() so all queued kinetic/matter/pit events execute in strict FIFO order.
 
 
@@ -67,10 +67,10 @@ static func apply_impulse(ctx: EWSimCtx, pos: Vector2i, dir: int, force: int, me
 					var nc := state.cell_at(nxt)
 					if nc.surface != null and nc.surface.substance == EWTypes.Substance.OIL and nc.surface.phase < 1:
 						nc.surface.phase = 1
-						nc.surface.fuel = state.config.blaze_fuel
+						nc.surface.fuel = EWState.get_effective_blaze_fuel(state)
 						ctx.emit("PHASE_SHIFT", {"pos": nxt, "text": "風助火勢"})
 					elif nc.terrain.material == EWTypes.TerrainMaterial.WOOD and nc.terrain.kind != EWTypes.TerrainKind.PIT:
-						nc.terrain.burning_fuel = state.config.blaze_fuel
+						nc.terrain.burning_fuel = EWState.get_effective_blaze_fuel(state)
 						ctx.emit("PHASE_SHIFT", {"pos": nxt, "text": "風燃木構"})
 			var b := state.body_at(pos)
 			if b != null:

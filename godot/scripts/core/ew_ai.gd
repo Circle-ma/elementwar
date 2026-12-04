@@ -1,8 +1,9 @@
 class_name EWAI
 extends RefCounted
 
-## ELEMENT WARS v4 - Beat 1 Shared-World Utility AI
-## Applies chilled_rounds (-2 MP) and rooted (0 MP) faithfully, then clears chill after movement.
+## ELEMENT WARS v5 - Beat 1 Shared-World Utility AI
+## Terrain/Pit/Overwatch-aware positioning, Cardinal Sniper Ray, Charging Storm Hound,
+## Smart Timber Warden & 2-Phase Boss Furnace cycle.
 
 
 static func generate_telegraphs(state: EWState, ctx: EWSimCtx = null) -> void:
@@ -46,6 +47,9 @@ static func generate_telegraphs(state: EWState, ctx: EWSimCtx = null) -> void:
 				intent.order = order_idx
 				order_idx += 1
 				state.intents.append(intent)
+				# Storm Hound actively charges itself when locking CHANNEL_ARC (hijackable by 1 Spark!)
+				if intent.kind == EWTypes.IntentKind.CHANNEL_ARC and not EWState.is_immune_spark(enemy):
+					enemy.spark = 1
 
 
 static func _ai_priority(arch: String) -> int:
@@ -105,12 +109,22 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 		elif c.surface.blight == 1 and EWState.get_body_traits(enemy).has("ORGANIC"):
 			score -= 15
 	if c.terrain.burning_fuel > 0:
-		score -= 32
+		score -= 48 if c.terrain.kind == EWTypes.TerrainKind.BRIDGE else 32
+	if state.overwatch_traps.has(pos):
+		score -= 24
 	if c.air != null:
 		if c.air.kind == EWTypes.AirKind.SMOKE:
 			score -= 10
 		elif c.air.blight == 1 and EWState.get_body_traits(enemy).has("ORGANIC"):
 			score -= 12
+	if c.surface != null and c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 0:
+		if EWState.get_body_traits(enemy).has("FLAMMABLE"):
+			score -= 8
+	if not EWState.get_body_traits(enemy).has("UNSTOPPABLE"):
+		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+			var np := pos + EWTypes.dir_vec(d)
+			if state.in_bounds(np) and state.cell_at(np).terrain.kind == EWTypes.TerrainKind.PIT:
+				score -= 9
 
 	var min_d := 99
 	for t in targets:
@@ -149,17 +163,16 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 
 		"SNIPER":
 			var s_range := 7 if state.cell_at(pos).terrain.elevation >= 2 else 6
-			for t in targets:
-				if EWTypes.manhattan(pos, t.pos) <= s_range and EWQueries.has_los(state, pos, t.pos, true):
-					var it := EWState.EnemyIntent.new()
-					it.enemy_id = enemy.id
-					it.kind = EWTypes.IntentKind.RANGED_SNIPE
-					it.target_pos = t.pos
-					it.dir = EWTypes.vec_to_dir(t.pos - pos)
-					it.damage = 3
-					it.force = 0
-					it.desc = "遠程狙擊 (%s, 3傷·可被霧遮蔽)" % t.display_name
-					res.append(it)
+			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+				var it := EWState.EnemyIntent.new()
+				it.enemy_id = enemy.id
+				it.kind = EWTypes.IntentKind.RANGED_SNIPE
+				it.dir = d
+				it.range_tiles = s_range
+				it.damage = 3
+				it.force = 0
+				it.desc = "直線狙擊 (%s 3傷·推位改道/雲霧遮蔽)" % EWTypes.DIR_ARROWS[d]
+				res.append(it)
 
 		"ARSONIST":
 			for t in targets:
@@ -224,10 +237,16 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 		"BOSS_FURNACE":
 			var it := EWState.EnemyIntent.new()
 			it.enemy_id = enemy.id
-			it.kind = EWTypes.IntentKind.BOSS_MAGNET_SLAM
-			it.damage = 3
-			it.force = 1
-			it.desc = "磁爐吸聚＋周身3×3重錘 (3傷)"
+			if state.round % 2 == 1:
+				it.kind = EWTypes.IntentKind.BOSS_MAGNET_SLAM
+				it.damage = 3
+				it.force = 1
+				it.desc = "磁爐吸聚＋周身3×3重錘 (3傷·踉蹌可破)"
+			else:
+				it.kind = EWTypes.IntentKind.BOSS_VENT_ERUPTION
+				it.damage = 2
+				it.force = 0
+				it.desc = "熔爐噴油＋四向烈焰衝擊 (2傷+點燃/閃爆)"
 			res.append(it)
 
 		_:
@@ -278,12 +297,37 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 					score += 18
 			elif intent.kind == EWTypes.IntentKind.WIND_SHIFT:
 				var np: Vector2i = p + EWTypes.dir_vec(intent.dir)
+				var tb_here := state.body_at(p)
+				var is_light_or_oil := tb_here != null and (
+					EWState.get_effective_weight(tb_here) == EWTypes.WeightClass.LIGHT or
+					EWState.get_effective_coating(tb_here) == EWTypes.Coating.OILED
+				)
 				if state.in_bounds(np):
+					var nc := state.cell_at(np)
+					if is_light_or_oil and tb_here.faction == EWTypes.Faction.HERO:
+						if nc.terrain.kind == EWTypes.TerrainKind.PIT or nc.terrain.kind == EWTypes.TerrainKind.WALL:
+							score += 22
+						elif nc.surface != null and nc.surface.substance == EWTypes.Substance.OIL and nc.surface.phase == 1:
+							score += 18
+					elif is_light_or_oil and tb_here.faction == EWTypes.Faction.ENEMY:
+						if nc.terrain.kind == EWTypes.TerrainKind.PIT:
+							score -= 35
 					var nb := state.body_at(np)
 					if nb != null and (nb.faction == EWTypes.Faction.HERO or nb.is_objective):
-						score += 12
+						var pc := state.cell_at(p)
+						if (pc.surface != null and pc.surface.substance == EWTypes.Substance.OIL and pc.surface.phase == 1) or pc.air != null:
+							score += 14
 			elif intent.kind == EWTypes.IntentKind.BUILD_WALL:
-				score += 8
+				score += 6
+				for d2 in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+					var adj: Vector2i = p + EWTypes.dir_vec(d2)
+					if state.in_bounds(adj):
+						var ab := state.body_at(adj)
+						if ab != null:
+							if ab.faction == EWTypes.Faction.HERO:
+								score += 16
+							elif ab.faction == EWTypes.Faction.ENEMY and ab.id != enemy.id and ab.archetype != "SNIPER":
+								score -= 12
 
 	if swapped:
 		state.move_body_coord(enemy, orig_pos)

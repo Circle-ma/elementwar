@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="ELEMENT WARS v4 - 萬物律動"
-config/description="五元正交法則 × 四拍戰術律動 × 零 Hardcode 確定性湧現戰棋"
+config/name="ELEMENT WARS v5 - 萬物律動"
+config/description="零隨機確定性湧現戰棋 × 2×3對稱物質 × 增援裂隙 × 雙刃封印物"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"

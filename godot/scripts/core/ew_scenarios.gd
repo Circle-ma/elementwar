@@ -1,16 +1,16 @@
 class_name EWScenarios
 extends RefCounted
 
-## ELEMENT WARS v4 - 4-Stage Expedition Maps & 6 Signature Emergent Puzzles
+## ELEMENT WARS v5 - 4-Stage Expedition Maps (Biomes + Telegraphed Waves) & 6 Signature Emergent Puzzles
 ## Declaratively built from EWTypes registries. Zero custom scripted triggers.
 
 
 static func get_scenario_list() -> Array[Dictionary]:
 	return [
-		{"id": "aqueduct_trial", "title": "戰役 1：蓄水迴廊 (守護導管)", "tag": "遠征·序9"},
-		{"id": "oil_bridge_ambush", "title": "戰役 2：煉油斷橋 (木柵伏擊)", "tag": "遠征·序8"},
-		{"id": "gale_altar", "title": "戰役 3：風嘯祭壇 (馭風破陣)", "tag": "遠征·序7"},
-		{"id": "boss_furnace", "title": "戰役 4：深淵磁爐 (最終首領)", "tag": "遠征·序6"},
+		{"id": "aqueduct_trial", "title": "戰役 1：蓄水迴廊 (溫帶·守護)", "tag": "遠征·序9"},
+		{"id": "oil_bridge_ambush", "title": "戰役 2：煉油斷橋 (燥熱·焚煙)", "tag": "遠征·序8"},
+		{"id": "gale_altar", "title": "戰役 3：風嘯祭壇 (凜冬·永冰)", "tag": "遠征·序7"},
+		{"id": "boss_furnace", "title": "戰役 4：深淵磁爐 (燥熱·雙態王)", "tag": "遠征·序6"},
 		{"id": "puzzle_thunder_ice", "title": "試煉 1：封雷碎晶震淵", "tag": "湧現試煉"},
 		{"id": "puzzle_railgun", "title": "試煉 2：人形磁軌砲", "tag": "湧現試煉"},
 		{"id": "puzzle_east_wind", "title": "試煉 3：借東風燒狙擊手", "tag": "湧現試煉"},
@@ -39,68 +39,29 @@ static func build(scenario_id: String) -> EWState:
 # DECLARATIVE FACTORIES
 # ==============================================================================
 
-static func _make_kael(pos: Vector2i, with_plate: bool = false) -> EWState.BodyEntity:
-	var h := EWState.BodyEntity.new()
-	h.id = "hero_kael"
-	h.display_name = "卡爾·雷鑄士"
-	h.short_code = "雷"
-	h.faction = EWTypes.Faction.HERO
-	h.archetype = "STORM_FORGER"
-	h.pos = pos
-	h.hp = 7
-	h.max_hp = 7
-	h.armor = 2 if with_plate else 1
-	h.weight = EWTypes.WeightClass.HEAVY
-	h.move_points = 3
-	h.base_traits = {"ORGANIC": true, "METALLIC": true, "CONDUCTIVE": true}
-	h.skills = ["ARC_LANCE", "RAIL_IMPULSE", "IRON_SPIKE"]
+static func _make_kael(pos: Vector2i, with_plate: bool = false, spark: int = 0) -> EWState.BodyEntity:
+	var relics: Array[String] = []
 	if with_plate:
-		h.relic_ids.append("LIGHTNING_PLATE")
-	return h
+		relics.append("LIGHTNING_PLATE")
+	return EWMatter.create_hero_from_def("STORM_FORGER", pos, relics, spark)
 
 
 static func _make_vela(pos: Vector2i, with_chalice: bool = false, with_greaves: bool = false) -> EWState.BodyEntity:
-	var h := EWState.BodyEntity.new()
-	h.id = "hero_vela"
-	h.display_name = "維拉·霜蝕師"
-	h.short_code = "霜"
-	h.faction = EWTypes.Faction.HERO
-	h.archetype = "FROST_ALCHEMIST"
-	h.pos = pos
-	h.hp = 5
-	h.max_hp = 5
-	h.armor = 0
-	h.weight = EWTypes.WeightClass.LIGHT
-	h.move_points = 4
-	h.base_traits = {"ORGANIC": true}
-	h.skills = ["RIME_SNAP", "VITRIOL_VIAL", "WATER_FLASK"]
+	var relics: Array[String] = []
 	if with_chalice:
-		h.relic_ids.append("GALVANIC_CHALICE")
+		relics.append("GALVANIC_CHALICE")
 	if with_greaves:
-		h.relic_ids.append("GLACIER_GREAVES")
-	return h
+		relics.append("GLACIER_GREAVES")
+	return EWMatter.create_hero_from_def("FROST_ALCHEMIST", pos, relics)
 
 
 static func _make_sol(pos: Vector2i, with_chime: bool = false, with_wick: bool = false) -> EWState.BodyEntity:
-	var h := EWState.BodyEntity.new()
-	h.id = "hero_sol"
-	h.display_name = "索爾·焚風者"
-	h.short_code = "焚"
-	h.faction = EWTypes.Faction.HERO
-	h.archetype = "PYRO_GALE"
-	h.pos = pos
-	h.hp = 6
-	h.max_hp = 6
-	h.armor = 0
-	h.weight = EWTypes.WeightClass.LIGHT
-	h.move_points = 4
-	h.base_traits = {"ORGANIC": true}
-	h.skills = ["CINDER_SURGE", "GALE_SHIFT", "OIL_CASK"]
+	var relics: Array[String] = []
 	if with_chime:
-		h.relic_ids.append("CONTRA_CHIME")
+		relics.append("CONTRA_CHIME")
 	if with_wick:
-		h.relic_ids.append("CINDER_WICK")
-	return h
+		relics.append("CINDER_WICK")
+	return EWMatter.create_hero_from_def("PYRO_GALE", pos, relics)
 
 
 static func make_enemy(arch: String, id: String, pos: Vector2i, hp_override: int = -1) -> EWState.BodyEntity:
@@ -170,6 +131,25 @@ static func _put_oil(st: EWState, pos: Vector2i) -> void:
 	st.cell_at(pos).surface = s
 
 
+static func _put_ice(st: EWState, pos: Vector2i, spark: int = 0) -> void:
+	var s := EWState.SurfaceLayer.new()
+	s.substance = EWTypes.Substance.WATER
+	s.phase = -1
+	s.spark = spark
+	s.ice_decay_pulses = EWState.get_effective_ice_decay(st)
+	st.cell_at(pos).surface = s
+
+
+static func _add_spawn_portal(st: EWState, pos: Vector2i, arch: String, id: String, rounds_until: int = 1, hp: int = -1) -> void:
+	var sp := EWState.SpawnTelegraph.new()
+	sp.pos = pos
+	sp.archetype = arch
+	sp.id = id
+	sp.hp_override = hp
+	sp.rounds_until = rounds_until
+	st.pending_spawns.append(sp)
+
+
 static func _put_smoke(st: EWState, pos: Vector2i, life: int = 3) -> void:
 	var a := EWState.AirLayer.new()
 	a.kind = EWTypes.AirKind.SMOKE
@@ -207,7 +187,7 @@ static func _set_wood_bridge(st: EWState, pos: Vector2i) -> void:
 
 
 # ==============================================================================
-# CAMPAIGN STAGE 1: AQUEDUCT TRIAL
+# CAMPAIGN STAGE 1: AQUEDUCT TRIAL (TEMPERATE Biome + Telegraphed Wave Portals)
 # ==============================================================================
 
 static func _build_aqueduct_trial() -> EWState:
@@ -215,11 +195,12 @@ static func _build_aqueduct_trial() -> EWState:
 	st.init_empty(8, 8)
 	st.scenario_id = "aqueduct_trial"
 	st.scenario_title = "戰役 1：蓄水迴廊"
-	st.objective_text = "殲滅全部敵人（或堅守 5 回合），並保護水晶導管不被摧毀"
-	st.hint_text = "提示：煮水升霧可遮蔽狙擊手視線；電網過載會將外圍敵人向四週震飛；推落高台可觸發墜撞傷！"
+	st.objective_text = "殲滅全波次敵軍（或堅守 5 回合），並保護水晶導管不被摧毀"
+	st.hint_text = "提示：觸媒瓶皆為免費準備技！可堵住紅色增援裂隙、燒斷裂隙木橋、或用 1 發雷電引爆蓄電獵犬！"
 	st.max_rounds = 5
 	st.require_objective_alive = true
 	st.sequence_rank = 8
+	st.ambient_temp = EWTypes.AmbientTemp.TEMPERATE
 	st.wind = EWTypes.Dir.E
 	st.flux = 1
 
@@ -251,10 +232,20 @@ static func _build_aqueduct_trial() -> EWState:
 	st.add_body(_make_vela(Vector2i(1, 6), false, true))
 	st.add_body(_make_sol(Vector2i(3, 6), false))
 
+	# Clean 3-enemy Turn 1 + Telegraphed Wave 2 (including Bridge Portal!) & Wave 3!
 	st.add_body(_make_knight("e_knight", Vector2i(4, 3), 7))
-	st.add_body(_make_arsonist("e_arson", Vector2i(5, 4), 4))
 	st.add_body(_make_sniper("e_sniper", Vector2i(6, 2), 4))
 	st.add_body(_make_hound("e_hound", Vector2i(3, 3), 5))
+	_add_spawn_portal(st, Vector2i(5, 4), "ARSONIST", "w2_arson", 1, 4)
+	_add_spawn_portal(st, Vector2i(4, 2), "STORM_HOUND", "w2_hound", 1, 5)
+	st.wave_schedule = [
+		{
+			"round": 2,
+			"spawns": [
+				{"pos": Vector2i(5, 3), "archetype": "ARSONIST", "id": "w3_arson", "hp": 4},
+			]
+		}
+	]
 
 	EWAI.generate_telegraphs(st)
 	st.beat = EWTypes.Beat.PLAYER
@@ -262,7 +253,7 @@ static func _build_aqueduct_trial() -> EWState:
 
 
 # ==============================================================================
-# CAMPAIGN STAGE 2: OIL BRIDGE AMBUSH (Sequence 8, Timber Warden + Oil/Smoke!)
+# CAMPAIGN STAGE 2: OIL BRIDGE AMBUSH (ARID Biome: Fuel +1, Fast Melt + Flashover!)
 # ==============================================================================
 
 static func _build_oil_bridge_ambush() -> EWState:
@@ -270,9 +261,10 @@ static func _build_oil_bridge_ambush() -> EWState:
 	st.init_empty(8, 8)
 	st.scenario_id = "oil_bridge_ambush"
 	st.scenario_title = "戰役 2：煉油斷橋"
-	st.objective_text = "殲滅全部敵軍！善用油面、炭煙閃爆與燒毀木橋・木高台"
-	st.hint_text = "提示：點燃油池會升起炭煙，再對炭煙施熱或電可引爆4格閃爆！小心木偶築牆者擋路。"
+	st.objective_text = "殲滅全部波次！善用【燥熱氣候(火燃更久)】、炭煙閃爆(力2震飛重甲)與燒橋墜敵"
+	st.hint_text = "提示：免費火油瓶＋熾熱湧可單輪點火生煙；對炭煙施熱或雷可觸發力2閃爆震飛重甲！燒斷木橋可讓橋上增援直接墜淵！"
 	st.sequence_rank = 8
+	st.ambient_temp = EWTypes.AmbientTemp.ARID
 	st.wind = EWTypes.Dir.N
 	st.flux = 1
 
@@ -289,6 +281,8 @@ static func _build_oil_bridge_ambush() -> EWState:
 	_put_oil(st, Vector2i(5, 3))
 	_put_oil(st, Vector2i(4, 3))
 	_put_oil(st, Vector2i(3, 4))
+	_put_smoke(st, Vector2i(4, 3), 3)
+	_put_smoke(st, Vector2i(5, 3), 3)
 	_put_water(st, Vector2i(2, 4))
 
 	st.add_body(make_prop("WATER_TANK", "tank_curl", Vector2i(2, 5)))
@@ -297,12 +291,21 @@ static func _build_oil_bridge_ambush() -> EWState:
 
 	st.add_body(_make_kael(Vector2i(1, 5), true))
 	st.add_body(_make_vela(Vector2i(3, 6), false, false))
-	st.add_body(_make_sol(Vector2i(5, 6), false, true)) # Showcases CINDER_WICK in standalone!
+	st.add_body(_make_sol(Vector2i(5, 6), false, true))
 
 	st.add_body(_make_knight("k_bridge", Vector2i(2, 1), 7))
 	st.add_body(_make_sniper("sn_deck", Vector2i(6, 1), 4))
-	st.add_body(_make_arsonist("ar_east", Vector2i(5, 3), 4))
 	st.add_body(_make_timber_warden("tw_mid", Vector2i(3, 3), 6))
+	_add_spawn_portal(st, Vector2i(5, 3), "ARSONIST", "w2_arson", 1, 4)
+	st.wave_schedule = [
+		{
+			"round": 2,
+			"spawns": [
+				{"pos": Vector2i(2, 2), "archetype": "IRON_KNIGHT", "id": "w3_knight", "hp": 7},
+				{"pos": Vector2i(5, 2), "archetype": "ARSONIST", "id": "w3_arson", "hp": 4},
+			]
+		}
+	]
 
 	EWAI.generate_telegraphs(st)
 	st.beat = EWTypes.Beat.PLAYER
@@ -310,7 +313,7 @@ static func _build_oil_bridge_ambush() -> EWState:
 
 
 # ==============================================================================
-# CAMPAIGN STAGE 3: GALE ALTAR (Sequence 7 Overwatch + Gale Priest!)
+# CAMPAIGN STAGE 3: GALE ALTAR (FROST Biome: Eternal Ice + Sequence 7 Free Overwatch!)
 # ==============================================================================
 
 static func _build_gale_altar() -> EWState:
@@ -318,13 +321,13 @@ static func _build_gale_altar() -> EWState:
 	st.init_empty(8, 8)
 	st.scenario_id = "gale_altar"
 	st.scenario_title = "戰役 3：風嘯祭壇"
-	st.objective_text = "擊潰馭風祭司與祭壇守軍！活用高台落差與[序列7 延時符]攔截"
-	st.hint_text = "提示：序列7已解鎖[T]延時符！將延時符埋在敵軍衝鋒路徑上可於Beat 4搶先引爆；把高台敵人推落低地可觸發墜撞！"
+	st.objective_text = "擊潰馭風祭司與祭壇守軍！【凜冬氣候】冰面永不融化，善用免費 [T] 延時符伏擊增援裂隙！"
+	st.hint_text = "提示：序列7 [T] 延時符僅耗1靈能、不佔主行動且駐留2輪！埋在敵方增援裂隙或衝鋒路徑可即時攔截！"
 	st.sequence_rank = 7
+	st.ambient_temp = EWTypes.AmbientTemp.FROST
 	st.wind = EWTypes.Dir.W
 	st.flux = 2
 
-	# Central raised altar + northern abyssal trenches + wind-shadow cover
 	for y in range(2, 5):
 		for x in range(3, 6):
 			_set_high(st, Vector2i(x, y))
@@ -334,7 +337,7 @@ static func _build_gale_altar() -> EWState:
 	_set_wall(st, Vector2i(2, 3))
 	_set_wall(st, Vector2i(6, 2))
 
-	_put_water(st, Vector2i(3, 5))
+	_put_ice(st, Vector2i(3, 5))
 	_put_water(st, Vector2i(4, 5))
 	_put_oil(st, Vector2i(4, 3))
 	_put_oil(st, Vector2i(5, 3))
@@ -350,7 +353,16 @@ static func _build_gale_altar() -> EWState:
 	st.add_body(_make_gale_priest("gp_1", Vector2i(6, 3), 5))
 	st.add_body(_make_timber_warden("tw_1", Vector2i(4, 4), 6))
 	st.add_body(_make_knight("ek_1", Vector2i(3, 3), 7))
-	st.add_body(_make_hound("eh_1", Vector2i(5, 4), 5))
+	_add_spawn_portal(st, Vector2i(5, 4), "STORM_HOUND", "w2_hound", 1, 5)
+	st.wave_schedule = [
+		{
+			"round": 2,
+			"spawns": [
+				{"pos": Vector2i(6, 4), "archetype": "SNIPER", "id": "w3_sniper", "hp": 4},
+				{"pos": Vector2i(3, 4), "archetype": "ARSONIST", "id": "w3_arson", "hp": 4},
+			]
+		}
+	]
 
 	EWAI.generate_telegraphs(st)
 	st.beat = EWTypes.Beat.PLAYER
@@ -358,7 +370,7 @@ static func _build_gale_altar() -> EWState:
 
 
 # ==============================================================================
-# CAMPAIGN STAGE 4: BOSS - ABYSSAL MAGNET-FURNACE (Sequence 6 Law Rewrite!)
+# CAMPAIGN STAGE 4: BOSS - ABYSSAL MAGNET-FURNACE (ARID + 2-Phase Boss + Waves!)
 # ==============================================================================
 
 static func _build_boss_furnace() -> EWState:
@@ -366,9 +378,10 @@ static func _build_boss_furnace() -> EWState:
 	st.init_empty(8, 8)
 	st.scenario_id = "boss_furnace"
 	st.scenario_title = "戰役 4：深淵磁爐守望者"
-	st.objective_text = "擊破深淵磁爐守望者（HP 15, 護甲 2, 霸體）及其護衛"
-	st.hint_text = "提示：序列6已解鎖[L]轉律！可將護衛鍍金納入磁極相吸，或讓石牆臨時導電隔牆引雷；小心躲避雙段磁吸重錘！"
+	st.objective_text = "擊破雙態首領深淵磁爐守望者（HP 16, 甲 2, 霸體）與護衛波次！"
+	st.hint_text = "提示：首領奇數輪【磁吸重錘】、偶數輪【熔爐噴油＋四向烈焰】！活用 [L] 4格轉律、[T] 延時符與增援堵門反制！"
 	st.sequence_rank = 6
+	st.ambient_temp = EWTypes.AmbientTemp.ARID
 	st.wind = EWTypes.Dir.N
 	st.flux = 2
 
@@ -393,8 +406,17 @@ static func _build_boss_furnace() -> EWState:
 
 	st.add_body(_make_boss_furnace(Vector2i(5, 4)))
 	st.add_body(_make_hound("e_hound1", Vector2i(3, 4), 5))
-	st.add_body(_make_arsonist("e_arson1", Vector2i(6, 2), 4))
 	st.add_body(_make_gale_priest("e_priest", Vector2i(6, 5), 5))
+	_add_spawn_portal(st, Vector2i(6, 2), "ARSONIST", "w2_arson", 1, 4)
+	st.wave_schedule = [
+		{
+			"round": 2,
+			"spawns": [
+				{"pos": Vector2i(4, 2), "archetype": "TIMBER_WARDEN", "id": "w3_warden", "hp": 6},
+				{"pos": Vector2i(7, 4), "archetype": "SNIPER", "id": "w3_sniper", "hp": 4},
+			]
+		}
+	]
 
 	EWAI.generate_telegraphs(st)
 	st.beat = EWTypes.Beat.PLAYER
@@ -586,8 +608,6 @@ static func _build_puzzle_flashover() -> EWState:
 	st.add_body(_make_kael(Vector2i(2, 4)))
 	st.add_body(_make_vela(Vector2i(2, 5)))
 	var k_sm := _make_knight("k_smoke", Vector2i(5, 4), 7)
-	k_sm.coating = EWTypes.Coating.OILED
-	k_sm.coating_rounds = 2
 	st.add_body(k_sm)
 
 	var it := EWState.EnemyIntent.new()

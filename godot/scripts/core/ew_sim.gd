@@ -1,7 +1,7 @@
 class_name EWSim
 extends RefCounted
 
-## ELEMENT WARS v4 - Pure Deterministic Simulation Facade
+## ELEMENT WARS v5 - Pure Deterministic Simulation Facade
 ## Single entry point: simulate(state, cmd) -> Dictionary { state, events, flux_earned, chain_name, major_tags, valid, error }
 ## Zero UI dependencies, zero RNG, strictly acyclic delegation to EWQueries/EWMatter/EWKinetics/EWTurn/EWAI.
 
@@ -47,15 +47,17 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 				String(cmd.get("skill_id", "")),
 				cmd.get("target", Vector2i(-1, -1)),
 				int(cmd.get("dir", EWTypes.Dir.NONE)),
-				bool(cmd.get("empowered", false)),
-				bool(cmd.get("quick_catalyst", false))
+				bool(cmd.get("empowered", false))
 			)
 			ok = res[0]; err = res[1]
 		"OVERWATCH":
 			var res := _exec_overwatch(ctx, String(cmd.get("body_id", "")), cmd.get("target", Vector2i(-1, -1)))
 			ok = res[0]; err = res[1]
 		"REWRITE_LAW":
-			var res := _exec_rewrite_law(ctx, int(cmd.get("law_kind", EWTypes.LawKind.CONDUCTIVE)), cmd.get("target", Vector2i(-1, -1)))
+			var res := _exec_rewrite_law(
+				ctx, int(cmd.get("law_kind", EWTypes.LawKind.CONDUCTIVE)),
+				cmd.get("target", Vector2i(-1, -1)), String(cmd.get("body_id", ""))
+			)
 			ok = res[0]; err = res[1]
 		"WORLD_PULSE":
 			EWTurn.exec_world_pulse(ctx)
@@ -82,31 +84,6 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 	return _make_result(ctx, ok, err)
 
 
-# Thin backwards-compatible query delegates (single source of truth in EWQueries)
-static func get_body_move_budget(b: EWState.BodyEntity) -> int:
-	return EWQueries.get_body_move_budget(b)
-
-
-static func get_reachable_tiles(state: EWState, body_id: String) -> Dictionary:
-	return EWQueries.get_reachable_tiles(state, body_id)
-
-
-static func has_los(state: EWState, from: Vector2i, to: Vector2i, check_obscure: bool) -> bool:
-	return EWQueries.has_los(state, from, to, check_obscure)
-
-
-static func get_skill_valid_targets(state: EWState, body_id: String, skill_id: String) -> Array[Vector2i]:
-	return EWQueries.get_skill_valid_targets(state, body_id, skill_id)
-
-
-static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) -> Dictionary:
-	return EWQueries.compute_intent_preview(state, intent)
-
-
-static func collect_conductive_network(state: EWState, origin: Vector2i, max_dist: int = EWTypes.CONDUCTIVE_RANGE) -> Array[Vector2i]:
-	return EWQueries.collect_conductive_network(state, origin, max_dist)
-
-
 static func _make_result(ctx: EWSimCtx, valid: bool, error: String) -> Dictionary:
 	return {
 		"state": ctx.state,
@@ -128,6 +105,10 @@ static func _detect_chain_name(tags: Dictionary) -> String:
 		return "磁極轟撞！"
 	if tags.has("FLASHOVER") and tags.has("PIT_KILL"):
 		return "閃爆墜淵！"
+	if tags.has("SPAWN_BLOCK") and (tags.has("BRITTLE_BURST") or tags.has("PIT_KILL")):
+		return "裂隙鎮殺！"
+	if tags.has("OVERLOAD") and tags.has("CHANNEL_BREAK"):
+		return "逆電反噬！"
 	if tags.has("FLASHOVER"):
 		return "炭煙閃爆！"
 	if tags.has("DROP_SLAM") and tags.has("BRITTLE_BURST"):
@@ -144,6 +125,8 @@ static func _detect_chain_name(tags: Dictionary) -> String:
 		return "借風焚城！"
 	if tags.has("OVERWATCH_HIT"):
 		return "延時斷陣！"
+	if tags.has("SPAWN_BLOCK"):
+		return "堵門鎮壓！"
 	if tags.has("WAX_ROOT"):
 		return "凝脂鎖敵！"
 	if tags.has("OIL_FLARE"):
@@ -189,7 +172,7 @@ static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Arra
 			var prev_cell := state.cell_at(prev_pos)
 			if prev_cell.surface != null and prev_cell.surface.substance == EWTypes.Substance.WATER and prev_cell.surface.phase == 0:
 				prev_cell.surface.phase = -1
-				prev_cell.surface.ice_decay_pulses = state.config.ice_decay_pulses
+				prev_cell.surface.ice_decay_pulses = EWState.get_effective_ice_decay(state)
 				ctx.emit("PHASE_SHIFT", {"pos": prev_pos, "text": "晶靴結冰"})
 		EWKinetics.apply_step_on_tile(ctx, b, step_pos)
 		EWKinetics.drain_queue(ctx)
@@ -248,29 +231,31 @@ static func _exec_overwatch(ctx: EWSimCtx, body_id: String, target: Vector2i) ->
 	var state := ctx.state
 	if state.sequence_rank > 7:
 		return [false, "需晉升序列 7 才可使用延時符"]
+	if state.overwatch_used_this_turn:
+		return [false, "本輪已埋設過延時符"]
 	if state.flux < 1:
 		return [false, "延時符需要 1 靈能"]
 	if not state.bodies.has(body_id):
 		return [false, "單位不存在"]
 	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned or b.acted_this_turn:
+	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned:
 		return [false, "該英雄無法設置延時符"]
 	var valid := EWQueries.get_overwatch_valid_targets(state, body_id)
 	if not valid.has(target):
 		return [false, "無效延時符目標格"]
 
 	state.flux -= 1
-	b.acted_this_turn = true
+	state.overwatch_used_this_turn = true
 	var verb: int = int(EWTypes.HERO_OVERWATCH_VERB.get(b.archetype, EWTypes.Verb.SPARK))
-	state.overwatch_traps[target] = {"caster_id": b.id, "verb": verb}
+	state.overwatch_traps[target] = {"caster_id": b.id, "verb": verb, "ttl": state.config.overwatch_duration}
 	ctx.emit("OVERWATCH_SET", {
 		"pos": target, "body_id": b.id, "verb": verb,
-		"text": "埋設延時符[%s]" % EWTypes.VERB_NAMES[verb]
+		"text": "埋設延時符[%s](駐留%d輪)" % [EWTypes.VERB_NAMES[verb], state.config.overwatch_duration]
 	})
 	return [true, ""]
 
 
-static func _exec_rewrite_law(ctx: EWSimCtx, law_kind: int, target: Vector2i) -> Array:
+static func _exec_rewrite_law(ctx: EWSimCtx, law_kind: int, target: Vector2i, caster_id: String = "") -> Array:
 	var state := ctx.state
 	if state.sequence_rank > 6:
 		return [false, "需晉升序列 6 才可使用轉律"]
@@ -278,9 +263,9 @@ static func _exec_rewrite_law(ctx: EWSimCtx, law_kind: int, target: Vector2i) ->
 		return [false, "本輪已使用過轉律"]
 	if state.flux < 1:
 		return [false, "轉律需要 1 靈能"]
-	var valid := EWQueries.get_law_rewrite_valid_targets(state, law_kind)
+	var valid := EWQueries.get_law_rewrite_valid_targets(state, law_kind, caster_id)
 	if not valid.has(target):
-		return [false, "轉律目標不合法"]
+		return [false, "轉律目標不合法或超出 4 格施法範圍"]
 
 	state.flux -= 1
 	state.law_rewrite_used = true
@@ -310,8 +295,7 @@ static func _exec_skill(
 	skill_id: String,
 	target: Vector2i,
 	dir: int,
-	empowered: bool,
-	quick_catalyst: bool
+	empowered: bool
 ) -> Array:
 	var state := ctx.state
 	if not state.bodies.has(body_id):
@@ -330,12 +314,9 @@ static func _exec_skill(
 	var is_cat: bool = sk["is_catalyst"]
 	if is_cat:
 		if b.catalysts_left <= 0:
-			return [false, "觸媒瓶已用盡"]
-		if quick_catalyst:
-			if state.flux < 1:
-				return [false, "速投觸媒需要 1 靈能"]
-		elif b.acted_this_turn:
-			return [false, "本輪已行動過（可耗1靈能速投）"]
+			return [false, "免費準備觸媒已用盡"]
+		if b.catalyst_used_this_turn:
+			return [false, "該英雄本輪已使用過免費準備觸媒"]
 	else:
 		if b.acted_this_turn:
 			return [false, "本輪已行動過"]
@@ -351,10 +332,7 @@ static func _exec_skill(
 
 	if is_cat:
 		b.catalysts_left -= 1
-		if quick_catalyst:
-			state.flux -= 1
-		else:
-			b.acted_this_turn = true
+		b.catalyst_used_this_turn = true
 	else:
 		b.acted_this_turn = true
 		if empowered:
@@ -367,9 +345,18 @@ static func _exec_skill(
 		"SHOVE":
 			var push_dir := EWTypes.vec_to_dir(target - b.pos)
 			var f := 2 if empowered else 1
+			var shoved_b := state.body_at(target)
+			if shoved_b != null and EWState.has_relic_hook(b, "GALVANIC_CORROSION") and EWState.get_body_traits(shoved_b).has("METALLIC"):
+				if shoved_b.armor > 0:
+					shoved_b.armor -= 1
+				ctx.emit("STATUS", {"pos": target, "body_id": shoved_b.id, "text": "銹雷聖杯·推蝕剝甲充雷！"})
+				EWMatter.apply_spark(ctx, target)
+				EWKinetics.drain_queue(ctx)
 			EWKinetics.apply_impulse(ctx, target, push_dir, f, EWTypes.ImpulseMedium.STRIKE)
 
 		"ARC_LANCE":
+			if empowered:
+				ctx.conductive_range_bonus = 2
 			EWMatter.apply_spark(ctx, target)
 			if empowered:
 				var ext_dir := EWTypes.vec_to_dir(target - b.pos)
@@ -378,6 +365,7 @@ static func _exec_skill(
 					if state.in_bounds(p2):
 						EWKinetics.drain_queue(ctx)
 						EWMatter.apply_spark(ctx, p2)
+				ctx.conductive_range_bonus = 0
 
 		"RAIL_IMPULSE":
 			var dist := EWTypes.manhattan(b.pos, target)
@@ -404,7 +392,7 @@ static func _exec_skill(
 		"RIME_SNAP":
 			var targets: Array[Vector2i] = [target]
 			if empowered:
-				var axis_d := dir if dir in [EWTypes.Dir.N, EWTypes.Dir.E] else EWTypes.Dir.E
+				var axis_d := EWTypes.Dir.N if dir in [EWTypes.Dir.N, EWTypes.Dir.S] else EWTypes.Dir.E
 				var dv := EWTypes.dir_vec(axis_d)
 				for off: int in [-1, 1]:
 					var np: Vector2i = target + dv * off
@@ -492,6 +480,10 @@ static func _advance_to_next_round(ctx: EWSimCtx) -> void:
 		ctx.state.status_reason = "成功堅守 %d 回合！" % ctx.state.max_rounds
 		return
 	ctx.state.beat = EWTypes.Beat.TELEGRAPH
+	EWTurn.resolve_pending_spawns(ctx)
+	_check_victory_defeat(ctx)
+	if ctx.state.game_status != "PLAYING":
+		return
 	EWAI.generate_telegraphs(ctx.state, ctx)
 	ctx.state.beat = EWTypes.Beat.PLAYER
 	ctx.emit("BEAT", {"beat": EWTypes.Beat.PLAYER, "text": "第 %d 回合：敵勢已鎖定" % ctx.state.round})
@@ -532,6 +524,6 @@ static func _check_victory_defeat(ctx: EWSimCtx) -> void:
 	elif objective_missing:
 		state.game_status = "DEFEAT"
 		state.status_reason = "守護導管被摧毀"
-	elif enemies_alive == 0:
+	elif enemies_alive == 0 and state.pending_spawns.is_empty() and state.wave_schedule.is_empty():
 		state.game_status = "VICTORY"
 		state.status_reason = "敵軍全數殲滅！"

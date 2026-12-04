@@ -30,17 +30,21 @@ require_godot() {
     echo "ERROR: Godot 4.7+ executable not found. Install Godot 4.7 or set GODOT_BIN=/path/to/Godot." >&2
     exit 1
   fi
+  local cache="$GODOT_DIR/.godot/global_script_class_cache.cfg"
+  if [[ ! -f "$cache" ]] || find "$GODOT_DIR/scripts" -name "*.gd" -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
+    "$GODOT_BIN" --headless --path "$GODOT_DIR" --import >/dev/null 2>&1 || true
+  fi
 }
 
 usage() {
   cat <<'EOF'
-ELEMENT WARS v4 Unified Toolchain Runner
+ELEMENT WARS v5 Unified Toolchain Runner
 Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
   play      Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
   check     Run full verification gate (lint + boot + ui-test + test + bench)
-  package   Build a clean shareable ZIP archive in dist/ELEMENT-WARS-v4-playtest.zip
+  package   Build a clean shareable ZIP archive in dist/ELEMENT-WARS-v5-playtest.zip
   lint      Run gdlint static analysis on godot/scripts and godot/tests
   format    Format GDScript files cleanly with gdformat
   boot      Verify Main.tscn headless parse & boot cleanly
@@ -58,8 +62,8 @@ EOF
 run_godot_checked() {
   require_godot
   local out
-  out="$("$GODOT_BIN" "$@" 2>&1)"
-  local rc=$?
+  local rc=0
+  out="$("$GODOT_BIN" "$@" 2>&1)" || rc=$?
   printf '%s\n' "$out"
   if [[ $rc -ne 0 ]] || printf '%s' "$out" | grep -qE "SCRIPT ERROR:|ERROR: Failed to load|\[FAIL\]"; then
     echo "ERROR: Godot execution reported script or assertion failure!" >&2
@@ -71,15 +75,15 @@ package_playtest() {
   mkdir -p "$DIST_DIR"
   local stage_root
   stage_root="$(mktemp -d)"
-  local bundle="$stage_root/ELEMENT-WARS-v4"
+  local bundle="$stage_root/ELEMENT-WARS-v5"
   mkdir -p "$bundle/tools"
-  cp "$ROOT_DIR/README.md" "$ROOT_DIR/manual.md" "$ROOT_DIR/play_mac.command" "$ROOT_DIR/play_win.bat" "$bundle/"
+  cp "$ROOT_DIR/README.md" "$ROOT_DIR/AGENTS.md" "$ROOT_DIR/manual.md" "$ROOT_DIR/tech_spec.md" "$ROOT_DIR/play_mac.command" "$ROOT_DIR/play_win.bat" "$bundle/"
   cp "$ROOT_DIR/tools/ew_dev.sh" "$bundle/tools/"
   rsync -a --exclude='.godot/' --exclude='.DS_Store' --exclude='export/' "$GODOT_DIR/" "$bundle/godot/"
   chmod +x "$bundle/play_mac.command" "$bundle/tools/ew_dev.sh"
-  local out_zip="$DIST_DIR/ELEMENT-WARS-v4-playtest.zip"
+  local out_zip="$DIST_DIR/ELEMENT-WARS-v5-playtest.zip"
   rm -f "$out_zip"
-  (cd "$stage_root" && zip -qr "$out_zip" "ELEMENT-WARS-v4")
+  (cd "$stage_root" && zip -qr "$out_zip" "ELEMENT-WARS-v5")
   rm -rf "$stage_root"
   echo "Packaged clean playtest archive: $out_zip ($(du -h "$out_zip" | awk '{print $1}'))"
 }
@@ -108,6 +112,9 @@ case "$cmd" in
     ;;
   cli)
     require_godot
+    if [[ "${1:-}" == "--" ]]; then
+      shift
+    fi
     "$GODOT_BIN" --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- "$@"
     ;;
   doctor)

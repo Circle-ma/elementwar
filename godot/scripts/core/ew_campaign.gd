@@ -1,8 +1,8 @@
 class_name EWCampaign
 extends RefCounted
 
-## ELEMENT WARS v4 - 4-Stage Expedition Campaign Manager
-## Handles Sequence 9 -> 8 -> 7 -> 6 promotion, squad HP carry-over, and double-edged Relic draft.
+## ELEMENT WARS v5 - 4-Stage Expedition Campaign Manager
+## Handles Sequence 9 -> 8 -> 7 -> 6 promotion, meaningful HP carry-over, and varied double-edged Relic draft.
 
 const STAGES: Array[String] = [
 	"aqueduct_trial",
@@ -22,13 +22,18 @@ const RELIC_POOL_ORDER: Array[String] = [
 
 var active: bool = false
 var stage_index: int = 0
+var run_counter: int = 0
 var hero_hp: Dictionary = {} # hero_id -> int
 var hero_relics: Dictionary = {} # hero_id -> Array[String]
 
 
-func start_new() -> EWState:
+func start_new(seed_offset: int = -1) -> EWState:
 	active = true
 	stage_index = 0
+	if seed_offset >= 0:
+		run_counter = seed_offset
+	else:
+		run_counter += 1
 	hero_hp = {"hero_kael": 7, "hero_vela": 5, "hero_sol": 6}
 	hero_relics = {"hero_kael": [], "hero_vela": [], "hero_sol": []}
 	return build_current_stage_state()
@@ -53,7 +58,7 @@ func get_relic_offer() -> Array[String]:
 		for rid in arr:
 			owned[rid] = true
 	var offer: Array[String] = []
-	var start_idx := (stage_index * 2) % RELIC_POOL_ORDER.size()
+	var start_idx := (stage_index * 2 + run_counter) % RELIC_POOL_ORDER.size()
 	for offset in range(RELIC_POOL_ORDER.size()):
 		var rid: String = RELIC_POOL_ORDER[(start_idx + offset) % RELIC_POOL_ORDER.size()]
 		if not owned.has(rid):
@@ -85,13 +90,13 @@ func build_current_stage_state() -> EWState:
 
 
 func advance_after_victory(won_state: EWState, chosen_relic_id: String, recipient_hero_id: String) -> EWState:
-	# Carry over HP (+3 post-battle recovery; fallen heroes revive at 2 HP)
+	# Meaningful HP carry-over (+2 post-battle recovery; fallen heroes revive at 2 HP)
 	for hid in ["hero_kael", "hero_vela", "hero_sol"]:
 		if won_state.bodies.has(hid):
 			var hb: EWState.BodyEntity = won_state.bodies[hid]
-			hero_hp[hid] = mini(hb.max_hp, maxi(2, hb.hp + 3))
+			hero_hp[hid] = mini(hb.max_hp, maxi(2, hb.hp + 2))
 		else:
-			hero_hp[hid] = 3
+			hero_hp[hid] = 2
 
 	if chosen_relic_id != "" and EWTypes.RELICS.has(chosen_relic_id) and hero_relics.has(recipient_hero_id):
 		var arr: Array = hero_relics[recipient_hero_id]

@@ -1,7 +1,7 @@
 class_name EWBot
 extends RefCounted
 
-## ELEMENT WARS v4 - Tactical Bot & Anti-Monoculture Playability Telemetry
+## ELEMENT WARS v5 - Tactical Bot & Honest 6-Axis Anti-Monoculture Playability Telemetry
 ## Shared by: Developer Sandbox UI, playability_bench.gd, and agent_cli.gd.
 
 const ENVIRONMENTAL_SOURCES: Dictionary = {
@@ -20,25 +20,30 @@ const ENVIRONMENTAL_SOURCES: Dictionary = {
 	"SHARD_WAVE": true,
 	"CLOUD_SPARK": true,
 	"SPARK_JOLT": true,
+	"SPAWN_BLOCK": true,
 }
 
 const REACTION_TO_FAMILY: Dictionary = {
 	"OVERLOAD": "OVERLOAD",
 	"CONDENSE_SPARK": "OVERLOAD",
 	"SHARD_UNSEAL_SPARK": "OVERLOAD",
-	"MAGNET_SNAP": "MAGNET_KINETIC",
-	"DROP_SLAM": "MAGNET_KINETIC",
-	"BRITTLE_BURST": "MAGNET_KINETIC",
-	"PIT_KILL": "MAGNET_KINETIC",
-	"THERMAL_SHOCK": "MAGNET_KINETIC",
+	"MAGNET_SNAP": "KINETIC_SLIDE",
+	"DROP_SLAM": "KINETIC_SLIDE",
+	"BRITTLE_BURST": "KINETIC_SLIDE",
+	"PIT_KILL": "KINETIC_SLIDE",
 	"FLASHOVER": "FLASHOVER_FIRE",
 	"OIL_FLARE": "FLASHOVER_FIRE",
 	"WIND_FIRE_KILL": "FLASHOVER_FIRE",
 	"FREEZE": "FROST_WAX",
 	"WAX_ROOT": "FROST_WAX",
-	"CONDENSE_BLIGHT": "BLIGHT_MIASMA",
+	"THERMAL_SHOCK": "FROST_WAX",
+	"CONDENSE_BLIGHT": "BLIGHT_CORRODE",
+	"CORRODE_BREAK": "BLIGHT_CORRODE",
+	"BLIGHT_WEAKEN": "BLIGHT_CORRODE",
 	"FRIENDLY_FIRE": "HIJACK_CONTROL",
 	"OVERWATCH_HIT": "HIJACK_CONTROL",
+	"SPAWN_BLOCK": "HIJACK_CONTROL",
+	"CHANNEL_BREAK": "HIJACK_CONTROL",
 }
 
 
@@ -89,6 +94,10 @@ static func run_match(initial_state: EWState, policy: String = "SYSTEMIC", max_r
 	}
 
 	while st.game_status == "PLAYING" and st.round <= max_rounds:
+		# Free Tactical Prep Phase (SYSTEMIC only: Free Catalysts, Seq 7 Overwatch on Spawn Portals, Seq 6 Law Rewrite)
+		if policy == "SYSTEMIC":
+			st = _run_systemic_free_prep(st, metrics)
+
 		for _pass in range(2):
 			if st.game_status != "PLAYING":
 				break
@@ -116,6 +125,9 @@ static func run_match(initial_state: EWState, policy: String = "SYSTEMIC", max_r
 						acted_any = true
 			if not acted_any:
 				break
+
+		if st.game_status == "PLAYING" and policy == "SYSTEMIC":
+			st = _run_systemic_overwatch(st, metrics)
 
 		if st.game_status != "PLAYING":
 			break
@@ -149,6 +161,95 @@ static func run_match(initial_state: EWState, policy: String = "SYSTEMIC", max_r
 	metrics["dominant_family"] = dom_name
 	metrics["dominant_pct"] = snappedf((100.0 * float(dom_cnt) / float(fam_total)) if fam_total > 0 else 0.0, 0.1)
 	return metrics
+
+
+static func _run_systemic_free_prep(st: EWState, metrics: Dictionary) -> EWState:
+	# 1. Sequence 6 Law Rewrite (BRITTLE on Boss/high-HP enemy within range 4)
+	if st.sequence_rank <= 6 and not st.law_rewrite_used and st.flux >= 1:
+		for h in st.get_heroes():
+			var valid_br := EWQueries.get_law_rewrite_valid_targets(st, EWTypes.LawKind.BRITTLE, h.id)
+			for p in valid_br:
+				var tb := st.body_at(p)
+				if tb != null and tb.faction == EWTypes.Faction.ENEMY and tb.hp >= 6 and tb.brittle_rounds == 0:
+					var rl := EWSim.simulate(st, {"type": "REWRITE_LAW", "law_kind": EWTypes.LawKind.BRITTLE, "target": p, "body_id": h.id})
+					if rl["valid"]:
+						_record_events(metrics, st, rl)
+						st = rl["state"]
+						break
+			if st.law_rewrite_used:
+				break
+
+	# 2. Free-Action Catalysts (0 Action, 0 Flux: block Spawn Portals with Iron Spike, oil/wet enemies!)
+	for h in st.get_heroes():
+		if st.game_status != "PLAYING" or not st.bodies.has(h.id):
+			continue
+		var hb: EWState.BodyEntity = st.bodies[h.id]
+		if hb.catalysts_left <= 0 or hb.catalyst_used_this_turn or hb.frozen or hb.stunned:
+			continue
+		var cat_id := ""
+		for s in hb.skills:
+			if EWTypes.SKILLS[s]["is_catalyst"]:
+				cat_id = s
+				break
+		if cat_id == "":
+			continue
+		var best_cmd: Dictionary = {}
+		var best_sc := 12.0
+		var tgts := EWQueries.get_skill_valid_targets(st, hb.id, cat_id)
+		for tp in tgts:
+			var tb := st.body_at(tp)
+			var is_sp := st.find_pending_spawn_at(tp) != null
+			if cat_id == "IRON_SPIKE":
+				if is_sp and tb == null:
+					best_cmd = {"type": "SKILL", "body_id": hb.id, "skill_id": cat_id, "target": tp, "dir": EWTypes.Dir.E}
+					best_sc = 50.0
+					break
+				continue
+			if tb == null or tb.faction != EWTypes.Faction.ENEMY:
+				if not is_sp:
+					continue
+			var cmd := {"type": "SKILL", "body_id": hb.id, "skill_id": cat_id, "target": tp, "dir": EWTypes.Dir.E}
+			var r := EWSim.simulate(st, cmd)
+			if r["valid"]:
+				var sc := _evaluate_tactical_delta(st, r["state"], r)
+				if is_sp:
+					sc += 14.0
+				if sc > best_sc:
+					best_sc = sc
+					best_cmd = cmd
+		if not best_cmd.is_empty():
+			var rc := EWSim.simulate(st, best_cmd)
+			if rc["valid"]:
+				_record_events(metrics, st, rc)
+				st = rc["state"]
+	return st
+
+
+static func _run_systemic_overwatch(st: EWState, metrics: Dictionary) -> EWState:
+	if st.sequence_rank > 7 or st.overwatch_used_this_turn or st.flux < 1:
+		return st
+	# High-value Overwatch placements: (1) Empty Spawn Portal! (2) Enemy CHARGE path!
+	for h in st.get_heroes():
+		if not st.bodies.has(h.id) or h.frozen or h.stunned:
+			continue
+		var valid := EWQueries.get_overwatch_valid_targets(st, h.id)
+		for sp in st.pending_spawns:
+			if valid.has(sp.pos) and st.body_at(sp.pos) == null:
+				var ro := EWSim.simulate(st, {"type": "OVERWATCH", "body_id": h.id, "target": sp.pos})
+				if ro["valid"]:
+					_record_events(metrics, st, ro)
+					return ro["state"]
+		for it in st.intents:
+			if it.kind == EWTypes.IntentKind.CHARGE and not it.cancelled:
+				var pv := EWQueries.compute_intent_preview(st, it)
+				if pv["active"]:
+					for tp: Vector2i in pv["tiles"]:
+						if valid.has(tp):
+							var ro2 := EWSim.simulate(st, {"type": "OVERWATCH", "body_id": h.id, "target": tp})
+							if ro2["valid"]:
+								_record_events(metrics, st, ro2)
+								return ro2["state"]
+	return st
 
 
 static func pick_hero_turn(st: EWState, hero_id: String, policy: String) -> Dictionary:
@@ -205,17 +306,17 @@ static func pick_hero_turn(st: EWState, hero_id: String, policy: String) -> Dict
 		var hm: EWState.BodyEntity = st_m.bodies[hero_id]
 		var act_cands: Array[Dictionary] = [{}]
 		if not hm.acted_this_turn:
-			var pool: Array[String] = hm.skills.duplicate()
-			pool.append("SHOVE")
+			var pool: Array[String] = ["SHOVE"]
+			for s in hm.skills:
+				if not EWTypes.SKILLS[s]["is_catalyst"]:
+					pool.append(s)
 			for sid in pool:
 				var sk: Dictionary = EWTypes.SKILLS[sid]
-				if sk["is_catalyst"] and hm.catalysts_left <= 0:
-					continue
 				var tgts := EWQueries.get_skill_valid_targets(st_m, hero_id, sid)
 				for tp in tgts:
 					var cell := st_m.cell_at(tp)
 					var tb := st_m.body_at(tp)
-					if tb == null and cell.surface == null and cell.air == null and not (sid in ["IRON_SPIKE", "WATER_FLASK", "OIL_CASK"]):
+					if tb == null and cell.surface == null and cell.air == null:
 						continue
 					var dirs := [EWTypes.Dir.E]
 					if sid == "RAIL_IMPULSE" and tb != null and EWState.is_magnetized(tb):
@@ -227,12 +328,6 @@ static func pick_hero_turn(st: EWState, hero_id: String, policy: String) -> Dict
 						act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": d, "empowered": false})
 						if sk["can_empower"] and st_m.sequence_rank <= 8 and st_m.flux >= 1:
 							act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": d, "empowered": true})
-
-			# Sequence 7 Overwatch consideration near enemies
-			if st_m.sequence_rank <= 7 and st_m.flux >= 1:
-				for ow_p in EWQueries.get_overwatch_valid_targets(st_m, hero_id):
-					if _dist_to_nearest_enemy(st_m, ow_p) <= 2:
-						act_cands.append({"type": "OVERWATCH", "body_id": hero_id, "target": ow_p})
 
 		for ac in act_cands:
 			var after_st := st_m
@@ -312,6 +407,14 @@ static func _evaluate_tactical_delta(before: EWState, after: EWState, res: Dicti
 	if res.get("chain_name", "") != "":
 		score += 18.0
 
+	for sp in after.pending_spawns:
+		if after.in_bounds(sp.pos):
+			if after.cell_at(sp.pos).terrain.kind == EWTypes.TerrainKind.PIT and before.cell_at(sp.pos).terrain.kind != EWTypes.TerrainKind.PIT:
+				score += 55.0
+			elif after.body_at(sp.pos) != null and before.body_at(sp.pos) == null:
+				var blk := after.body_at(sp.pos)
+				score += 36.0 if blk.faction == EWTypes.Faction.ENEMY else (24.0 if blk.faction == EWTypes.Faction.PROP else 14.0)
+
 	for h in after.get_heroes():
 		var c := after.cell_at(h.pos)
 		if (c.surface != null and c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 1) or c.terrain.burning_fuel > 0:
@@ -355,6 +458,8 @@ static func _record_events(metrics: Dictionary, before: EWState, res: Dictionary
 			metrics["env_dmg"] += 5
 		elif et == "PULSE_BURN":
 			fams["FLASHOVER_FIRE"] = int(fams.get("FLASHOVER_FIRE", 0)) + 1
+		elif et == "DAMAGE" and String(ev.get("source", "")) == "BLIGHT_DOT":
+			fams["BLIGHT_CORRODE"] = int(fams.get("BLIGHT_CORRODE", 0)) + 1
 
 	var after: EWState = res["state"]
 	for it in before.intents:

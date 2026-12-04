@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end live MCP probe for Element Wars v4 + Godot 4.7 Editor MCP Bridge.
+"""End-to-end live MCP probe for Element Wars v5 + Godot 4.7 Editor MCP Bridge.
 
 Starts `uvx godot-editor-mcp` over stdio and a temporary headless Godot Editor instance
 with the `godot_mcp` addon active, waits for WebSocket bridge connection, enables the
@@ -167,7 +167,11 @@ def main() -> int:
             print("[fail] No Element Wars @mcp_tool functions registered after godot_project_scan_tools!")
             return 1
 
-        # 4. Execute our live Element Wars project MCP tool `ew_run_smoke_check` over real MCP!
+        if len(ew_tools) < 9:
+            print(f"[fail] Expected all 9 EW MCP tools, got {ew_tools}")
+            return 1
+
+        # 4. Execute live Element Wars project MCP tools (`ew_get_schema` & `ew_run_smoke_check`)!
         smoke_tool = next((t for t in ew_tools if t.endswith("ew_run_smoke_check")), ew_tools[0])
         send_rpc(mcp_proc, {
             "jsonrpc": "2.0",

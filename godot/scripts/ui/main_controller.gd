@@ -1,11 +1,14 @@
 extends Control
 
-## ELEMENT WARS v4 - Main Tactical Game Controller
-## Supports 4-Stage Expedition Campaign (Sequence 9->6 + Double-Edged Relic Draft),
-## 6 Emergent Puzzles, Custom JSON Levels, Drag-to-Aim, Overwatch/Law Rewrite, & Causal Playback.
+## ELEMENT WARS v5 - Main Tactical Game Controller
+## Supports 4-Stage Expedition Campaign (Biomes + Waves + Sequence 9->6 + Double-Edged Relics),
+## Free-Action Catalysts, Persistent Overwatch, Procedural Synth Audio, & Causal Playback.
+
+const EWAudioScript = preload("res://scripts/ui/ew_audio.gd")
 
 var state: EWState
 var campaign: EWCampaign = EWCampaign.new()
+var audio: Node = EWAudioScript.new()
 var tutorial_ui: TutorialUI = TutorialUI.new()
 var tutorial_active: bool = false
 var tutorial_lesson_id: String = ""
@@ -26,7 +29,6 @@ var selected_hero_id: String = ""
 var active_mode: String = "IDLE" # IDLE, MOVE, FLUX_SHIFT, SKILL, OVERWATCH, REWRITE_LAW
 var active_skill_id: String = ""
 var empower_on: bool = false
-var quick_catalyst_on: bool = false
 var chosen_dir: int = EWTypes.Dir.E
 var chosen_law_kind: int = EWTypes.LawKind.CONDUCTIVE
 var magnet_push_mode: bool = false
@@ -45,11 +47,13 @@ var btn_expedition: Button
 var btn_codex: Button
 var btn_fullscreen: Button
 var lbl_sequence: Label
+var lbl_biome: Label
 var lbl_round_beat: Label
 var lbl_wind: Label
 var btn_flip_wind: Button
 var lbl_flux: Label
 var btn_pulse_preview: Button
+var btn_mute: Button
 var btn_sandbox: Button
 var right_panel: PanelContainer
 var sandbox_panel: SandboxPanel
@@ -87,6 +91,7 @@ var selected_draft_relic: String = ""
 
 func _ready() -> void:
 	tutorial_completed_map = EWTutorial.load_completed_lessons()
+	add_child(audio)
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_min_size(Vector2i(960, 540))
 	_setup_theme()
@@ -179,7 +184,7 @@ func _build_ui() -> void:
 	top_panel.add_child(top_h)
 
 	var lbl_logo := Label.new()
-	lbl_logo.text = "ELEMENT WARS v4"
+	lbl_logo.text = "ELEMENT WARS v5"
 	lbl_logo.add_theme_font_size_override("font_size", 15)
 	lbl_logo.add_theme_color_override("font_color", Color(0.95, 0.82, 0.46))
 	top_h.add_child(lbl_logo)
@@ -228,6 +233,10 @@ func _build_ui() -> void:
 	lbl_sequence.add_theme_color_override("font_color", Color(0.86, 0.72, 1.0))
 	top_h.add_child(lbl_sequence)
 
+	lbl_biome = Label.new()
+	lbl_biome.add_theme_color_override("font_color", Color(0.72, 0.90, 1.0))
+	top_h.add_child(lbl_biome)
+
 	lbl_round_beat = Label.new()
 	lbl_round_beat.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
 	top_h.add_child(lbl_round_beat)
@@ -272,6 +281,16 @@ func _build_ui() -> void:
 	btn_fullscreen.tooltip_text = "切換全螢幕 [F11]（保持 16:9 黃金比例）"
 	btn_fullscreen.pressed.connect(_toggle_fullscreen)
 	top_h.add_child(btn_fullscreen)
+
+	btn_mute = Button.new()
+	btn_mute.text = "🔊"
+	btn_mute.tooltip_text = "開關程序合成音效"
+	btn_mute.toggle_mode = true
+	btn_mute.toggled.connect(func(off: bool) -> void:
+		audio.muted = off
+		btn_mute.text = "🔇" if off else "🔊"
+	)
+	top_h.add_child(btn_mute)
 
 	btn_sandbox = Button.new()
 	btn_sandbox.text = "[F2] 沙盒"
@@ -790,7 +809,7 @@ func _open_campaign_draft() -> void:
 	if nxt_r == 8: unlock_hint += "：全技能靈能增幅"
 	elif nxt_r == 7: unlock_hint += "：[T] 延時符 (Overwatch)"
 	elif nxt_r == 6: unlock_hint += "：[L] 物質轉律 (Rewrite Law)"
-	lbl_camp_sub.text = "小隊已恢復 +3 HP。%s。請選擇 1 件雙刃封印物：" % unlock_hint
+	lbl_camp_sub.text = "小隊已恢復 +2 HP（陣亡者 2 HP 復活）。%s。請選擇 1 件雙刃封印物：" % unlock_hint
 
 	for ch in camp_relics_box.get_children():
 		ch.queue_free()
@@ -937,7 +956,6 @@ func _set_mode(mode: String, skill_id: String = "") -> void:
 	active_skill_id = skill_id
 	if mode != "SKILL":
 		empower_on = false
-		quick_catalyst_on = false
 	board_view.active_mode = active_mode
 	board_view.active_skill_id = active_skill_id
 	board_view.drag_aim_enabled = (
@@ -958,7 +976,7 @@ func _recompute_highlights() -> void:
 	if state == null:
 		return
 	if active_mode == "REWRITE_LAW" and state.flux >= 1:
-		board_view.valid_targets = EWQueries.get_law_rewrite_valid_targets(state, chosen_law_kind)
+		board_view.valid_targets = EWQueries.get_law_rewrite_valid_targets(state, chosen_law_kind, selected_hero_id)
 		return
 	if selected_hero_id == "" or not state.bodies.has(selected_hero_id):
 		return
@@ -972,7 +990,7 @@ func _recompute_highlights() -> void:
 				var c := state.cell_at(p)
 				if c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT and c.body_id == "":
 					board_view.valid_targets.append(p)
-	elif active_mode == "OVERWATCH" and state.sequence_rank <= 7 and state.flux >= 1 and not h.acted_this_turn:
+	elif active_mode == "OVERWATCH" and state.sequence_rank <= 7 and state.flux >= 1 and not state.overwatch_used_this_turn:
 		board_view.valid_targets = EWQueries.get_overwatch_valid_targets(state, h.id)
 	elif active_mode == "SKILL" and active_skill_id != "":
 		board_view.valid_targets = EWQueries.get_skill_valid_targets(state, h.id, active_skill_id)
@@ -993,6 +1011,14 @@ func _refresh_ui() -> void:
 
 	var camp_tag := ("遠征 %d/4 · " % [campaign.stage_index + 1]) if campaign.active else ("學院 · " if tutorial_active else "")
 	lbl_sequence.text = "%s序列 %d" % [camp_tag, state.sequence_rank]
+	lbl_biome.text = "｜ %s" % String(EWTypes.BIOME_NAMES.get(state.ambient_temp, "溫帶"))
+	lbl_biome.tooltip_text = String(EWTypes.BIOME_HINTS.get(state.ambient_temp, ""))
+	if state.ambient_temp == EWTypes.AmbientTemp.FROST:
+		lbl_biome.add_theme_color_override("font_color", Color(0.58, 0.94, 1.0))
+	elif state.ambient_temp == EWTypes.AmbientTemp.ARID:
+		lbl_biome.add_theme_color_override("font_color", Color(1.0, 0.68, 0.38))
+	else:
+		lbl_biome.add_theme_color_override("font_color", Color(0.75, 0.88, 0.82))
 
 	var beat_str := "Beat 2：我方介入"
 	if state.beat == EWTypes.Beat.PULSE:
@@ -1142,14 +1168,12 @@ func _refresh_action_bar() -> void:
 		var hk: String = hotkeys[i] if i < hotkeys.size() else ""
 		var label := "[%s] %s (%s)" % [hk, sk["name"], sk["verb"]]
 		if is_cat:
-			label = "[%s] %s ×%d" % [hk, sk["name"], h.catalysts_left]
-			if h.acted_this_turn and state.flux >= 1:
-				label += " [速投]"
+			label = "[%s] %s ×%d (免費)" % [hk, sk["name"].replace(" [免費準備]", ""), h.catalysts_left]
 		btn.text = label
 		btn.tooltip_text = "%s\n%s" % [sk["desc"], sk["empower_desc"]]
 		var can_use := not is_animating and state.game_status == "PLAYING"
 		if is_cat:
-			can_use = can_use and h.catalysts_left > 0 and ((not h.acted_this_turn) or state.flux >= 1)
+			can_use = can_use and h.catalysts_left > 0 and (not h.catalyst_used_this_turn)
 		else:
 			can_use = can_use and (not h.acted_this_turn)
 		btn.disabled = not can_use
@@ -1159,7 +1183,6 @@ func _refresh_action_bar() -> void:
 		if hero_ok and want_sid == sid and not (active_mode == "SKILL" and active_skill_id == sid):
 			_apply_tut_btn_glow(btn, true)
 		btn.pressed.connect(func() -> void:
-			quick_catalyst_on = is_cat and h.acted_this_turn
 			_set_mode("SKILL", sid)
 		)
 		action_bar.add_child(btn)
@@ -1167,9 +1190,9 @@ func _refresh_action_bar() -> void:
 	if state.sequence_rank <= 7:
 		var ow_verb: int = int(EWTypes.HERO_OVERWATCH_VERB.get(h.archetype, EWTypes.Verb.SPARK))
 		var btn_ow := Button.new()
-		btn_ow.text = "[T] 延時符·%s (1靈)" % EWTypes.VERB_NAMES[ow_verb]
-		btn_ow.tooltip_text = "序列7：消耗1靈能與主行動，於指定格預埋[%s]符陣，敵方Beat 4踏入或行動時即時觸發攔截！" % EWTypes.VERB_NAMES[ow_verb]
-		btn_ow.disabled = h.acted_this_turn or state.flux < 1 or is_animating or state.game_status != "PLAYING"
+		btn_ow.text = "[T] 延時符·%s (1靈·免動)" % EWTypes.VERB_NAMES[ow_verb]
+		btn_ow.tooltip_text = "序列7：消耗1靈能（不佔主行動、駐留2輪！），於指定格預埋[%s]符陣，敵方踏入、推入、增援現身或出手時即時攔截！" % EWTypes.VERB_NAMES[ow_verb]
+		btn_ow.disabled = state.overwatch_used_this_turn or state.flux < 1 or is_animating or state.game_status != "PLAYING"
 		if active_mode == "OVERWATCH":
 			btn_ow.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
 		if hero_ok and tut_act == "OVERWATCH" and active_mode != "OVERWATCH":
@@ -1179,8 +1202,8 @@ func _refresh_action_bar() -> void:
 
 	if state.sequence_rank <= 6:
 		var btn_lw := Button.new()
-		btn_lw.text = "[L] 轉律 (1靈)"
-		btn_lw.tooltip_text = "序列6：每輪1次免主行動，耗1靈能臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！"
+		btn_lw.text = "[L] 轉律 (1靈·4格)"
+		btn_lw.tooltip_text = "序列6：每輪1次免主行動，耗1靈能於英雄4格內臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！"
 		btn_lw.disabled = state.law_rewrite_used or state.flux < 1 or is_animating or state.game_status != "PLAYING"
 		if active_mode == "REWRITE_LAW":
 			btn_lw.add_theme_color_override("font_color", Color(0.86, 0.56, 1.0))
@@ -1330,7 +1353,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F:
 			if state.flux >= 1: _set_mode("FLUX_SHIFT")
 		KEY_T:
-			if state.sequence_rank <= 7 and state.flux >= 1: _set_mode("OVERWATCH")
+			if state.sequence_rank <= 7 and state.flux >= 1 and not state.overwatch_used_this_turn: _set_mode("OVERWATCH")
 		KEY_L:
 			if state.sequence_rank <= 6 and state.flux >= 1 and not state.law_rewrite_used: _set_mode("REWRITE_LAW")
 		KEY_Q, KEY_W, KEY_E, KEY_C:
@@ -1369,8 +1392,7 @@ func _select_skill_by_hotkey(kc: int) -> void:
 		KEY_E:
 			if not h.acted_this_turn: _set_mode("SKILL", "SHOVE")
 		KEY_C:
-			if cat_id != "" and h.catalysts_left > 0 and ((not h.acted_this_turn) or state.flux >= 1):
-				quick_catalyst_on = h.acted_this_turn
+			if cat_id != "" and h.catalysts_left > 0 and not h.catalyst_used_this_turn:
 				_set_mode("SKILL", cat_id)
 
 
@@ -1404,7 +1426,7 @@ func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
 	if state == null or not state.in_bounds(coord):
 		return cmd
 	if active_mode == "REWRITE_LAW" and board_view.valid_targets.has(coord):
-		cmd = {"type": "REWRITE_LAW", "law_kind": chosen_law_kind, "target": coord}
+		cmd = {"type": "REWRITE_LAW", "law_kind": chosen_law_kind, "target": coord, "body_id": selected_hero_id}
 	elif selected_hero_id != "" and state.bodies.has(selected_hero_id):
 		var h: EWState.BodyEntity = state.bodies[selected_hero_id]
 		if active_mode == "MOVE" and board_view.reachable_tiles.has(coord):
@@ -1425,7 +1447,6 @@ func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
 				"target": coord,
 				"dir": dir_arg,
 				"empowered": empower_on,
-				"quick_catalyst": quick_catalyst_on,
 			}
 	return cmd
 
@@ -1447,6 +1468,15 @@ func _compute_end_turn_preview() -> Dictionary:
 			total_flux += int(re["flux_earned"])
 			for tk in (re["major_tags"] as Dictionary).keys():
 				tags[tk] = true
+			for sp in final_state.pending_spawns:
+				if sp.rounds_until <= 1 and final_state.in_bounds(sp.pos):
+					if final_state.cell_at(sp.pos).terrain.kind == EWTypes.TerrainKind.PIT:
+						combined_events.append({"type": "PIT_KILL", "pos": sp.pos, "text": "增援將直接墜入深淵！"})
+					elif final_state.body_at(sp.pos) != null:
+						combined_events.append({"type": "SPAWN_BLOCK", "pos": sp.pos, "text": "裂隙被堵門鎮壓 (+1靈能)！"})
+					else:
+						var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
+						combined_events.append({"type": "SPAWN", "pos": sp.pos, "text": "下輪增援現身：" + String(edef.get("display_name", sp.archetype))})
 	return {
 		"state": final_state, "events": combined_events,
 		"flux_earned": total_flux, "chain_name": EWSim._detect_chain_name(tags),
@@ -1560,6 +1590,7 @@ func _commit_command(cmd: Dictionary) -> void:
 	state = res["state"]
 	board_view.state = state
 	board_view.spawn_event_fx(res["events"])
+	audio.play_for_events(res["events"], String(res["chain_name"]))
 
 	for ev in res["events"]:
 		var txt: String = ev.get("text", "")
@@ -1633,6 +1664,7 @@ func _on_end_turn() -> void:
 	state = r_pulse["state"]
 	board_view.state = state
 	board_view.spawn_event_fx(r_pulse["events"])
+	audio.play_for_events(r_pulse["events"], String(r_pulse["chain_name"]))
 	for ev in r_pulse["events"]:
 		if ev.get("text", "") != "":
 			_append_log("  [脈搏] " + ev["text"])
@@ -1653,6 +1685,7 @@ func _on_end_turn() -> void:
 	state = r_exec["state"]
 	board_view.state = state
 	board_view.spawn_event_fx(r_exec["events"])
+	audio.play_for_events(r_exec["events"], String(r_exec["chain_name"]))
 	for ev in r_exec["events"]:
 		if ev.get("text", "") != "":
 			_append_log("  [敵勢] " + ev["text"])
@@ -1672,6 +1705,10 @@ func _on_end_turn() -> void:
 	state = r_adv["state"]
 	board_view.state = state
 	board_view.spawn_event_fx(r_adv["events"])
+	audio.play_for_events(r_adv["events"], String(r_adv["chain_name"]))
+	for ev in r_adv["events"]:
+		if ev.get("text", "") != "" and String(ev.get("type", "")) != "BEAT":
+			_append_log("  [增援] " + String(ev["text"]))
 	if state.game_status == "PLAYING":
 		_append_log("[color=#f2cf66]=== 第 %d 回合：敵勢鎖定 ===[/color]" % state.round)
 		undo_stack.clear()
@@ -1741,7 +1778,16 @@ func _update_tile_inspector(coord: Vector2i) -> void:
 
 	if state.overwatch_traps.has(coord):
 		var trap: Dictionary = state.overwatch_traps[coord]
-		lines.append("[color=#ffe45c]延時符：[/color]預埋[%s]" % EWTypes.VERB_NAMES[int(trap.get("verb", 0))])
+		lines.append("[color=#ffe45c]延時符：[/color]預埋[%s] (剩餘 %d 輪)" % [
+			EWTypes.VERB_NAMES[int(trap.get("verb", 0))], int(trap.get("ttl", 1))
+		])
+
+	var sp := state.find_pending_spawn_at(coord)
+	if sp != null:
+		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
+		lines.append("[color=#ff72aa]增援裂隙：[/color]%s 將於 %d 輪後現身（站人/推敵/釘鐵楔可堵門延遲+1靈能，或燒橋墜淵！）" % [
+			String(edef.get("display_name", sp.archetype)), sp.rounds_until
+		])
 
 	var b := state.body_at(coord)
 	if b != null:

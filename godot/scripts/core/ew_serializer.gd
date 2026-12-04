@@ -1,10 +1,10 @@
 class_name EWSerializer
 extends RefCounted
 
-## ELEMENT WARS v4 - Lossless Human & AI-Agent Friendly JSON Codec
-## Supports Schema v4 (and backwards-compatible v3 import), validation, presets, and ASCII view.
+## ELEMENT WARS v5 - Lossless Human & AI-Agent Friendly JSON Codec
+## Supports Schema v5 (and backwards-compatible v3/v4 import), validation, presets, and ASCII view.
 
-const SCHEMA_VERSION: int = 4
+const SCHEMA_VERSION: int = 5
 const LEVELS_DIR: String = "res://levels"
 
 const DIR_TO_STR := {
@@ -47,12 +47,14 @@ const INTENT_TO_STR := {
 	EWTypes.IntentKind.RANGED_SNIPE: "RANGED_SNIPE", EWTypes.IntentKind.FIREBOMB: "FIREBOMB",
 	EWTypes.IntentKind.CHANNEL_ARC: "CHANNEL_ARC", EWTypes.IntentKind.BOSS_MAGNET_SLAM: "BOSS_MAGNET_SLAM",
 	EWTypes.IntentKind.WIND_SHIFT: "WIND_SHIFT", EWTypes.IntentKind.BUILD_WALL: "BUILD_WALL",
+	EWTypes.IntentKind.BOSS_VENT_ERUPTION: "BOSS_VENT_ERUPTION",
 }
 const STR_TO_INTENT := {
 	"MELEE_LINE": EWTypes.IntentKind.MELEE_LINE, "CHARGE": EWTypes.IntentKind.CHARGE,
 	"RANGED_SNIPE": EWTypes.IntentKind.RANGED_SNIPE, "FIREBOMB": EWTypes.IntentKind.FIREBOMB,
 	"CHANNEL_ARC": EWTypes.IntentKind.CHANNEL_ARC, "BOSS_MAGNET_SLAM": EWTypes.IntentKind.BOSS_MAGNET_SLAM,
 	"WIND_SHIFT": EWTypes.IntentKind.WIND_SHIFT, "BUILD_WALL": EWTypes.IntentKind.BUILD_WALL,
+	"BOSS_VENT_ERUPTION": EWTypes.IntentKind.BOSS_VENT_ERUPTION,
 }
 
 
@@ -60,23 +62,23 @@ static func create_preset_body(preset: String, pos: Vector2i, custom_id: String 
 	var b: EWState.BodyEntity = null
 	var uid := custom_id if custom_id != "" else "%s_%d_%d" % [preset.to_lower(), pos.x, pos.y]
 	if preset in ["hero_kael", "STORM_FORGER"]:
-		b = EWScenarios._make_kael(pos, false)
+		b = EWMatter.create_hero_from_def("STORM_FORGER", pos)
 		if custom_id != "":
 			b.id = custom_id
 	elif preset in ["hero_vela", "FROST_ALCHEMIST"]:
-		b = EWScenarios._make_vela(pos, false, false)
+		b = EWMatter.create_hero_from_def("FROST_ALCHEMIST", pos)
 		if custom_id != "":
 			b.id = custom_id
 	elif preset in ["hero_sol", "PYRO_GALE"]:
-		b = EWScenarios._make_sol(pos, false, false)
+		b = EWMatter.create_hero_from_def("PYRO_GALE", pos)
 		if custom_id != "":
 			b.id = custom_id
 	elif EWTypes.ENEMIES.has(preset):
 		var eid := custom_id if (custom_id != "" or preset != "BOSS_FURNACE") else "boss_furnace"
-		b = EWScenarios.make_enemy(preset, eid if custom_id != "" or preset == "BOSS_FURNACE" else uid, pos)
+		b = EWMatter.create_enemy_from_def(preset, eid if custom_id != "" or preset == "BOSS_FURNACE" else uid, pos)
 	elif EWTypes.PROPS.has(preset):
 		var pid := custom_id if custom_id != "" else ("conduit" if preset == "CONDUIT" else uid)
-		b = EWScenarios.make_prop(preset, pid, pos)
+		b = EWMatter.create_prop_from_def(preset, pid, pos)
 	return b
 
 
@@ -131,7 +133,6 @@ static func to_dict(st: EWState, include_runtime_state: bool = true) -> Dictiona
 				}
 				if a.spark != 0: ad["spark"] = a.spark
 				if a.blight != 0: ad["blight"] = a.blight
-				if a.temp_brittle_rounds > 0: ad["temp_brittle_rounds"] = a.temp_brittle_rounds
 				air_list.append(ad)
 
 	var body_list: Array = []
@@ -178,6 +179,7 @@ static func to_dict(st: EWState, include_runtime_state: bool = true) -> Dictiona
 			if b.blight != 0: bd["blight"] = b.blight
 			if b.moved_this_turn: bd["moved_this_turn"] = true
 			if b.acted_this_turn: bd["acted_this_turn"] = true
+			if b.catalyst_used_this_turn: bd["catalyst_used_this_turn"] = true
 			if b.free_wind_used: bd["free_wind_used"] = true
 			if b.faction == EWTypes.Faction.HERO: bd["catalysts_left"] = b.catalysts_left
 		body_list.append(bd)
@@ -204,7 +206,31 @@ static func to_dict(st: EWState, include_runtime_state: bool = true) -> Dictiona
 	var ow_list: Array = []
 	for tp: Vector2i in st.overwatch_traps.keys():
 		var td: Dictionary = st.overwatch_traps[tp]
-		ow_list.append({"pos": [tp.x, tp.y], "caster_id": td.get("caster_id", ""), "verb": int(td.get("verb", 0))})
+		ow_list.append({
+			"pos": [tp.x, tp.y], "caster_id": td.get("caster_id", ""),
+			"verb": int(td.get("verb", 0)), "ttl": int(td.get("ttl", 1))
+		})
+
+	var sp_list: Array = []
+	for sp in st.pending_spawns:
+		var spd: Dictionary = {
+			"pos": [sp.pos.x, sp.pos.y], "archetype": sp.archetype,
+			"id": sp.id, "rounds_until": sp.rounds_until
+		}
+		if sp.hp_override > 0:
+			spd["hp"] = sp.hp_override
+		sp_list.append(spd)
+
+	var wave_list: Array = []
+	for w in st.wave_schedule:
+		var ws_spawns: Array = []
+		for raw_s in w.get("spawns", []):
+			var spos: Vector2i = raw_s["pos"]
+			var wd: Dictionary = {"pos": [spos.x, spos.y], "archetype": String(raw_s.get("archetype", "ARSONIST")), "id": String(raw_s.get("id", ""))}
+			if int(raw_s.get("hp", -1)) > 0:
+				wd["hp"] = int(raw_s["hp"])
+			ws_spawns.append(wd)
+		wave_list.append({"round": int(w.get("round", 2)), "spawns": ws_spawns})
 
 	var out: Dictionary = {
 		"schema_version": SCHEMA_VERSION,
@@ -223,6 +249,7 @@ static func to_dict(st: EWState, include_runtime_state: bool = true) -> Dictiona
 			"flux": st.flux,
 			"sequence_rank": st.sequence_rank,
 			"law_rewrite_used": st.law_rewrite_used if include_runtime_state else false,
+			"overwatch_used_this_turn": st.overwatch_used_this_turn if include_runtime_state else false,
 			"ambient_temp": AMB_TO_STR[st.ambient_temp],
 			"round": st.round if include_runtime_state else 1,
 			"beat": st.beat if include_runtime_state else EWTypes.Beat.PLAYER,
@@ -239,6 +266,10 @@ static func to_dict(st: EWState, include_runtime_state: bool = true) -> Dictiona
 		out["intents"] = intent_list
 	if include_runtime_state and not ow_list.is_empty():
 		out["overwatch_traps"] = ow_list
+	if not sp_list.is_empty():
+		out["pending_spawns"] = sp_list
+	if not wave_list.is_empty():
+		out["wave_schedule"] = wave_list
 	return out
 
 
@@ -256,6 +287,13 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 	var wind_s := String(board.get("wind", "CALM")).to_upper()
 	if not STR_TO_DIR.has(wind_s):
 		errors.append("unknown wind direction: " + wind_s)
+	var amb_s := String(board.get("ambient_temp", "TEMPERATE")).to_upper()
+	if not STR_TO_AMB.has(amb_s):
+		errors.append("unknown ambient_temp: " + amb_s)
+	if board.has("sequence_rank"):
+		var sr := int(board["sequence_rank"])
+		if sr < 5 or sr > 9:
+			errors.append("sequence_rank out of range 5..9: %d" % sr)
 
 	var wall_set: Dictionary = {}
 	for td in d.get("terrain", []):
@@ -270,6 +308,33 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 			errors.append("unknown terrain kind: " + ks)
 		elif ks == "WALL":
 			wall_set[p] = true
+
+	for sd in d.get("surfaces", []):
+		if not (sd is Dictionary) or not sd.has("pos"):
+			errors.append("surface entry missing pos")
+			continue
+		var p := _arr_to_vec2i(sd["pos"])
+		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
+			errors.append("surface pos out of bounds: %s" % p)
+
+	for ad in d.get("air", []):
+		if not (ad is Dictionary) or not ad.has("pos"):
+			errors.append("air entry missing pos")
+			continue
+		var p := _arr_to_vec2i(ad["pos"])
+		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
+			errors.append("air pos out of bounds: %s" % p)
+
+	for sp in d.get("pending_spawns", []):
+		if not (sp is Dictionary) or not sp.has("pos"):
+			errors.append("pending_spawn missing pos")
+			continue
+		var p := _arr_to_vec2i(sp["pos"])
+		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
+			errors.append("pending_spawn pos out of bounds: %s" % p)
+		var arch := String(sp.get("archetype", "ARSONIST"))
+		if not EWTypes.ENEMIES.has(arch):
+			errors.append("unknown pending_spawn archetype: " + arch)
 
 	var body_pos_set: Dictionary = {}
 	for bd in d.get("bodies", []):
@@ -316,6 +381,7 @@ static func from_dict(d: Dictionary, auto_telegraph_if_missing: bool = true) -> 
 	st.flux = clampi(int(board.get("flux", 1)), 0, st.config.max_flux)
 	st.sequence_rank = clampi(int(board.get("sequence_rank", 8)), 5, 9)
 	st.law_rewrite_used = bool(board.get("law_rewrite_used", false))
+	st.overwatch_used_this_turn = bool(board.get("overwatch_used_this_turn", false))
 	st.round = maxi(1, int(board.get("round", 1)))
 	st.beat = int(board.get("beat", EWTypes.Beat.PLAYER))
 	st.game_status = String(board.get("game_status", "PLAYING"))
@@ -354,7 +420,6 @@ static func from_dict(d: Dictionary, auto_telegraph_if_missing: bool = true) -> 
 		a.spark = clampi(int(ad.get("spark", 0)), 0, 1) if a.kind == EWTypes.AirKind.VAPOR else 0
 		a.blight = clampi(int(ad.get("blight", 0)), 0, 1) if a.kind == EWTypes.AirKind.VAPOR else 0
 		a.lifespan = int(ad.get("lifespan", st.config.vapor_lifespan if a.kind == EWTypes.AirKind.VAPOR else st.config.smoke_lifespan))
-		a.temp_brittle_rounds = int(ad.get("temp_brittle_rounds", 0))
 		st.cell_at(p).air = a
 
 	for bd in d.get("bodies", []):
@@ -418,6 +483,7 @@ static func from_dict(d: Dictionary, auto_telegraph_if_missing: bool = true) -> 
 		if bd.has("blight"): b.blight = clampi(int(bd["blight"]), 0, 2)
 		if bd.has("moved_this_turn"): b.moved_this_turn = bool(bd["moved_this_turn"])
 		if bd.has("acted_this_turn"): b.acted_this_turn = bool(bd["acted_this_turn"])
+		if bd.has("catalyst_used_this_turn"): b.catalyst_used_this_turn = bool(bd["catalyst_used_this_turn"])
 		if bd.has("free_wind_used"): b.free_wind_used = bool(bd["free_wind_used"])
 		if bd.has("catalysts_left"): b.catalysts_left = int(bd["catalysts_left"])
 		st.add_body(b)
@@ -425,7 +491,32 @@ static func from_dict(d: Dictionary, auto_telegraph_if_missing: bool = true) -> 
 	for ow in d.get("overwatch_traps", []):
 		var tp := _arr_to_vec2i(ow["pos"])
 		if st.in_bounds(tp):
-			st.overwatch_traps[tp] = {"caster_id": String(ow.get("caster_id", "")), "verb": int(ow.get("verb", 0))}
+			st.overwatch_traps[tp] = {
+				"caster_id": String(ow.get("caster_id", "")),
+				"verb": int(ow.get("verb", 0)),
+				"ttl": int(ow.get("ttl", st.config.overwatch_duration))
+			}
+
+	for raw_sp in d.get("pending_spawns", []):
+		var sp := EWState.SpawnTelegraph.new()
+		sp.pos = _arr_to_vec2i(raw_sp["pos"])
+		sp.archetype = String(raw_sp.get("archetype", "ARSONIST"))
+		sp.id = String(raw_sp.get("id", ""))
+		sp.hp_override = int(raw_sp.get("hp", -1))
+		sp.rounds_until = maxi(1, int(raw_sp.get("rounds_until", 1)))
+		if st.in_bounds(sp.pos):
+			st.pending_spawns.append(sp)
+
+	for raw_w in d.get("wave_schedule", []):
+		var sp_arr: Array = []
+		for rs in raw_w.get("spawns", []):
+			sp_arr.append({
+				"pos": _arr_to_vec2i(rs["pos"]),
+				"archetype": String(rs.get("archetype", "ARSONIST")),
+				"id": String(rs.get("id", "")),
+				"hp": int(rs.get("hp", -1)),
+			})
+		st.wave_schedule.append({"round": int(raw_w.get("round", 2)), "spawns": sp_arr})
 
 	if d.has("intents"):
 		for idict in d["intents"]:
@@ -497,8 +588,9 @@ static func list_custom_levels(dir_path: String = LEVELS_DIR) -> Array[Dictionar
 
 static func to_ascii(st: EWState) -> String:
 	var lines: PackedStringArray = []
-	lines.append("=== %s | R%d | Seq%d | Wind:%s | Flux:%d/%d | Status:%s ===" % [
-		st.scenario_title, st.round, st.sequence_rank, DIR_TO_STR[st.wind], st.flux, st.config.max_flux, st.game_status
+	lines.append("=== %s | R%d | Seq%d | %s | Wind:%s | Flux:%d/%d | Status:%s ===" % [
+		st.scenario_title, st.round, st.sequence_rank, AMB_TO_STR.get(st.ambient_temp, "TEMPERATE"),
+		DIR_TO_STR[st.wind], st.flux, st.config.max_flux, st.game_status
 	])
 	var hdr := "   "
 	for x in range(st.width):
@@ -518,6 +610,10 @@ static func to_ascii(st: EWState) -> String:
 				tok = "###"
 			elif c.terrain.kind == EWTypes.TerrainKind.PIT:
 				tok = "XXX"
+			elif st.find_pending_spawn_at(p) != null:
+				tok = "!SP"
+			elif st.overwatch_traps.has(p):
+				tok = "+OW"
 			elif c.surface != null:
 				if c.surface.substance == EWTypes.Substance.WATER:
 					if c.surface.phase == -1:
@@ -540,16 +636,33 @@ static func to_ascii(st: EWState) -> String:
 	bkeys.sort()
 	for k in bkeys:
 		var b: EWState.BodyEntity = st.bodies[k]
-		lines.append("  %s (%s) @(%d,%d) HP:%d/%d Arm:%d Coat:%s Sp:%d Bl:%d Ch:%d Br:%d Stun:%s Frz:%s Rt:%s" % [
+		var rel_txt := (" Relics:%s" % ",".join(b.relic_ids)) if not b.relic_ids.is_empty() else ""
+		var turn_txt := (" [M:%d A:%d C:%d/%d]" % [
+			int(not b.moved_this_turn), int(not b.acted_this_turn), int(not b.catalyst_used_this_turn), b.catalysts_left
+		]) if b.faction == EWTypes.Faction.HERO else ""
+		lines.append("  %s (%s) @(%d,%d) HP:%d/%d Arm:%d Coat:%s Sp:%d Bl:%d Ch:%d Br:%d Stun:%s Frz:%s Rt:%s%s%s" % [
 			b.id, b.display_name, b.pos.x, b.pos.y, b.hp, b.max_hp, b.armor,
 			COATING_TO_STR[EWState.get_effective_coating(b)], b.spark, b.blight,
-			b.chilled_rounds, b.brittle_rounds, str(b.stunned), str(b.frozen), str(b.rooted)
+			b.chilled_rounds, b.brittle_rounds, str(b.stunned), str(b.frozen), str(b.rooted), rel_txt, turn_txt
 		])
 	if not st.intents.is_empty():
 		lines.append("-- Intents --")
 		for it in st.intents:
 			var pv := EWQueries.compute_intent_preview(st, it)
 			lines.append("  #%d %s: %s [active=%s tiles=%s]" % [it.order, it.enemy_id, it.desc, str(pv["active"]), str(pv["tiles"])])
+	if not st.pending_spawns.is_empty():
+		lines.append("-- Pending Spawns --")
+		for sp in st.pending_spawns:
+			lines.append("  @(%d,%d) %s in %dR (blocked=%s)" % [
+				sp.pos.x, sp.pos.y, sp.archetype, sp.rounds_until, str(st.body_at(sp.pos) != null)
+			])
+	if not st.overwatch_traps.is_empty():
+		lines.append("-- Overwatch Traps --")
+		for tp: Vector2i in st.overwatch_traps.keys():
+			var td: Dictionary = st.overwatch_traps[tp]
+			lines.append("  @(%d,%d) verb=%s ttl=%d caster=%s" % [
+				tp.x, tp.y, EWTypes.VERB_NAMES.get(int(td.get("verb", 0)), "?"), int(td.get("ttl", 1)), String(td.get("caster_id", ""))
+			])
 	return "\n".join(lines)
 
 

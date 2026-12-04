@@ -1,11 +1,11 @@
 extends SceneTree
 
-## ELEMENT WARS v4 - Tier 5 Playability, Anti-Rube-Goldberg & Anti-Monoculture Benchmark
-## Evaluates all 4 Expedition stages via EWBot.compare_policies().
+## ELEMENT WARS v5 - Tier 5 Playability, Anti-Rube-Goldberg & Strict 6-Axis Anti-Monoculture Benchmark
+## Evaluates all 4 Expedition stages (with Biomes, Waves & 2-Phase Boss) via EWBot.compare_policies().
 
 func _init() -> void:
 	print("===================================================================")
-	print("  ELEMENT WARS v4 — TIER 5 PLAYABILITY & DIVERSITY TELEMETRY BENCH")
+	print("  ELEMENT WARS v5 — TIER 5 PLAYABILITY & 6-AXIS DIVERSITY BENCH")
 	print("===================================================================")
 
 	var all_pass := true
@@ -14,7 +14,7 @@ func _init() -> void:
 	for sc_id in ["aqueduct_trial", "oil_bridge_ambush", "gale_altar", "boss_furnace"]:
 		print("\n>>> SCENARIO: %s <<<" % sc_id)
 		var st := EWScenarios.build(sc_id)
-		var cmp := EWBot.compare_policies(st, 8)
+		var cmp := EWBot.compare_policies(st, 10)
 		_print_report("Bot A (無腦直打流)", cmp["naive"])
 		_print_report("Bot B (系統戰術流)", cmp["systemic"])
 		var arg_ok: bool = bool(cmp["anti_rube_goldberg_pass"])
@@ -40,11 +40,11 @@ func _init() -> void:
 			max_c = v
 			max_fam = String(fk)
 	var camp_dom := (100.0 * float(max_c) / float(tot_c)) if tot_c > 0 else 0.0
-	if camp_dom > 75.0 or campaign_families.size() < 3:
+	if camp_dom > 55.0 or campaign_families.size() < 5:
 		all_pass = false
 
 	print("\n-------------------------------------------------------------------")
-	print("  [CAMPAIGN DIVERSITY] 總反應軸數: %d | 分佈: %s | 最高佔比(%s): %.1f%% (門檻 <=75%%)" % [
+	print("  [CAMPAIGN DIVERSITY] 活躍反應軸數: %d/6 (門檻>=5) | 分佈: %s | 最高佔比(%s): %.1f%% (嚴格門檻 <=55%%)" % [
 		campaign_families.size(), str(campaign_families), max_fam, camp_dom
 	])
 	print("===================================================================")

@@ -1,7 +1,7 @@
 class_name EWTypes
 extends RefCounted
 
-## ELEMENT WARS v4 - Declarative Types, Enums, Registries (Relics, Props, Skills, Enemies)
+## ELEMENT WARS v5 - Declarative Types, Enums, Registries (Relics, Props, Skills, Enemies)
 ## Zero UI dependencies. Single source of truth for static definitions.
 
 enum Dir {
@@ -94,6 +94,7 @@ enum IntentKind {
 	BOSS_MAGNET_SLAM,
 	WIND_SHIFT,
 	BUILD_WALL,
+	BOSS_VENT_ERUPTION,
 }
 
 const DIR_VECS: Dictionary = {
@@ -145,6 +146,18 @@ const HERO_OVERWATCH_VERB: Dictionary = {
 	"PYRO_GALE": Verb.HEAT,
 }
 
+const BIOME_NAMES: Dictionary = {
+	AmbientTemp.TEMPERATE: "溫帶",
+	AmbientTemp.FROST: "凜冬·永冰",
+	AmbientTemp.ARID: "燥熱·助燃",
+}
+
+const BIOME_HINTS: Dictionary = {
+	AmbientTemp.TEMPERATE: "標準氣候：溫帶冰面維持 3 脈衝，烈焰燃料 2",
+	AmbientTemp.FROST: "凜冬氣候：冰面永不自然融化，烈焰燃料縮短為 1",
+	AmbientTemp.ARID: "燥熱氣候：烈焰燃料 +1（延燒更久），冰面僅維持 1 脈衝",
+}
+
 const MAX_FLUX: int = 3
 const MAX_ARMOR: int = 3
 const MAX_SPARK: int = 1
@@ -161,10 +174,11 @@ const RELICS: Dictionary = {
 		"name": "《0-41 避雷鐵鎧》",
 		"short": "避雷鐵鎧",
 		"blessing": "護甲+1、重型；吸收雷過載免傷免暈並+1靈能",
-		"curse": "恆為金屬導電，永遠可被磁力拉扯",
-		"desc": "護甲+1、重型、恆金屬導電；吸收雷過載免傷免麻痺並+1靈能；代價：可被磁力拉扯",
+		"curse": "厚重鐵鎧移動力-1；恆為金屬導電，易受磁力拉扯",
+		"desc": "護甲+1、重型；吸收雷過載免傷免暈並+1靈能；代價：移動-1且恆為金屬導電",
 		"add_traits": ["METALLIC", "CONDUCTIVE"],
 		"armor_bonus": 1,
+		"move_delta": -1,
 		"weight_override": WeightClass.HEAVY,
 		"immunities": [],
 		"immunities_require_not_burning": false,
@@ -180,6 +194,7 @@ const RELICS: Dictionary = {
 		"desc": "免疫雷/蝕/潮濕；代價：恆為可燃，受熱即燃燒且護佑失效",
 		"add_traits": ["FLAMMABLE"],
 		"armor_bonus": 0,
+		"move_delta": 0,
 		"weight_override": -1,
 		"immunities": ["SPARK", "BLIGHT", "WET"],
 		"immunities_require_not_burning": true,
@@ -190,11 +205,12 @@ const RELICS: Dictionary = {
 	"GLACIER_GREAVES": {
 		"name": "《2-07 晶霜之靴》",
 		"short": "晶霜之靴",
-		"blessing": "免疫滑面；踩水離開身後免費結冰",
+		"blessing": "移動力+1、免疫滑面；踩水離開身後免費結冰",
 		"curse": "受撞擊或高台墜撞視為易碎(+2穿甲傷)",
-		"desc": "免疫滑面、踩水身後免費結冰；代價：受撞擊或墜落視為易碎(+2穿甲傷)",
+		"desc": "移動+1、免疫滑面、踩水身後免費結冰；代價：受撞擊或墜落視為易碎(+2穿甲傷)",
 		"add_traits": [],
 		"armor_bonus": 0,
+		"move_delta": 1,
 		"weight_override": -1,
 		"immunities": ["SLIP"],
 		"immunities_require_not_burning": false,
@@ -205,11 +221,12 @@ const RELICS: Dictionary = {
 	"GALVANIC_CHALICE": {
 		"name": "《1-88 銹雷聖杯》",
 		"short": "銹雷聖杯",
-		"blessing": "對金屬施放蝕時額外免費注入雷印1",
+		"blessing": "對金屬施放蝕或近身推擊時，免費剝甲並注入雷印1",
 		"curse": "脈衝結束時若自身處於潮濕，受1點自蝕傷",
-		"desc": "對金屬施放蝕時額外注入雷印1；代價：回合脈衝末潮濕自蝕1傷",
+		"desc": "對金屬施蝕或推擊時免費注入雷印1(推擊再剝1甲)；代價：脈衝末潮濕自蝕1傷",
 		"add_traits": [],
 		"armor_bonus": 0,
+		"move_delta": 0,
 		"weight_override": -1,
 		"immunities": [],
 		"immunities_require_not_burning": false,
@@ -225,6 +242,7 @@ const RELICS: Dictionary = {
 		"desc": "每輪免費反轉戰場風向；代價：強制輕型且受力位移+1",
 		"add_traits": [],
 		"armor_bonus": 0,
+		"move_delta": 0,
 		"weight_override": WeightClass.LIGHT,
 		"immunities": [],
 		"immunities_require_not_burning": false,
@@ -236,16 +254,53 @@ const RELICS: Dictionary = {
 		"name": "《0-73 煤油燈心》",
 		"short": "煤油燈心",
 		"blessing": "免疫炭煙閃爆與燃燒；施放熱時鄰格擴散炭煙",
-		"curse": "恆處於覆油(OILED)，被推必滑行且遇火觸發爆燃",
-		"desc": "免疫閃爆與燃燒傷；施放熱額外擴散炭煙；代價：恆處覆油狀態(遇火爆燃/被推滑行)",
+		"curse": "恆處於覆油(OILED)，被推必滑行且遇霜定身",
+		"desc": "免疫閃爆與燃燒傷；施放熱額外擴散炭煙；代價：恆處覆油狀態(被推滑行/遇霜定身)",
 		"add_traits": ["FLAMMABLE"],
 		"armor_bonus": 0,
+		"move_delta": 0,
 		"weight_override": -1,
 		"immunities": ["FLASHOVER", "BURN"],
 		"immunities_require_not_burning": false,
 		"extra_push_taken": 0,
 		"force_coating": Coating.OILED,
 		"hooks": ["HEAT_EMITS_SMOKE"],
+	},
+}
+
+const HEROES: Dictionary = {
+	"STORM_FORGER": {
+		"id": "hero_kael",
+		"display_name": "卡爾·雷鑄士",
+		"short_code": "雷",
+		"hp": 7,
+		"armor": 1,
+		"weight": WeightClass.HEAVY,
+		"move_points": 3,
+		"traits": {"ORGANIC": true, "METALLIC": true, "CONDUCTIVE": true},
+		"skills": ["ARC_LANCE", "RAIL_IMPULSE", "IRON_SPIKE"],
+	},
+	"FROST_ALCHEMIST": {
+		"id": "hero_vela",
+		"display_name": "維拉·霜蝕師",
+		"short_code": "霜",
+		"hp": 5,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"move_points": 4,
+		"traits": {"ORGANIC": true},
+		"skills": ["RIME_SNAP", "VITRIOL_VIAL", "WATER_FLASK"],
+	},
+	"PYRO_GALE": {
+		"id": "hero_sol",
+		"display_name": "索爾·焚風者",
+		"short_code": "焚",
+		"hp": 6,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"move_points": 4,
+		"traits": {"ORGANIC": true},
+		"skills": ["CINDER_SURGE", "GALE_SHIFT", "OIL_CASK"],
 	},
 }
 
@@ -407,7 +462,7 @@ const ENEMIES: Dictionary = {
 	"BOSS_FURNACE": {
 		"display_name": "深淵磁爐守望者",
 		"short_code": "王",
-		"hp": 15,
+		"hp": 16,
 		"armor": 2,
 		"weight": WeightClass.HEAVY,
 		"move_points": 2,
@@ -435,8 +490,8 @@ const SKILLS: Dictionary = {
 		"is_catalyst": false,
 		"needs_dir": false,
 		"can_empower": true,
-		"empower_desc": "+1 Flux：連擊目標格與延伸第2格",
-		"desc": "0直傷蓄能4格網(斷蓄力+磁化)；雙雷過載爆心暈眩+外圍向四週震飛1格；亦可點爆炭煙！",
+		"empower_desc": "+1 Flux：導電傳導 +2 格（6格）且穿透第2格（不自爆新充能網）",
+		"desc": "0直傷蓄能4格網(斷蓄力+磁化)；已帶電網(含蓄電獵犬)過載爆心暈眩+外圍震飛1格；亦可引爆炭煙！",
 		"color": Color(0.98, 0.85, 0.25),
 	},
 	"RAIL_IMPULSE": {
@@ -451,14 +506,14 @@ const SKILLS: Dictionary = {
 		"color": Color(0.45, 0.78, 1.0),
 	},
 	"IRON_SPIKE": {
-		"name": "鐵楔 [觸媒]",
-		"verb": "觸媒·金屬",
+		"name": "鐵楔 [免費準備]",
+		"verb": "準備·金屬",
 		"range": 3,
 		"is_catalyst": true,
 		"needs_dir": false,
 		"can_empower": false,
-		"empower_desc": "耗1 Flux可作為速投(不佔主行動)",
-		"desc": "於空地釘入錨定金屬鐵楔(1 HP)，橋接電路、充當磁吸錨點或阻擋滑行",
+		"empower_desc": "免費準備技（不佔主行動、0靈能、每英雄每輪限1次）",
+		"desc": "於空地釘入錨定金屬鐵楔(1 HP)，橋接電路、阻擋狙擊線、封堵增援裂隙或充當磁吸錨點",
 		"color": Color(0.68, 0.74, 0.82),
 	},
 	"RIME_SNAP": {
@@ -468,7 +523,7 @@ const SKILLS: Dictionary = {
 		"is_catalyst": false,
 		"needs_dir": true,
 		"can_empower": true,
-		"empower_desc": "+1 Flux：展開為3格橫/縱冰霜線",
+		"empower_desc": "+1 Flux：依拖曳方向展開為3格橫/縱冰霜線",
 		"desc": "凍水成冰、降下雷毒雨、凍潮濕為活體冰雕(一撞碎爆)、凝覆油定身(ROOTED)、留霜寒至下輪",
 		"color": Color(0.48, 0.88, 0.98),
 	},
@@ -479,19 +534,19 @@ const SKILLS: Dictionary = {
 		"is_catalyst": false,
 		"needs_dir": false,
 		"can_empower": true,
-		"empower_desc": "+1 Flux：額外向東/鄰格濺射1格",
-		"desc": "剝甲-1＋易碎；蝕毒確實削弱敵人Beat4攻推-1；若命中單位順勢震推1格(改道/撞牆)",
+		"empower_desc": "+1 Flux：額外向鄰格濺射1格",
+		"desc": "剝甲-1＋易碎；蝕毒確實削弱敵人Beat4攻推-1；若命中單位順勢震推1格(改道/撞牆/堵門)",
 		"color": Color(0.55, 0.92, 0.35),
 	},
 	"WATER_FLASK": {
-		"name": "淨水瓶 [觸媒]",
-		"verb": "觸媒·水",
+		"name": "淨水瓶 [免費準備]",
+		"verb": "準備·水",
 		"range": 3,
 		"is_catalyst": true,
 		"needs_dir": true,
 		"can_empower": false,
-		"empower_desc": "耗1 Flux可作為速投(不佔主行動)",
-		"desc": "潑出2格積水(沾染潮濕/導電/滅火轉霧/沖洗蝕印)",
+		"empower_desc": "免費準備技（不佔主行動、0靈能、每英雄每輪限1次）",
+		"desc": "免費潑出2格積水(沾染潮濕/導電/滅火轉霧/沖洗蝕印)，當回合立刻可接主技能連招！",
 		"color": Color(0.25, 0.65, 0.96),
 	},
 	"CINDER_SURGE": {
@@ -502,7 +557,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": true,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：同時加熱相鄰第2格",
-		"desc": "點燃油/木、引爆覆油(2穿甲)、引爆炭煙閃爆(4格2穿甲+震飛1格)、煮潮濕瞬成水霧、破冰解封",
+		"desc": "點燃油/木、引爆覆油(2穿甲)、引爆炭煙閃爆(4格2穿甲+爆心易碎+力2震飛)、煮潮濕瞬成水霧、破冰解封",
 		"color": Color(1.0, 0.45, 0.2),
 	},
 	"GALE_SHIFT": {
@@ -517,14 +572,14 @@ const SKILLS: Dictionary = {
 		"color": Color(0.65, 0.96, 0.82),
 	},
 	"OIL_CASK": {
-		"name": "火油瓶 [觸媒]",
-		"verb": "觸媒·油",
+		"name": "火油瓶 [免費準備]",
+		"verb": "準備·油",
 		"range": 3,
 		"is_catalyst": true,
 		"needs_dir": true,
 		"can_empower": false,
-		"empower_desc": "耗1 Flux可作為速投(不佔主行動)",
-		"desc": "潑出2格油面並沾染覆油(遇火爆燃/遇霜定身/被推無視重型滑行)",
+		"empower_desc": "免費準備技（不佔主行動、0靈能、每英雄每輪限1次）",
+		"desc": "免費潑出2格油面並沾染覆油(遇火爆燃/遇霜定身/被推無視重型滑行)，當回合立刻可接點火或冰鎖！",
 		"color": Color(0.62, 0.42, 0.22),
 	},
 }
