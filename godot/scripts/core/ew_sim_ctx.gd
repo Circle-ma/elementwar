@@ -1,0 +1,57 @@
+class_name EWSimCtx
+extends RefCounted
+
+## ELEMENT WARS v4 - Ephemeral Simulation Context & FIFO Event Queue
+## Isolated per simulate() invocation. Enforces bounded cascade depth & Flux economy.
+
+const EMERGENCE_FLUX_TAGS: Dictionary = {
+	"OVERLOAD": true,
+	"FLASHOVER": true,
+	"MAGNET_SNAP": true,
+	"THERMAL_SHOCK": true,
+	"BRITTLE_BURST": true,
+	"FREEZE": true,
+	"WAX_ROOT": true,
+	"OIL_FLARE": true,
+	"CONDENSE_SPARK": true,
+	"CONDENSE_BLIGHT": true,
+	"PIT_KILL": true,
+	"FRIENDLY_FIRE": true,
+	"OVERWATCH_HIT": true,
+	"DROP_SLAM": true,
+}
+
+var state: EWState
+var events: Array[Dictionary] = []
+var queue: Array[Dictionary] = []
+var flux_earned: int = 0
+var reaction_flux_awarded: bool = false
+var cascade_depth: int = 0
+var queue_ops_run: int = 0
+var major_tags: Dictionary = {}
+var overloaded_tiles: Dictionary = {}
+var flashover_tiles: Dictionary = {}
+var active_actor_id: String = ""
+
+
+func emit(ev_type: String, data: Dictionary = {}) -> void:
+	var ev: Dictionary = data.duplicate()
+	ev["type"] = ev_type
+	events.append(ev)
+
+
+func enqueue(op: Dictionary) -> void:
+	if queue.size() + queue_ops_run < EWTypes.MAX_QUEUE_OPS:
+		queue.append(op)
+
+
+func award_reaction_flux(tag: String, pos: Vector2i = Vector2i(-1, -1)) -> void:
+	major_tags[tag] = true
+	if not EMERGENCE_FLUX_TAGS.has(tag):
+		return
+	if not reaction_flux_awarded:
+		reaction_flux_awarded = true
+		if state.flux < state.config.max_flux:
+			state.flux += 1
+			flux_earned += 1
+			emit("FLUX_GAIN", {"pos": pos, "amount": 1, "tag": tag, "text": "+1 靈能"})

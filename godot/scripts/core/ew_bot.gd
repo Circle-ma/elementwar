@@ -1,0 +1,364 @@
+class_name EWBot
+extends RefCounted
+
+## ELEMENT WARS v4 - Tactical Bot & Anti-Monoculture Playability Telemetry
+## Shared by: Developer Sandbox UI, playability_bench.gd, and agent_cli.gd.
+
+const ENVIRONMENTAL_SOURCES: Dictionary = {
+	"OVERLOAD": true,
+	"FLASHOVER": true,
+	"OIL_FLARE": true,
+	"BRITTLE_BURST": true,
+	"COLLISION": true,
+	"DROP_SLAM": true,
+	"PIT_FALL": true,
+	"PIT_KILL": true,
+	"PULSE_BURN": true,
+	"BLAZE": true,
+	"BLAZE_FLARE": true,
+	"BLIGHT_DOT": true,
+	"SHARD_WAVE": true,
+	"CLOUD_SPARK": true,
+	"SPARK_JOLT": true,
+}
+
+const REACTION_TO_FAMILY: Dictionary = {
+	"OVERLOAD": "OVERLOAD",
+	"CONDENSE_SPARK": "OVERLOAD",
+	"SHARD_UNSEAL_SPARK": "OVERLOAD",
+	"MAGNET_SNAP": "MAGNET_KINETIC",
+	"DROP_SLAM": "MAGNET_KINETIC",
+	"BRITTLE_BURST": "MAGNET_KINETIC",
+	"PIT_KILL": "MAGNET_KINETIC",
+	"THERMAL_SHOCK": "MAGNET_KINETIC",
+	"FLASHOVER": "FLASHOVER_FIRE",
+	"OIL_FLARE": "FLASHOVER_FIRE",
+	"WIND_FIRE_KILL": "FLASHOVER_FIRE",
+	"FREEZE": "FROST_WAX",
+	"WAX_ROOT": "FROST_WAX",
+	"CONDENSE_BLIGHT": "BLIGHT_MIASMA",
+	"FRIENDLY_FIRE": "HIJACK_CONTROL",
+	"OVERWATCH_HIT": "HIJACK_CONTROL",
+}
+
+
+static func compare_policies(initial_state: EWState, max_rounds: int = 10) -> Dictionary:
+	var naive := run_match(initial_state, "NAIVE", max_rounds)
+	var strat := run_match(initial_state, "SYSTEMIC", max_rounds)
+	var strat_better: bool = (
+		(strat["status"] == "VICTORY" and naive["status"] != "VICTORY") or
+		(strat["status"] == naive["status"] and (int(strat["hero_hp_left"]) > int(naive["hero_hp_left"]) or int(strat["rounds"]) < int(naive["rounds"])))
+	)
+	var tot: int = int(strat["env_dmg"]) + int(strat["raw_dmg"])
+	var env_pct: float = (100.0 * float(strat["env_dmg"]) / float(tot)) if tot > 0 else 0.0
+	return {
+		"naive": naive,
+		"systemic": strat,
+		"anti_rube_goldberg_pass": strat_better,
+		"env_damage_pct": snappedf(env_pct, 0.1),
+		"dominant_family": strat["dominant_family"],
+		"dominant_pct": strat["dominant_pct"],
+		"distinct_families": strat["distinct_families"],
+	}
+
+
+static func run_match(initial_state: EWState, policy: String = "SYSTEMIC", max_rounds: int = 10) -> Dictionary:
+	var st := initial_state.clone()
+	if st.intents.is_empty() and not st.get_enemies().is_empty():
+		EWAI.generate_telegraphs(st)
+	st.beat = EWTypes.Beat.PLAYER
+
+	var metrics := {
+		"policy": policy,
+		"status": "PLAYING",
+		"reason": "",
+		"rounds": 0,
+		"hero_hp_left": 0,
+		"enemies_left": 0,
+		"env_dmg": 0,
+		"raw_dmg": 0,
+		"pit_kills": 0,
+		"reactions": 0,
+		"flux_earned": 0,
+		"intents_cancelled": 0,
+		"chains": [],
+		"reaction_families": {},
+		"dominant_family": "NONE",
+		"dominant_pct": 0.0,
+		"distinct_families": 0,
+	}
+
+	while st.game_status == "PLAYING" and st.round <= max_rounds:
+		for _pass in range(2):
+			if st.game_status != "PLAYING":
+				break
+			var heroes := st.get_heroes()
+			var acted_any := false
+			for h in heroes:
+				if st.game_status != "PLAYING" or not st.bodies.has(h.id):
+					continue
+				if h.acted_this_turn and h.moved_this_turn:
+					continue
+				var pair := pick_hero_turn(st, h.id, policy)
+				var mv_cmd: Dictionary = pair["move"]
+				var act_cmd: Dictionary = pair["action"]
+				if not mv_cmd.is_empty():
+					var rm := EWSim.simulate(st, mv_cmd)
+					if rm["valid"]:
+						_record_events(metrics, st, rm)
+						st = rm["state"]
+						acted_any = true
+				if st.game_status == "PLAYING" and not act_cmd.is_empty():
+					var ra := EWSim.simulate(st, act_cmd)
+					if ra["valid"]:
+						_record_events(metrics, st, ra)
+						st = ra["state"]
+						acted_any = true
+			if not acted_any:
+				break
+
+		if st.game_status != "PLAYING":
+			break
+		var r_end := EWSim.simulate(st, {"type": "END_TURN"})
+		if r_end["valid"]:
+			_record_events(metrics, st, r_end)
+			st = r_end["state"]
+		else:
+			break
+
+	metrics["status"] = st.game_status
+	metrics["reason"] = st.status_reason
+	metrics["rounds"] = st.round
+	var hp_sum := 0
+	for h in st.get_heroes():
+		hp_sum += h.hp
+	metrics["hero_hp_left"] = hp_sum
+	metrics["enemies_left"] = st.get_enemies().size()
+
+	var fam_counts: Dictionary = metrics["reaction_families"]
+	var fam_total := 0
+	var dom_name := "NONE"
+	var dom_cnt := 0
+	for fk in fam_counts.keys():
+		var cnt: int = int(fam_counts[fk])
+		fam_total += cnt
+		if cnt > dom_cnt:
+			dom_cnt = cnt
+			dom_name = String(fk)
+	metrics["distinct_families"] = fam_counts.size()
+	metrics["dominant_family"] = dom_name
+	metrics["dominant_pct"] = snappedf((100.0 * float(dom_cnt) / float(fam_total)) if fam_total > 0 else 0.0, 0.1)
+	return metrics
+
+
+static func pick_hero_turn(st: EWState, hero_id: String, policy: String) -> Dictionary:
+	var h: EWState.BodyEntity = st.bodies[hero_id]
+	var move_options: Array[Dictionary] = [{}]
+	if not h.moved_this_turn:
+		var reach := EWQueries.get_reachable_tiles(st, hero_id)
+		var rkeys := reach.keys()
+		rkeys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return _dist_to_nearest_enemy(st, a) < _dist_to_nearest_enemy(st, b)
+		)
+		for i in range(mini(5, rkeys.size())):
+			move_options.append({"type": "MOVE", "body_id": hero_id, "target": rkeys[i]})
+
+	if policy == "NAIVE":
+		var mv: Dictionary = move_options[1] if move_options.size() > 1 else {}
+		var st_m := st
+		if not mv.is_empty():
+			var rm := EWSim.simulate(st, mv)
+			if rm["valid"]:
+				st_m = rm["state"]
+		if not st_m.bodies.has(hero_id) or st_m.bodies[hero_id].acted_this_turn:
+			return {"move": mv, "action": {}}
+		var hm: EWState.BodyEntity = st_m.bodies[hero_id]
+		var skills: Array[String] = ["SHOVE"]
+		for s in hm.skills:
+			if not EWTypes.SKILLS[s]["is_catalyst"]:
+				skills.append(s)
+		for sid in skills:
+			var tgts := EWQueries.get_skill_valid_targets(st_m, hero_id, sid)
+			for tp in tgts:
+				var tb := st_m.body_at(tp)
+				if tb != null and tb.faction == EWTypes.Faction.ENEMY:
+					return {
+						"move": mv,
+						"action": {"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": EWTypes.Dir.E, "empowered": false}
+					}
+		return {"move": mv, "action": {}}
+
+	var best_score := -999999.0
+	var best_mv: Dictionary = {}
+	var best_act: Dictionary = {}
+
+	for mv in move_options:
+		var st_m := st
+		if not mv.is_empty():
+			var rm := EWSim.simulate(st, mv)
+			if not rm["valid"]:
+				continue
+			st_m = rm["state"]
+		if not st_m.bodies.has(hero_id):
+			continue
+
+		var hm: EWState.BodyEntity = st_m.bodies[hero_id]
+		var act_cands: Array[Dictionary] = [{}]
+		if not hm.acted_this_turn:
+			var pool: Array[String] = hm.skills.duplicate()
+			pool.append("SHOVE")
+			for sid in pool:
+				var sk: Dictionary = EWTypes.SKILLS[sid]
+				if sk["is_catalyst"] and hm.catalysts_left <= 0:
+					continue
+				var tgts := EWQueries.get_skill_valid_targets(st_m, hero_id, sid)
+				for tp in tgts:
+					var cell := st_m.cell_at(tp)
+					var tb := st_m.body_at(tp)
+					if tb == null and cell.surface == null and cell.air == null and not (sid in ["IRON_SPIKE", "WATER_FLASK", "OIL_CASK"]):
+						continue
+					var dirs := [EWTypes.Dir.E]
+					if sid == "RAIL_IMPULSE" and tb != null and EWState.is_magnetized(tb):
+						var toward := EWTypes.vec_to_dir(hm.pos - tp)
+						dirs = [toward, EWTypes.opposite_dir(toward)]
+					elif sid == "GALE_SHIFT":
+						dirs = [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]
+					for d in dirs:
+						act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": d, "empowered": false})
+						if sk["can_empower"] and st_m.sequence_rank <= 8 and st_m.flux >= 1:
+							act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": d, "empowered": true})
+
+			# Sequence 7 Overwatch consideration near enemies
+			if st_m.sequence_rank <= 7 and st_m.flux >= 1:
+				for ow_p in EWQueries.get_overwatch_valid_targets(st_m, hero_id):
+					if _dist_to_nearest_enemy(st_m, ow_p) <= 2:
+						act_cands.append({"type": "OVERWATCH", "body_id": hero_id, "target": ow_p})
+
+		for ac in act_cands:
+			var after_st := st_m
+			var res: Dictionary = {"events": [], "flux_earned": 0, "chain_name": "", "major_tags": {}}
+			if not ac.is_empty():
+				res = EWSim.simulate(st_m, ac)
+				if not res["valid"]:
+					continue
+				after_st = res["state"]
+			var sc := _evaluate_tactical_delta(st, after_st, res)
+			if sc > best_score:
+				best_score = sc
+				best_mv = mv
+				best_act = ac
+
+	return {"move": best_mv, "action": best_act}
+
+
+static func _evaluate_tactical_delta(before: EWState, after: EWState, res: Dictionary) -> float:
+	if after.game_status == "VICTORY":
+		return 100000.0
+	if after.game_status == "DEFEAT":
+		return -100000.0
+
+	var score := 0.0
+	for bid in before.bodies.keys():
+		var ob: EWState.BodyEntity = before.bodies[bid]
+		var nb: EWState.BodyEntity = after.bodies.get(bid, null)
+		if ob.faction == EWTypes.Faction.ENEMY:
+			if nb == null:
+				score += 95.0
+			else:
+				score += float(ob.hp - nb.hp) * 26.0
+				score += float(ob.armor - nb.armor) * 18.0
+				if nb.stunned and not ob.stunned: score += 32.0
+				if nb.frozen and not ob.frozen: score += 36.0
+				if nb.rooted and not ob.rooted: score += 34.0
+				if nb.staggered and not ob.staggered: score += 45.0
+				if nb.brittle_rounds > ob.brittle_rounds: score += 16.0
+				if nb.burning_rounds > ob.burning_rounds: score += 15.0
+				if EWState.is_magnetized(nb) and not EWState.is_magnetized(ob): score += 14.0
+				if nb.blight > ob.blight: score += 14.0
+				if EWState.get_effective_coating(nb) != EWTypes.Coating.NONE and EWState.get_effective_coating(ob) == EWTypes.Coating.NONE:
+					score += 8.0
+		elif ob.faction == EWTypes.Faction.HERO:
+			if nb == null:
+				score -= 200.0
+			else:
+				score -= float(ob.hp - nb.hp) * 32.0
+		elif ob.is_objective:
+			if nb == null:
+				score -= 500.0
+			else:
+				score -= float(ob.hp - nb.hp) * 60.0
+				score -= float(ob.armor - nb.armor) * 45.0
+				if nb.brittle_rounds > ob.brittle_rounds: score -= 40.0
+
+	for it in before.intents:
+		var pb := EWQueries.compute_intent_preview(before, it)
+		var pa := EWQueries.compute_intent_preview(after, it)
+		if pb["active"] and not pa["active"]:
+			score += 55.0
+		elif pa["active"]:
+			for tp in pa["tiles"]:
+				var tb := after.body_at(tp)
+				if tb != null:
+					if tb.is_objective: score -= 45.0
+					elif tb.faction == EWTypes.Faction.HERO: score -= 22.0
+					elif tb.faction == EWTypes.Faction.ENEMY: score += 35.0
+
+	score += float(res.get("flux_earned", 0)) * 18.0
+	var tags: Dictionary = res.get("major_tags", {})
+	if tags.has("FLASHOVER"): score += 28.0
+	if tags.has("DROP_SLAM"): score += 20.0
+	if tags.has("WAX_ROOT"): score += 18.0
+	if tags.has("OIL_FLARE"): score += 16.0
+	if res.get("chain_name", "") != "":
+		score += 18.0
+
+	for h in after.get_heroes():
+		var c := after.cell_at(h.pos)
+		if (c.surface != null and c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 1) or c.terrain.burning_fuel > 0:
+			score -= 25.0
+	return score
+
+
+static func _dist_to_nearest_enemy(st: EWState, p: Vector2i) -> int:
+	var best := 99
+	for e in st.get_enemies():
+		best = mini(best, EWTypes.manhattan(p, e.pos))
+	return best
+
+
+static func _record_events(metrics: Dictionary, before: EWState, res: Dictionary) -> void:
+	metrics["flux_earned"] += res.get("flux_earned", 0)
+	if res.get("chain_name", "") != "":
+		metrics["chains"].append(res["chain_name"])
+	var tags: Dictionary = res.get("major_tags", {})
+	metrics["reactions"] += tags.size()
+
+	var fams: Dictionary = metrics["reaction_families"]
+	for tkey in tags.keys():
+		var fam: String = String(REACTION_TO_FAMILY.get(String(tkey), ""))
+		if fam != "":
+			fams[fam] = int(fams.get(fam, 0)) + 1
+
+	for ev in res.get("events", []):
+		var et: String = ev.get("type", "")
+		if et == "DAMAGE":
+			var bid: String = ev.get("body_id", "")
+			if before.bodies.has(bid) and before.bodies[bid].faction == EWTypes.Faction.ENEMY:
+				var amt: int = ev.get("amount", 0)
+				var src: String = ev.get("source", "")
+				if ENVIRONMENTAL_SOURCES.has(src):
+					metrics["env_dmg"] += amt
+				else:
+					metrics["raw_dmg"] += amt
+		elif et == "PIT_KILL":
+			metrics["pit_kills"] += 1
+			metrics["env_dmg"] += 5
+		elif et == "PULSE_BURN":
+			fams["FLASHOVER_FIRE"] = int(fams.get("FLASHOVER_FIRE", 0)) + 1
+
+	var after: EWState = res["state"]
+	for it in before.intents:
+		var pb := EWQueries.compute_intent_preview(before, it)
+		var pa := EWQueries.compute_intent_preview(after, it)
+		if pb["active"] and not pa["active"]:
+			metrics["intents_cancelled"] += 1

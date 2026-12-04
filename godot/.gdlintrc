@@ -1,0 +1,9 @@
+disable:
+- max-public-methods
+- class-definitions-order
+max-line-length: 160
+max-file-lines: 2400
+excluded_directories: !!set
+  .git: null
+  .godot: null
+  addons: null

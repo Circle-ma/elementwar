@@ -1,0 +1,103 @@
+class_name EWCampaign
+extends RefCounted
+
+## ELEMENT WARS v4 - 4-Stage Expedition Campaign Manager
+## Handles Sequence 9 -> 8 -> 7 -> 6 promotion, squad HP carry-over, and double-edged Relic draft.
+
+const STAGES: Array[String] = [
+	"aqueduct_trial",
+	"oil_bridge_ambush",
+	"gale_altar",
+	"boss_furnace",
+]
+const STAGE_RANKS: Array[int] = [9, 8, 7, 6]
+const RELIC_POOL_ORDER: Array[String] = [
+	"LIGHTNING_PLATE",
+	"CINDER_WICK",
+	"GLACIER_GREAVES",
+	"GALVANIC_CHALICE",
+	"CONTRA_CHIME",
+	"RESIN_MANTLE",
+]
+
+var active: bool = false
+var stage_index: int = 0
+var hero_hp: Dictionary = {} # hero_id -> int
+var hero_relics: Dictionary = {} # hero_id -> Array[String]
+
+
+func start_new() -> EWState:
+	active = true
+	stage_index = 0
+	hero_hp = {"hero_kael": 7, "hero_vela": 5, "hero_sol": 6}
+	hero_relics = {"hero_kael": [], "hero_vela": [], "hero_sol": []}
+	return build_current_stage_state()
+
+
+func is_final_stage() -> bool:
+	return stage_index >= STAGES.size() - 1
+
+
+func get_current_rank() -> int:
+	return STAGE_RANKS[clampi(stage_index, 0, STAGE_RANKS.size() - 1)]
+
+
+func get_next_rank() -> int:
+	var nxt := mini(STAGE_RANKS.size() - 1, stage_index + 1)
+	return STAGE_RANKS[nxt]
+
+
+func get_relic_offer() -> Array[String]:
+	var owned: Dictionary = {}
+	for arr in hero_relics.values():
+		for rid in arr:
+			owned[rid] = true
+	var offer: Array[String] = []
+	var start_idx := (stage_index * 2) % RELIC_POOL_ORDER.size()
+	for offset in range(RELIC_POOL_ORDER.size()):
+		var rid: String = RELIC_POOL_ORDER[(start_idx + offset) % RELIC_POOL_ORDER.size()]
+		if not owned.has(rid):
+			offer.append(rid)
+			if offer.size() >= 3:
+				break
+	return offer
+
+
+func build_current_stage_state() -> EWState:
+	var sc_id: String = STAGES[clampi(stage_index, 0, STAGES.size() - 1)]
+	var st := EWScenarios.build(sc_id)
+	st.sequence_rank = get_current_rank()
+
+	for h in st.get_heroes():
+		# Reset scenario default relics to player's drafted expedition build!
+		for old_rid in h.relic_ids:
+			if EWTypes.RELICS.has(old_rid):
+				h.armor = maxi(0, h.armor - int(EWTypes.RELICS[old_rid].get("armor_bonus", 0)))
+		h.relic_ids.clear()
+		var drafted: Array = hero_relics.get(h.id, [])
+		for rid in drafted:
+			h.relic_ids.append(String(rid))
+			if EWTypes.RELICS.has(rid):
+				h.armor = mini(st.config.max_armor, h.armor + int(EWTypes.RELICS[rid].get("armor_bonus", 0)))
+		if hero_hp.has(h.id):
+			h.hp = clampi(int(hero_hp[h.id]), 2, h.max_hp)
+	return st
+
+
+func advance_after_victory(won_state: EWState, chosen_relic_id: String, recipient_hero_id: String) -> EWState:
+	# Carry over HP (+3 post-battle recovery; fallen heroes revive at 2 HP)
+	for hid in ["hero_kael", "hero_vela", "hero_sol"]:
+		if won_state.bodies.has(hid):
+			var hb: EWState.BodyEntity = won_state.bodies[hid]
+			hero_hp[hid] = mini(hb.max_hp, maxi(2, hb.hp + 3))
+		else:
+			hero_hp[hid] = 3
+
+	if chosen_relic_id != "" and EWTypes.RELICS.has(chosen_relic_id) and hero_relics.has(recipient_hero_id):
+		var arr: Array = hero_relics[recipient_hero_id]
+		if not arr.has(chosen_relic_id):
+			arr.append(chosen_relic_id)
+
+	if not is_final_stage():
+		stage_index += 1
+	return build_current_stage_state()

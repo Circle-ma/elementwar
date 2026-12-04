@@ -1,0 +1,555 @@
+class_name EWTypes
+extends RefCounted
+
+## ELEMENT WARS v4 - Declarative Types, Enums, Registries (Relics, Props, Skills, Enemies)
+## Zero UI dependencies. Single source of truth for static definitions.
+
+enum Dir {
+	NONE = -1,
+	N = 0,
+	E = 1,
+	S = 2,
+	W = 3,
+}
+
+enum TerrainKind {
+	PIT,
+	FLOOR,
+	BRIDGE,
+	WALL,
+}
+
+enum TerrainMaterial {
+	STONE,
+	WOOD,
+	METAL,
+}
+
+enum Substance {
+	WATER,
+	OIL,
+}
+
+enum AirKind {
+	VAPOR,
+	SMOKE,
+}
+
+enum Faction {
+	HERO,
+	ENEMY,
+	PROP,
+}
+
+enum WeightClass {
+	LIGHT,
+	HEAVY,
+	ANCHORED,
+}
+
+enum AmbientTemp {
+	TEMPERATE,
+	FROST,
+	ARID,
+}
+
+enum Beat {
+	TELEGRAPH,
+	PLAYER,
+	PULSE,
+	ENEMY_EXEC,
+}
+
+enum ImpulseMedium {
+	STRIKE,
+	GUST,
+	MAGNET,
+}
+
+enum Coating {
+	NONE = 0,
+	WET = 1,
+	OILED = 2,
+}
+
+enum Verb {
+	HEAT = 0,
+	FROST = 1,
+	SPARK = 2,
+	BLIGHT = 3,
+}
+
+enum LawKind {
+	CONDUCTIVE = 0,
+	BRITTLE = 1,
+	METALLIC = 2,
+}
+
+enum IntentKind {
+	MELEE_LINE,
+	CHARGE,
+	RANGED_SNIPE,
+	FIREBOMB,
+	CHANNEL_ARC,
+	BOSS_MAGNET_SLAM,
+	WIND_SHIFT,
+	BUILD_WALL,
+}
+
+const DIR_VECS: Dictionary = {
+	Dir.N: Vector2i(0, -1),
+	Dir.E: Vector2i(1, 0),
+	Dir.S: Vector2i(0, 1),
+	Dir.W: Vector2i(-1, 0),
+}
+
+const DIR_NAMES: Dictionary = {
+	Dir.NONE: "無風",
+	Dir.N: "北風 ↑",
+	Dir.E: "東風 →",
+	Dir.S: "南風 ↓",
+	Dir.W: "西風 ←",
+}
+
+const DIR_ARROWS: Dictionary = {
+	Dir.NONE: "◎",
+	Dir.N: "↑",
+	Dir.E: "→",
+	Dir.S: "↓",
+	Dir.W: "←",
+}
+
+const VERB_NAMES: Dictionary = {
+	Verb.HEAT: "熱",
+	Verb.FROST: "霜",
+	Verb.SPARK: "雷",
+	Verb.BLIGHT: "蝕",
+}
+
+const VERB_ICONS: Dictionary = {
+	Verb.HEAT: "🔥",
+	Verb.FROST: "❄️",
+	Verb.SPARK: "⚡",
+	Verb.BLIGHT: "☣",
+}
+
+const LAW_NAMES: Dictionary = {
+	LawKind.CONDUCTIVE: "導電轉律 (牆/地臨時導電)",
+	LawKind.BRITTLE: "易碎轉律 (結構/敵體賦予易碎)",
+	LawKind.METALLIC: "鍍金轉律 (血肉臨時金屬化)",
+}
+
+const HERO_OVERWATCH_VERB: Dictionary = {
+	"STORM_FORGER": Verb.SPARK,
+	"FROST_ALCHEMIST": Verb.FROST,
+	"PYRO_GALE": Verb.HEAT,
+}
+
+const MAX_FLUX: int = 3
+const MAX_ARMOR: int = 3
+const MAX_SPARK: int = 1
+const MAX_BLIGHT: int = 2
+const CONDUCTIVE_RANGE: int = 4
+const FLASHOVER_RANGE: int = 4
+const MAGNET_SNAP_RANGE: int = 4
+const SHARD_WAVE_RANGE: int = 2
+const MAX_CASCADE_DEPTH: int = 16
+const MAX_QUEUE_OPS: int = 64
+
+const RELICS: Dictionary = {
+	"LIGHTNING_PLATE": {
+		"name": "《0-41 避雷鐵鎧》",
+		"short": "避雷鐵鎧",
+		"blessing": "護甲+1、重型；吸收雷過載免傷免暈並+1靈能",
+		"curse": "恆為金屬導電，永遠可被磁力拉扯",
+		"desc": "護甲+1、重型、恆金屬導電；吸收雷過載免傷免麻痺並+1靈能；代價：可被磁力拉扯",
+		"add_traits": ["METALLIC", "CONDUCTIVE"],
+		"armor_bonus": 1,
+		"weight_override": WeightClass.HEAVY,
+		"immunities": [],
+		"immunities_require_not_burning": false,
+		"extra_push_taken": 0,
+		"force_coating": Coating.NONE,
+		"hooks": ["ABSORB_OVERLOAD_TO_FLUX"],
+	},
+	"RESIN_MANTLE": {
+		"name": "《1-19 凝脂斗篷》",
+		"short": "凝脂斗篷",
+		"blessing": "免疫雷、蝕與潮濕",
+		"curse": "恆為可燃，受熱立刻燃燒且護佑失效",
+		"desc": "免疫雷/蝕/潮濕；代價：恆為可燃，受熱即燃燒且護佑失效",
+		"add_traits": ["FLAMMABLE"],
+		"armor_bonus": 0,
+		"weight_override": -1,
+		"immunities": ["SPARK", "BLIGHT", "WET"],
+		"immunities_require_not_burning": true,
+		"extra_push_taken": 0,
+		"force_coating": Coating.NONE,
+		"hooks": [],
+	},
+	"GLACIER_GREAVES": {
+		"name": "《2-07 晶霜之靴》",
+		"short": "晶霜之靴",
+		"blessing": "免疫滑面；踩水離開身後免費結冰",
+		"curse": "受撞擊或高台墜撞視為易碎(+2穿甲傷)",
+		"desc": "免疫滑面、踩水身後免費結冰；代價：受撞擊或墜落視為易碎(+2穿甲傷)",
+		"add_traits": [],
+		"armor_bonus": 0,
+		"weight_override": -1,
+		"immunities": ["SLIP"],
+		"immunities_require_not_burning": false,
+		"extra_push_taken": 0,
+		"force_coating": Coating.NONE,
+		"hooks": ["FREEZE_VACATED_WATER", "COLLISION_BRITTLE"],
+	},
+	"GALVANIC_CHALICE": {
+		"name": "《1-88 銹雷聖杯》",
+		"short": "銹雷聖杯",
+		"blessing": "對金屬施放蝕時額外免費注入雷印1",
+		"curse": "脈衝結束時若自身處於潮濕，受1點自蝕傷",
+		"desc": "對金屬施放蝕時額外注入雷印1；代價：回合脈衝末潮濕自蝕1傷",
+		"add_traits": [],
+		"armor_bonus": 0,
+		"weight_override": -1,
+		"immunities": [],
+		"immunities_require_not_burning": false,
+		"extra_push_taken": 0,
+		"force_coating": Coating.NONE,
+		"hooks": ["GALVANIC_CORROSION", "WET_SELF_CORRODE"],
+	},
+	"CONTRA_CHIME": {
+		"name": "《2-54 逆風風鈴》",
+		"short": "逆風風鈴",
+		"blessing": "每輪免費反轉戰場風向",
+		"curse": "強制輕型，承受一切推撞與震飛距離+1",
+		"desc": "每輪免費反轉戰場風向；代價：強制輕型且受力位移+1",
+		"add_traits": [],
+		"armor_bonus": 0,
+		"weight_override": WeightClass.LIGHT,
+		"immunities": [],
+		"immunities_require_not_burning": false,
+		"extra_push_taken": 1,
+		"force_coating": Coating.NONE,
+		"hooks": ["FREE_FLIP_WIND"],
+	},
+	"CINDER_WICK": {
+		"name": "《0-73 煤油燈心》",
+		"short": "煤油燈心",
+		"blessing": "免疫炭煙閃爆與燃燒；施放熱時鄰格擴散炭煙",
+		"curse": "恆處於覆油(OILED)，被推必滑行且遇火觸發爆燃",
+		"desc": "免疫閃爆與燃燒傷；施放熱額外擴散炭煙；代價：恆處覆油狀態(遇火爆燃/被推滑行)",
+		"add_traits": ["FLAMMABLE"],
+		"armor_bonus": 0,
+		"weight_override": -1,
+		"immunities": ["FLASHOVER", "BURN"],
+		"immunities_require_not_burning": false,
+		"extra_push_taken": 0,
+		"force_coating": Coating.OILED,
+		"hooks": ["HEAT_EMITS_SMOKE"],
+	},
+}
+
+const PROPS: Dictionary = {
+	"CONDUIT": {
+		"display_name": "水晶導管",
+		"short_code": "晶",
+		"hp": 6,
+		"armor": 1,
+		"weight": WeightClass.ANCHORED,
+		"traits": {},
+		"shatter_payload": "",
+		"shatter_radius": 0,
+		"solidifies_to_ice": false,
+		"melts_to_water": false,
+		"is_objective": true,
+	},
+	"IRON_PILLAR": {
+		"display_name": "鑄鐵柱",
+		"short_code": "柱",
+		"hp": 3,
+		"armor": 0,
+		"weight": WeightClass.ANCHORED,
+		"traits": {"METALLIC": true, "CONDUCTIVE": true},
+		"shatter_payload": "",
+		"shatter_radius": 0,
+		"solidifies_to_ice": false,
+		"melts_to_water": false,
+		"is_objective": false,
+	},
+	"OIL_BARREL": {
+		"display_name": "火油桶",
+		"short_code": "油",
+		"hp": 1,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"traits": {"FLAMMABLE": true, "BRITTLE": true},
+		"shatter_payload": "OIL",
+		"shatter_radius": 1,
+		"solidifies_to_ice": false,
+		"melts_to_water": false,
+		"is_objective": false,
+	},
+	"WATER_TANK": {
+		"display_name": "蓄水缸",
+		"short_code": "缸",
+		"hp": 2,
+		"armor": 0,
+		"weight": WeightClass.HEAVY,
+		"traits": {"CONDUCTIVE": true, "BRITTLE": true},
+		"shatter_payload": "WATER",
+		"shatter_radius": 1,
+		"solidifies_to_ice": true,
+		"melts_to_water": false,
+		"is_objective": false,
+	},
+	"ICE_BLOCK": {
+		"display_name": "封存冰塊",
+		"short_code": "冰",
+		"hp": 1,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"traits": {"BRITTLE": true},
+		"shatter_payload": "ICE_UNSEAL",
+		"shatter_radius": 0,
+		"solidifies_to_ice": false,
+		"melts_to_water": true,
+		"is_objective": false,
+	},
+	"IRON_SPIKE": {
+		"display_name": "鐵楔",
+		"short_code": "楔",
+		"hp": 1,
+		"armor": 0,
+		"weight": WeightClass.ANCHORED,
+		"traits": {"METALLIC": true, "CONDUCTIVE": true},
+		"shatter_payload": "",
+		"shatter_radius": 0,
+		"solidifies_to_ice": false,
+		"melts_to_water": false,
+		"is_objective": false,
+	},
+	"METAL_HUSK": {
+		"display_name": "金屬殘骸",
+		"short_code": "骸",
+		"hp": 1,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"traits": {"METALLIC": true, "CONDUCTIVE": true, "BRITTLE": true},
+		"shatter_payload": "",
+		"shatter_radius": 0,
+		"solidifies_to_ice": false,
+		"melts_to_water": false,
+		"is_objective": false,
+	},
+}
+
+const ENEMIES: Dictionary = {
+	"IRON_KNIGHT": {
+		"display_name": "鐵衛重騎士",
+		"short_code": "騎",
+		"hp": 7,
+		"armor": 2,
+		"weight": WeightClass.HEAVY,
+		"move_points": 2,
+		"traits": {"ORGANIC": true, "METALLIC": true, "CONDUCTIVE": true},
+		"death_payload": "METAL_HUSK",
+	},
+	"ARSONIST": {
+		"display_name": "煉油縱火徒",
+		"short_code": "火",
+		"hp": 4,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"move_points": 3,
+		"traits": {"ORGANIC": true, "FLAMMABLE": true},
+		"death_payload": "OIL",
+	},
+	"SNIPER": {
+		"display_name": "霧隱狙擊手",
+		"short_code": "狙",
+		"hp": 4,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"move_points": 3,
+		"traits": {"ORGANIC": true},
+		"death_payload": "",
+	},
+	"STORM_HOUND": {
+		"display_name": "蓄雷獵犬",
+		"short_code": "犬",
+		"hp": 5,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"move_points": 4,
+		"traits": {"ORGANIC": true, "CONDUCTIVE": true},
+		"death_payload": "",
+	},
+	"GALE_PRIEST": {
+		"display_name": "馭風祭司",
+		"short_code": "風",
+		"hp": 5,
+		"armor": 0,
+		"weight": WeightClass.LIGHT,
+		"move_points": 3,
+		"traits": {"ORGANIC": true},
+		"death_payload": "",
+	},
+	"TIMBER_WARDEN": {
+		"display_name": "木偶築牆者",
+		"short_code": "木",
+		"hp": 6,
+		"armor": 1,
+		"weight": WeightClass.HEAVY,
+		"move_points": 2,
+		"traits": {"FLAMMABLE": true},
+		"death_payload": "",
+	},
+	"BOSS_FURNACE": {
+		"display_name": "深淵磁爐守望者",
+		"short_code": "王",
+		"hp": 15,
+		"armor": 2,
+		"weight": WeightClass.HEAVY,
+		"move_points": 2,
+		"traits": {"METALLIC": true, "CONDUCTIVE": true, "UNSTOPPABLE": true},
+		"death_payload": "METAL_HUSK",
+	},
+}
+
+const SKILLS: Dictionary = {
+	"SHOVE": {
+		"name": "近身推擊",
+		"verb": "勢·衝擊",
+		"range": 1,
+		"is_catalyst": false,
+		"needs_dir": false,
+		"can_empower": true,
+		"empower_desc": "+1 Flux：衝擊力 1 → 2（可推動重型目標）",
+		"desc": "空推0傷；撞牆/台階/墜落皆觸發撞傷；擊碎冰面射2格碎晶；推移水窪1格(不複製)",
+		"color": Color(0.86, 0.72, 0.45),
+	},
+	"ARC_LANCE": {
+		"name": "弧槍",
+		"verb": "雷",
+		"range": 3,
+		"is_catalyst": false,
+		"needs_dir": false,
+		"can_empower": true,
+		"empower_desc": "+1 Flux：連擊目標格與延伸第2格",
+		"desc": "0直傷蓄能4格網(斷蓄力+磁化)；雙雷過載爆心暈眩+外圍向四週震飛1格；亦可點爆炭煙！",
+		"color": Color(0.98, 0.85, 0.25),
+	},
+	"RAIL_IMPULSE": {
+		"name": "磁軌牽引",
+		"verb": "勢·磁引/雷擊",
+		"range": 4,
+		"is_catalyst": false,
+		"needs_dir": true,
+		"can_empower": true,
+		"empower_desc": "+1 Flux：近戰衝擊力+1 或 磁引距離+1",
+		"desc": "對4格內同軸磁化金屬隔空推/拉3格(無視重型)；近戰1格對未磁化目標充雷＋力2猛擊",
+		"color": Color(0.45, 0.78, 1.0),
+	},
+	"IRON_SPIKE": {
+		"name": "鐵楔 [觸媒]",
+		"verb": "觸媒·金屬",
+		"range": 3,
+		"is_catalyst": true,
+		"needs_dir": false,
+		"can_empower": false,
+		"empower_desc": "耗1 Flux可作為速投(不佔主行動)",
+		"desc": "於空地釘入錨定金屬鐵楔(1 HP)，橋接電路、充當磁吸錨點或阻擋滑行",
+		"color": Color(0.68, 0.74, 0.82),
+	},
+	"RIME_SNAP": {
+		"name": "凝霜印",
+		"verb": "霜",
+		"range": 3,
+		"is_catalyst": false,
+		"needs_dir": true,
+		"can_empower": true,
+		"empower_desc": "+1 Flux：展開為3格橫/縱冰霜線",
+		"desc": "凍水成冰、降下雷毒雨、凍潮濕為活體冰雕(一撞碎爆)、凝覆油定身(ROOTED)、留霜寒至下輪",
+		"color": Color(0.48, 0.88, 0.98),
+	},
+	"VITRIOL_VIAL": {
+		"name": "蝕骨酸",
+		"verb": "蝕＋推1",
+		"range": 3,
+		"is_catalyst": false,
+		"needs_dir": false,
+		"can_empower": true,
+		"empower_desc": "+1 Flux：額外向東/鄰格濺射1格",
+		"desc": "剝甲-1＋易碎；蝕毒確實削弱敵人Beat4攻推-1；若命中單位順勢震推1格(改道/撞牆)",
+		"color": Color(0.55, 0.92, 0.35),
+	},
+	"WATER_FLASK": {
+		"name": "淨水瓶 [觸媒]",
+		"verb": "觸媒·水",
+		"range": 3,
+		"is_catalyst": true,
+		"needs_dir": true,
+		"can_empower": false,
+		"empower_desc": "耗1 Flux可作為速投(不佔主行動)",
+		"desc": "潑出2格積水(沾染潮濕/導電/滅火轉霧/沖洗蝕印)",
+		"color": Color(0.25, 0.65, 0.96),
+	},
+	"CINDER_SURGE": {
+		"name": "熾熱湧",
+		"verb": "熱",
+		"range": 3,
+		"is_catalyst": false,
+		"needs_dir": true,
+		"can_empower": true,
+		"empower_desc": "+1 Flux：同時加熱相鄰第2格",
+		"desc": "點燃油/木、引爆覆油(2穿甲)、引爆炭煙閃爆(4格2穿甲+震飛1格)、煮潮濕瞬成水霧、破冰解封",
+		"color": Color(1.0, 0.45, 0.2),
+	},
+	"GALE_SHIFT": {
+		"name": "御風推",
+		"verb": "勢·疾風",
+		"range": 3,
+		"is_catalyst": false,
+		"needs_dir": true,
+		"can_empower": true,
+		"empower_desc": "+1 Flux：範圍擴大為十字5格並吹動2格",
+		"desc": "依選定方向吹動雲霧2格、推輕型/覆油單位1格、順風助燃烈焰，並改寫全場戰場風向",
+		"color": Color(0.65, 0.96, 0.82),
+	},
+	"OIL_CASK": {
+		"name": "火油瓶 [觸媒]",
+		"verb": "觸媒·油",
+		"range": 3,
+		"is_catalyst": true,
+		"needs_dir": true,
+		"can_empower": false,
+		"empower_desc": "耗1 Flux可作為速投(不佔主行動)",
+		"desc": "潑出2格油面並沾染覆油(遇火爆燃/遇霜定身/被推無視重型滑行)",
+		"color": Color(0.62, 0.42, 0.22),
+	},
+}
+
+
+static func dir_vec(d: int) -> Vector2i:
+	return DIR_VECS.get(d, Vector2i.ZERO)
+
+
+static func opposite_dir(d: int) -> int:
+	match d:
+		Dir.N: return Dir.S
+		Dir.S: return Dir.N
+		Dir.E: return Dir.W
+		Dir.W: return Dir.E
+	return Dir.NONE
+
+
+static func vec_to_dir(v: Vector2i) -> int:
+	if v == Vector2i.ZERO:
+		return Dir.NONE
+	if abs(v.x) >= abs(v.y):
+		return Dir.E if v.x > 0 else Dir.W
+	return Dir.S if v.y > 0 else Dir.N
+
+
+static func manhattan(a: Vector2i, b: Vector2i) -> int:
+	return abs(a.x - b.x) + abs(a.y - b.y)

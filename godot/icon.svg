@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d121d"/>
+      <stop offset="100%" stop-color="#172033"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe878"/>
+      <stop offset="100%" stop-color="#e3a83c"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="22" fill="url(#bg)"/>
+  <rect x="6" y="6" width="116" height="116" rx="18" fill="none" stroke="url(#gold)" stroke-width="3.5"/>
+  <!-- Alchemy Diamond Lattice -->
+  <polygon points="64,18 106,64 64,110 22,64" fill="none" stroke="#476085" stroke-width="2.5"/>
+  <line x1="64" y1="18" x2="64" y2="110" stroke="#314666" stroke-width="2"/>
+  <line x1="22" y1="64" x2="106" y2="64" stroke="#314666" stroke-width="2"/>
+  <!-- 4 Orthogonal Element Nodes -->
+  <circle cx="64" cy="22" r="10" fill="#ff7438" stroke="#ffd28a" stroke-width="2"/>
+  <circle cx="104" cy="64" r="10" fill="#35a9ff" stroke="#b3e8ff" stroke-width="2"/>
+  <circle cx="64" cy="106" r="10" fill="#5ce67e" stroke="#c3ffcf" stroke-width="2"/>
+  <circle cx="24" cy="64" r="10" fill="#70dcff" stroke="#e0f9ff" stroke-width="2"/>
+  <!-- Center Kinetic / Spark Bolt Core -->
+  <polygon points="68,40 51,66 63,66 59,88 78,61 66,61" fill="url(#gold)" stroke="#101522" stroke-width="2" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,17 @@
+# Godot 4.x import cache & build artifacts
+godot/.godot/
+godot/export/
+dist/
+*.translation
+
+# IDE / Agent local workspace config
+.agents/
+
+# OS / Editor / Python / Temp
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+.vscode/*.log
+*.tmp
+*.bak

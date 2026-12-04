@@ -1,0 +1,212 @@
+extends SceneTree
+
+## ELEMENT WARS v4 - End-to-End UI, Expedition, Sequence 6/7, Drag-to-Aim & Sandbox Smoke Test
+
+var passed: int = 0
+var failed: int = 0
+var _started: bool = false
+
+
+func _initialize() -> void:
+	call_deferred("_run_all")
+
+
+func _assert(cond: bool, msg: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		printerr("  [FAIL] ", msg)
+
+
+func _run_all() -> void:
+	if _started:
+		return
+	_started = true
+	print("=== ELEMENT WARS v4 — UI, EXPEDITION & SANDBOX SMOKE TEST ===")
+
+	var ps: PackedScene = load("res://scenes/Main.tscn") as PackedScene
+	_assert(ps != null, "UI: Main.tscn loads cleanly")
+	var main: Control = ps.instantiate() as Control
+	_assert(main != null, "UI: Main.tscn instantiates")
+	root.add_child(main)
+	await process_frame
+	await process_frame
+
+	var st0: EWState = main.get("state") as EWState
+	_assert(st0 != null and st0.scenario_id == "aqueduct_trial", "UI: Boots into aqueduct_trial")
+	var vw := int(ProjectSettings.get_setting("display/window/size/viewport_width"))
+	var vh := int(ProjectSettings.get_setting("display/window/size/viewport_height"))
+	_assert(vw * 9 == vh * 16 and vw == 1600 and vh == 900, "UI: Strict 16:9 viewport configured (%dx%d)" % [vw, vh])
+	_assert(String(ProjectSettings.get_setting("display/window/stretch/aspect")) == "keep", "UI: 16:9 stretch aspect locked to keep")
+	_assert(main.btn_end_turn.focus_mode == Control.FOCUS_NONE, "UI: Tactical buttons avoid stealing [Space] keyboard focus")
+	var min_sz := main.get_combined_minimum_size()
+	_assert(min_sz.x <= float(vw) and min_sz.y <= float(vh), "UI: Root layout min size %s fits inside 16:9 %dx%d" % [min_sz, vw, vh])
+	var tut_ui: TutorialUI = main.get("tutorial_ui") as TutorialUI
+	_assert(tut_ui != null and tut_ui.is_welcome_visible(), "Tutorial UI: Welcome launcher visible on boot")
+	tut_ui.hide_welcome()
+	_assert(not tut_ui.is_welcome_visible(), "Tutorial UI: Welcome launcher dismissed cleanly")
+
+	# 1. Hover Preview Test
+	main.call("_set_mode", "SKILL", "ARC_LANCE")
+	var bv: BoardView = main.get("board_view") as BoardView
+	bv.hovered_tile = Vector2i(2, 4)
+	main.call("_on_tile_hovered", Vector2i(2, 4))
+	_assert(not bv.preview_result.is_empty() and bool(bv.preview_result.get("valid", false)), "UI: Live hover preview computes valid result")
+
+	# 2. Pulse Preview Toggle [P]
+	var btn_pulse: Button = main.get("btn_pulse_preview") as Button
+	btn_pulse.button_pressed = true
+	await process_frame
+	_assert(bv.show_pulse_preview and not bv.pulse_preview_result.is_empty(), "UI: [P] Pulse preview uses EWSim WORLD_PULSE")
+	btn_pulse.button_pressed = false
+
+	# 3. Execute Skill + Undo
+	main.call("_on_tile_clicked", Vector2i(2, 4), MOUSE_BUTTON_LEFT)
+	_assert(main.state.cell_at(Vector2i(2, 4)).surface.spark == 1, "UI: Click committed ARC_LANCE onto board")
+	main.call("_on_undo")
+	_assert(main.state.cell_at(Vector2i(2, 4)).surface.spark == 0, "UI: [Z] Undo cleanly reverted board state")
+
+	# 4. Expedition Mode Start + Sequence 7/6 UI + Relic Draft Flow
+	main.call("start_expedition")
+	await process_frame
+	_assert(main.campaign.active and main.state.sequence_rank == 9, "Expedition: Started Stage 1 at Sequence 9")
+	main.state.sequence_rank = 6
+	main.state.flux = 2
+	main.call("_set_mode", "OVERWATCH")
+	_assert(not bv.valid_targets.is_empty(), "UI: Sequence 7 Overwatch highlights valid trap tiles")
+	main.call("_on_tile_clicked", bv.valid_targets[0], MOUSE_BUTTON_LEFT)
+	_assert(not main.state.overwatch_traps.is_empty(), "UI: Click placed Overwatch trap")
+
+	main.call("_set_mode", "REWRITE_LAW")
+	_assert(not bv.valid_targets.is_empty(), "UI: Sequence 6 Law Rewrite highlights valid targets")
+	main.call("_on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
+	_assert(main.state.law_rewrite_used, "UI: Law Rewrite executed cleanly")
+
+	# Test Drag-to-Aim signal flow + hover SURFACE preview on Water Flask
+	main.state.bodies["hero_vela"].acted_this_turn = false
+	main.selected_hero_id = "hero_vela"
+	main.call("_set_mode", "SKILL", "WATER_FLASK")
+	_assert(bv.drag_aim_enabled, "UI: Drag-to-Aim enabled for directional skill")
+	bv.hovered_tile = Vector2i(2, 5)
+	main.call("_on_tile_hovered", Vector2i(2, 5))
+	var has_wf_surface := false
+	for ev: Dictionary in bv.preview_result.get("events", []):
+		if String(ev.get("type", "")) == "SURFACE":
+			has_wf_surface = true
+	_assert(has_wf_surface, "UI: WATER_FLASK hover preview surfaces splash tile visuals")
+	_assert(main.lbl_tile_info.text.contains("💡") or main.lbl_tile_info.text.contains("座標"),
+		"UI: Tile inspector populates clear contextual readout")
+	bv.tile_drag_aimed.emit(Vector2i(2, 5), EWTypes.Dir.S)
+	_assert(int(main.get("chosen_dir")) == EWTypes.Dir.S, "UI: Drag-to-Aim updated chosen_dir to S")
+	bv.tile_drag_released.emit(Vector2i(2, 5), EWTypes.Dir.S)
+	_assert(main.state.bodies["hero_vela"].acted_this_turn, "UI: Drag release committed directional skill")
+
+	# Test End Turn Button Hover Preview (Combined Beat 3 + Beat 4)
+	main.set("end_turn_hovered", true)
+	bv.hovered_tile = Vector2i(-1, -1)
+	main.call("_update_hover_preview")
+	_assert(main.lbl_preview_info.text.contains("結束回合預演") and not bv.preview_result.is_empty(),
+		"UI: Hovering End Turn previews Beat 3 World Pulse + Beat 4 Enemy Exec")
+	main.set("end_turn_hovered", false)
+	main.call("_update_hover_preview")
+
+	# Simulate Stage 1 Victory -> Relic Draft Modal -> Stage 2!
+	main.state.game_status = "VICTORY"
+	main.call("_refresh_ui")
+	await process_frame
+	var camp_ov: PanelContainer = main.get("campaign_overlay") as PanelContainer
+	_assert(camp_ov.visible, "Expedition: Inter-stage Relic Draft modal opened on Victory")
+	main.call("_on_confirm_campaign_draft")
+	await process_frame
+	_assert(main.state.scenario_id == "oil_bridge_ambush" and main.state.sequence_rank == 8,
+		"Expedition: Advanced to Stage 2 oil_bridge_ambush at Sequence 8")
+
+	# 5. Developer Sandbox [F2] + New Brushes + CINDER_WICK + Bench
+	var btn_sb: Button = main.get("btn_sandbox") as Button
+	btn_sb.button_pressed = true
+	await process_frame
+	var sb: SandboxPanel = main.get("sandbox_panel") as SandboxPanel
+	sb.call("_select_brush", {"cat": "BODY", "id": "GALE_PRIEST", "label": "敵·馭風祭司"})
+	_assert(sb.apply_brush(Vector2i(6, 6), MOUSE_BUTTON_LEFT), "Sandbox: Spawned GALE_PRIEST at (6,6)")
+	_assert(main.state.body_at(Vector2i(6, 6)).archetype == "GALE_PRIEST", "Sandbox: GALE_PRIEST persisted")
+	var cb_wick: CheckBox = sb.relic_checks["CINDER_WICK"] as CheckBox
+	cb_wick.button_pressed = true
+	await process_frame
+	var sel_hero: EWState.BodyEntity = sb.call("_get_selected_relic_hero") as EWState.BodyEntity
+	_assert(sel_hero != null and sel_hero.relic_ids.has("CINDER_WICK"), "Sandbox: Relic checkbox toggled CINDER_WICK")
+	sb.call("_on_run_ai_bench")
+	_assert(sb.lbl_bench_out.text.contains("多樣性"), "Sandbox: AI Bench displays Strategy Diversity metrics")
+	btn_sb.button_pressed = false
+
+	# 6. Tutorial Academy Flow & [H] Rules Codex
+	tut_ui.toggle_codex()
+	_assert(tut_ui.is_codex_visible(), "Tutorial UI: [H] Rules Codex opened")
+	for tab_i in range(4):
+		tut_ui.select_codex_tab(tab_i)
+		_assert(tut_ui.codex_body.text.length() > 40, "Tutorial UI: Codex tab %d populated" % tab_i)
+	tut_ui.hide_codex()
+	_assert(not tut_ui.is_codex_visible(), "Tutorial UI: Codex closed cleanly")
+
+	main.call("start_tutorial_lesson", "tut_01_basics")
+	await process_frame
+	_assert(bool(main.get("tutorial_active")) and tut_ui.coach_panel.visible, "Tutorial UI: Lesson 1 coach panel active")
+	_assert(bv.tutorial_focus_tiles.has(Vector2i(2, 2)), "Tutorial UI: Board spotlight beacons focus (2,2)")
+	main.call("_set_mode", "MOVE")
+	main.call("_on_tile_clicked", Vector2i(2, 2), MOUSE_BUTTON_LEFT)
+	_assert(int(main.get("tutorial_step_idx")) == 1 and bv.tutorial_focus_tiles.has(Vector2i(3, 2)),
+		"Tutorial UI: Step advanced to 2 and spotlight moved to (3,2)")
+	main.call("_set_mode", "SKILL", "SHOVE")
+	main.call("_on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
+	main.selected_hero_id = "hero_sol"
+	main.call("_set_mode", "MOVE")
+	main.call("_on_tile_clicked", Vector2i(1, 1), MOUSE_BUTTON_LEFT)
+	main.call("_set_mode", "SKILL", "SHOVE")
+	main.call("_on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
+	await process_frame
+	_assert(tut_ui.is_complete_visible(), "Tutorial UI: Lesson 1 completion modal displayed!")
+	tut_ui.hide_complete()
+
+	# Verify Lesson 6 ([L] -> [Shift] -> [T] -> [F] -> [Space]) end-to-end via UI controller
+	main.call("start_tutorial_lesson", "tut_06_sequences")
+	await process_frame
+	_assert(int(main.get("tutorial_step_idx")) == 0 and bv.tutorial_focus_tiles.has(Vector2i(2, 1)),
+		"Tutorial 6 UI: Step 0 spotlights wall (2,1)")
+	main.call("_set_mode", "REWRITE_LAW")
+	main.call("_on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
+	_assert(int(main.get("tutorial_step_idx")) == 1, "Tutorial 6 UI: Advanced to Empower Arc step")
+	main.call("_set_mode", "SKILL", "ARC_LANCE")
+	main.set("empower_on", true)
+	main.call("_on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
+	_assert(int(main.get("tutorial_step_idx")) == 2 and not main.state.bodies.has("e_hound"),
+		"Tutorial 6 UI: Empowered Arc pierced conductive wall and killed hound")
+	main.selected_hero_id = "hero_vela"
+	main.call("_set_mode", "OVERWATCH")
+	main.call("_on_tile_clicked", Vector2i(2, 3), MOUSE_BUTTON_LEFT)
+	main.call("_set_mode", "FLUX_SHIFT")
+	main.call("_on_tile_clicked", Vector2i(1, 4), MOUSE_BUTTON_LEFT)
+	_assert(int(main.get("tutorial_step_idx")) == 4, "Tutorial 6 UI: Advanced to End-Turn watch step")
+	main.call("_on_end_turn")
+	await create_timer(1.3).timeout
+	_assert(tut_ui.is_complete_visible() and main.state.bodies["hero_vela"].hp == main.state.bodies["hero_vela"].max_hp,
+		"Tutorial 6 UI: Overwatch halted charging knight & Graduation modal appeared!")
+	tut_ui.hide_complete()
+
+	# 7. Scenario Switch & Epoch Guard
+	main.call("_exit_tutorial_mode")
+	main.call("_load_scenario", 4) # puzzle_thunder_ice
+	await process_frame
+	var prev_epoch: int = int(main.get("session_epoch"))
+	main.call("_on_end_turn")
+	await create_timer(0.1).timeout
+	main.call("_load_scenario", 0)
+	await create_timer(1.2).timeout
+	_assert(int(main.get("session_epoch")) > prev_epoch and not bool(main.get("is_animating")),
+		"UI: Mid-turn switch cleanly cancelled stale Beat 3/4 await coroutine")
+
+	main.queue_free()
+	await process_frame
+	await process_frame
+
+	print("  >> UI Smoke Result: %d passed, %d failed" % [passed, failed])
+	quit(0 if failed == 0 else 1)

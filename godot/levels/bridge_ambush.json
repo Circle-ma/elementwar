@@ -1,0 +1,48 @@
+{
+  "schema_version": 4,
+  "meta": {
+    "id": "bridge_ambush",
+    "title": "斷橋焚雷伏擊 (v4 自訂範例)",
+    "objective": "殲滅全部敵人（活用炭煙閃爆、蓄水缸滑撞、木偶築牆者燒毀與斷橋墜淵！）",
+    "hint": "範例 JSON 關卡：對(2,4)蓄水缸充雷→結冰成封雷冰塊→推向北方冰道撞敵；或點燃(5,3)油面生炭煙再引爆閃爆！",
+    "max_rounds": 0,
+    "require_objective_alive": false
+  },
+  "board": {
+    "width": 8,
+    "height": 8,
+    "wind": "N",
+    "flux": 2,
+    "sequence_rank": 7,
+    "ambient_temp": "TEMPERATE"
+  },
+  "config": {},
+  "terrain": [
+    { "pos": [1, 2], "kind": "PIT" },
+    { "pos": [2, 2], "kind": "BRIDGE", "material": "WOOD", "durability": 2 },
+    { "pos": [3, 2], "kind": "PIT" },
+    { "pos": [4, 2], "kind": "PIT" },
+    { "pos": [5, 2], "kind": "BRIDGE", "material": "WOOD", "durability": 2 },
+    { "pos": [6, 2], "kind": "PIT" },
+    { "pos": [4, 4], "kind": "WALL", "material": "STONE" },
+    { "pos": [6, 1], "kind": "FLOOR", "elevation": 2, "material": "WOOD" }
+  ],
+  "surfaces": [
+    { "pos": [2, 3], "substance": "WATER", "phase": -1 },
+    { "pos": [5, 3], "substance": "OIL", "phase": 0 },
+    { "pos": [5, 4], "substance": "OIL", "phase": 0 },
+    { "pos": [3, 5], "substance": "WATER", "phase": 0 }
+  ],
+  "air": [],
+  "bodies": [
+    { "preset": "hero_kael", "pos": [1, 5], "relics": ["LIGHTNING_PLATE"] },
+    { "preset": "hero_vela", "pos": [3, 6], "relics": ["GALVANIC_CHALICE"] },
+    { "preset": "hero_sol", "pos": [5, 6], "relics": ["CINDER_WICK"] },
+    { "preset": "WATER_TANK", "id": "tank_curl", "pos": [2, 4] },
+    { "preset": "IRON_PILLAR", "id": "pillar_n", "pos": [2, 0] },
+    { "preset": "OIL_BARREL", "id": "barrel_e", "pos": [5, 1] },
+    { "preset": "IRON_KNIGHT", "id": "k_bridge", "pos": [2, 1] },
+    { "preset": "SNIPER", "id": "sn_deck", "pos": [6, 1] },
+    { "preset": "TIMBER_WARDEN", "id": "tw_east", "pos": [5, 2] }
+  ]
+}

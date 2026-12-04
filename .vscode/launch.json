@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Play Element Wars v4 (Debug)",
+      "type": "godot",
+      "request": "launch",
+      "project": "${workspaceFolder}/godot",
+      "port": 6007,
+      "debugServer": 6006,
+      "address": "127.0.0.1"
+    },
+    {
+      "name": "Run Main.tscn via Godot CLI",
+      "type": "godot",
+      "request": "launch",
+      "project": "${workspaceFolder}/godot",
+      "scene": "main"
+    }
+  ]
+}

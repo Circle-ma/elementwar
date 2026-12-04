@@ -1,0 +1,362 @@
+class_name EWQueries
+extends RefCounted
+
+## ELEMENT WARS v4 - Pure Read-Only Simulation Queries
+## Pathfinding (elevation climb cost), high-ground range, LOS, BFS networks, & intent geometry.
+
+
+static func get_body_move_budget(b: EWState.BodyEntity) -> int:
+	if b.frozen or b.stunned or b.rooted:
+		return 0
+	var mp: int = b.move_points
+	if b.chilled_rounds > 0:
+		mp = maxi(1, mp - 2)
+	return mp
+
+
+static func get_reachable_tiles(state: EWState, body_id: String) -> Dictionary:
+	var result: Dictionary = {}
+	if not state.bodies.has(body_id):
+		return result
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	var max_mp := get_body_move_budget(b)
+	if max_mp <= 0:
+		return result
+
+	var best_cost: Dictionary = {b.pos: 0}
+	var parent: Dictionary = {}
+	var queue: Array[Vector2i] = [b.pos]
+
+	while not queue.is_empty():
+		var cur: Vector2i = queue.pop_front()
+		var cur_cost: int = best_cost[cur]
+		var cur_elev: int = state.cell_at(cur).terrain.elevation
+		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+			var nxt: Vector2i = cur + EWTypes.dir_vec(d)
+			if not state.in_bounds(nxt):
+				continue
+			var cell := state.cell_at(nxt)
+			if cell.terrain.kind == EWTypes.TerrainKind.WALL or cell.terrain.kind == EWTypes.TerrainKind.PIT:
+				continue
+			if cell.body_id != "" and cell.body_id != body_id:
+				continue
+			var step_cost := 1
+			if cell.terrain.elevation > cur_elev:
+				step_cost += 1
+			var s_traits := EWState.get_surface_traits(cell.surface)
+			if s_traits.has("STICKY"):
+				step_cost += 1
+			var next_cost := cur_cost + step_cost
+			if next_cost > max_mp:
+				continue
+			if not best_cost.has(nxt) or next_cost < best_cost[nxt]:
+				best_cost[nxt] = next_cost
+				parent[nxt] = cur
+				queue.append(nxt)
+
+	for tile in best_cost.keys():
+		if tile == b.pos:
+			continue
+		var path: Array[Vector2i] = []
+		var curr: Vector2i = tile
+		while curr != b.pos:
+			path.push_front(curr)
+			curr = parent[curr]
+		result[tile] = path
+	return result
+
+
+static func has_los(state: EWState, from: Vector2i, to: Vector2i, check_obscure: bool) -> bool:
+	if from == to:
+		return true
+	var dist := EWTypes.manhattan(from, to)
+	if check_obscure and dist > 1:
+		if state.tile_is_obscured(from) or state.tile_is_obscured(to):
+			return false
+
+	var x0 := from.x
+	var y0 := from.y
+	var x1 := to.x
+	var y1 := to.y
+	var dx := absi(x1 - x0)
+	var dy := -absi(y1 - y0)
+	var sx := 1 if x0 < x1 else -1
+	var sy := 1 if y0 < y1 else -1
+	var err := dx + dy
+
+	while true:
+		if not (x0 == from.x and y0 == from.y) and not (x0 == to.x and y0 == to.y):
+			var p := Vector2i(x0, y0)
+			if not state.in_bounds(p):
+				return false
+			if state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
+				return false
+			if check_obscure and state.tile_is_obscured(p):
+				return false
+		if x0 == x1 and y0 == y1:
+			break
+		var e2 := 2 * err
+		if e2 >= dy:
+			err += dy
+			x0 += sx
+		if e2 <= dx:
+			err += dx
+			y0 += sy
+	return true
+
+
+static func get_effective_range(state: EWState, caster: EWState.BodyEntity, base_range: int) -> int:
+	if base_range >= 2 and state.in_bounds(caster.pos):
+		if state.cell_at(caster.pos).terrain.elevation >= 2:
+			return base_range + 1
+	return base_range
+
+
+static func get_skill_valid_targets(state: EWState, body_id: String, skill_id: String) -> Array[Vector2i]:
+	var res: Array[Vector2i] = []
+	if not state.bodies.has(body_id) or not EWTypes.SKILLS.has(skill_id):
+		return res
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	var sk: Dictionary = EWTypes.SKILLS[skill_id]
+	var max_r := get_effective_range(state, b, int(sk["range"]))
+
+	for y in range(state.height):
+		for x in range(state.width):
+			var p := Vector2i(x, y)
+			var dist := EWTypes.manhattan(b.pos, p)
+			if skill_id == "SHOVE":
+				if dist == 1:
+					res.append(p)
+			elif skill_id == "RAIL_IMPULSE":
+				if dist == 1:
+					res.append(p)
+				elif dist >= 2 and dist <= max_r and (p.x == b.pos.x or p.y == b.pos.y):
+					var tb := state.body_at(p)
+					if tb != null and EWState.is_magnetized(tb) and has_los(state, b.pos, p, false):
+						res.append(p)
+			elif skill_id == "IRON_SPIKE":
+				if dist >= 1 and dist <= max_r:
+					var cell := state.cell_at(p)
+					if cell.terrain.kind != EWTypes.TerrainKind.WALL and cell.terrain.kind != EWTypes.TerrainKind.PIT and cell.body_id == "":
+						res.append(p)
+			elif skill_id == "ARC_LANCE":
+				if dist <= max_r and has_los(state, b.pos, p, false):
+					res.append(p)
+			else:
+				if dist >= 1 and dist <= max_r:
+					if state.cell_at(p).terrain.kind != EWTypes.TerrainKind.WALL or skill_id in ["VITRIOL_VIAL", "CINDER_SURGE", "RIME_SNAP"]:
+						res.append(p)
+	return res
+
+
+static func get_overwatch_valid_targets(state: EWState, body_id: String) -> Array[Vector2i]:
+	var res: Array[Vector2i] = []
+	if not state.bodies.has(body_id) or state.sequence_rank > 7:
+		return res
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	var max_r := get_effective_range(state, b, 3)
+	for y in range(state.height):
+		for x in range(state.width):
+			var p := Vector2i(x, y)
+			var dist := EWTypes.manhattan(b.pos, p)
+			if dist < 1 or dist > max_r:
+				continue
+			var cell := state.cell_at(p)
+			if cell.terrain.kind == EWTypes.TerrainKind.WALL or cell.terrain.kind == EWTypes.TerrainKind.PIT:
+				continue
+			if not state.overwatch_traps.has(p):
+				res.append(p)
+	return res
+
+
+static func get_law_rewrite_valid_targets(state: EWState, law_kind: int) -> Array[Vector2i]:
+	var res: Array[Vector2i] = []
+	if state.sequence_rank > 6 or state.law_rewrite_used:
+		return res
+	for y in range(state.height):
+		for x in range(state.width):
+			var p := Vector2i(x, y)
+			var c := state.cell_at(p)
+			match law_kind:
+				EWTypes.LawKind.CONDUCTIVE:
+					if c.terrain.kind != EWTypes.TerrainKind.PIT:
+						res.append(p)
+				EWTypes.LawKind.BRITTLE:
+					var b := state.body_at(p)
+					if c.terrain.kind == EWTypes.TerrainKind.WALL or c.terrain.durability > 0 or b != null:
+						res.append(p)
+				EWTypes.LawKind.METALLIC:
+					var b := state.body_at(p)
+					if b != null and not EWState.get_body_traits(b).has("METALLIC"):
+						res.append(p)
+	return res
+
+
+static func collect_conductive_network(state: EWState, origin: Vector2i, max_dist: int = EWTypes.CONDUCTIVE_RANGE) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if not state.is_tile_conductive(origin):
+		return result
+	var visited: Dictionary = {origin: true}
+	result.append(origin)
+	var queue: Array = [[origin, 0]]
+	while not queue.is_empty():
+		var item: Array = queue.pop_front()
+		var p: Vector2i = item[0]
+		var dist: int = item[1]
+		if dist >= max_dist:
+			continue
+		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+			var n := p + EWTypes.dir_vec(d)
+			if not visited.has(n) and state.is_tile_conductive(n):
+				visited[n] = true
+				result.append(n)
+				queue.append([n, dist + 1])
+	return result
+
+
+static func collect_smoke_network(state: EWState, origin: Vector2i, max_dist: int = EWTypes.FLASHOVER_RANGE) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	if not state.in_bounds(origin):
+		return result
+	var oa := state.cell_at(origin).air
+	if oa == null or oa.kind != EWTypes.AirKind.SMOKE:
+		return result
+	var visited: Dictionary = {origin: true}
+	result.append(origin)
+	var queue: Array = [[origin, 0]]
+	while not queue.is_empty():
+		var item: Array = queue.pop_front()
+		var p: Vector2i = item[0]
+		var dist: int = item[1]
+		if dist >= max_dist:
+			continue
+		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+			var n := p + EWTypes.dir_vec(d)
+			if not visited.has(n) and state.in_bounds(n):
+				var na := state.cell_at(n).air
+				if na != null and na.kind == EWTypes.AirKind.SMOKE:
+					visited[n] = true
+					result.append(n)
+					queue.append([n, dist + 1])
+	return result
+
+
+static func find_magnetized_partner_on_axis(state: EWState, origin: Vector2i, self_id: String) -> EWState.BodyEntity:
+	var best: EWState.BodyEntity = null
+	var best_dist := 999
+	for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+		var dv := EWTypes.dir_vec(d)
+		for step_i in range(1, state.config.magnet_snap_range + 1):
+			var p := origin + dv * step_i
+			if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
+				break
+			var b := state.body_at(p)
+			if b != null and b.id != self_id:
+				if EWState.is_magnetized(b):
+					if step_i < best_dist:
+						best_dist = step_i
+						best = b
+				break
+	return best
+
+
+static func _inactive_intent_preview(reason: String, origin: Vector2i, intent: EWState.EnemyIntent, eff_dmg: int, eff_force: int, weakened: bool) -> Dictionary:
+	return {
+		"active": false, "reason": reason, "tiles": [], "origin": origin, "dir": intent.dir,
+		"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": weakened,
+	}
+
+
+static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) -> Dictionary:
+	if intent.cancelled:
+		return _inactive_intent_preview(intent.cancel_reason, Vector2i(-1, -1), intent, intent.damage, intent.force, false)
+	if not state.bodies.has(intent.enemy_id):
+		return _inactive_intent_preview("已陣亡", Vector2i(-1, -1), intent, intent.damage, intent.force, false)
+	var enemy: EWState.BodyEntity = state.bodies[intent.enemy_id]
+	var weak_penalty := 1 if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
+	var eff_dmg := maxi(0, intent.damage - weak_penalty)
+	var eff_force := maxi(0, intent.force - weak_penalty)
+	var is_weak := weak_penalty > 0
+	if enemy.hp <= 0:
+		return _inactive_intent_preview("已陣亡", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+	if enemy.stunned:
+		return _inactive_intent_preview("麻痺中斷", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+	if enemy.frozen:
+		return _inactive_intent_preview("凍結中斷", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+	if enemy.staggered and intent.kind != EWTypes.IntentKind.BOSS_MAGNET_SLAM:
+		return _inactive_intent_preview("踉蹌取消", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+	if enemy.rooted and intent.kind == EWTypes.IntentKind.CHARGE:
+		return _inactive_intent_preview("凝脂定身無法衝鋒", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+
+	var tiles: Array[Vector2i] = []
+	match intent.kind:
+		EWTypes.IntentKind.MELEE_LINE:
+			var dv := EWTypes.dir_vec(intent.dir)
+			for i in range(1, intent.range_tiles + 1):
+				var p := enemy.pos + dv * i
+				if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
+					break
+				tiles.append(p)
+		EWTypes.IntentKind.CHARGE:
+			var dv := EWTypes.dir_vec(intent.dir)
+			for i in range(1, intent.range_tiles + 1):
+				var p := enemy.pos + dv * i
+				if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
+					break
+				tiles.append(p)
+				if state.cell_at(p).terrain.kind == EWTypes.TerrainKind.PIT or state.body_at(p) != null:
+					break
+		EWTypes.IntentKind.RANGED_SNIPE:
+			var tgt := intent.target_pos
+			if not state.in_bounds(tgt):
+				return {"active": false, "reason": "超出範圍", "tiles": [], "origin": enemy.pos, "dir": intent.dir}
+			if not has_los(state, enemy.pos, tgt, true):
+				return {"active": false, "reason": "視野被雲霧/牆遮蔽", "tiles": [tgt], "origin": enemy.pos, "dir": intent.dir}
+			tiles.append(tgt)
+		EWTypes.IntentKind.FIREBOMB:
+			var tgt := enemy.pos + intent.rel_offset
+			if state.in_bounds(tgt):
+				tiles.append(tgt)
+		EWTypes.IntentKind.CHANNEL_ARC:
+			var net := collect_conductive_network(state, enemy.pos, state.config.conductive_range)
+			if net.is_empty():
+				for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+					var p := enemy.pos + EWTypes.dir_vec(d)
+					if state.in_bounds(p):
+						tiles.append(p)
+			else:
+				for p in net:
+					if p != enemy.pos:
+						tiles.append(p)
+		EWTypes.IntentKind.BOSS_MAGNET_SLAM:
+			if enemy.staggered:
+				return {
+					"active": false, "partial_pull": true,
+					"reason": "首領踉蹌：重錘破招(僅磁吸)", "tiles": [], "origin": enemy.pos, "dir": intent.dir
+				}
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if dx == 0 and dy == 0:
+						continue
+					var p := enemy.pos + Vector2i(dx, dy)
+					if state.in_bounds(p) and state.cell_at(p).terrain.kind != EWTypes.TerrainKind.WALL:
+						tiles.append(p)
+		EWTypes.IntentKind.WIND_SHIFT:
+			for y in range(state.height):
+				for x in range(state.width):
+					var p := Vector2i(x, y)
+					var c := state.cell_at(p)
+					var tb := state.body_at(p)
+					var is_blaze := c.surface != null and c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 1
+					var is_light := tb != null and EWState.get_effective_weight(tb) == EWTypes.WeightClass.LIGHT
+					if c.air != null or is_blaze or is_light:
+						tiles.append(p)
+		EWTypes.IntentKind.BUILD_WALL:
+			var bp := enemy.pos + EWTypes.dir_vec(intent.dir)
+			if state.in_bounds(bp) and state.cell_at(bp).terrain.kind != EWTypes.TerrainKind.WALL and state.cell_at(bp).terrain.kind != EWTypes.TerrainKind.PIT:
+				tiles.append(bp)
+
+	return {
+		"active": true, "reason": "", "tiles": tiles, "origin": enemy.pos, "dir": intent.dir,
+		"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": weak_penalty > 0,
+	}

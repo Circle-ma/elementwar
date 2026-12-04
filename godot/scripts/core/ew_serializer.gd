@@ -1,0 +1,561 @@
+class_name EWSerializer
+extends RefCounted
+
+## ELEMENT WARS v4 - Lossless Human & AI-Agent Friendly JSON Codec
+## Supports Schema v4 (and backwards-compatible v3 import), validation, presets, and ASCII view.
+
+const SCHEMA_VERSION: int = 4
+const LEVELS_DIR: String = "res://levels"
+
+const DIR_TO_STR := {
+	EWTypes.Dir.NONE: "CALM", EWTypes.Dir.N: "N", EWTypes.Dir.E: "E", EWTypes.Dir.S: "S", EWTypes.Dir.W: "W"
+}
+const STR_TO_DIR := {
+	"CALM": EWTypes.Dir.NONE, "NONE": EWTypes.Dir.NONE, "N": EWTypes.Dir.N, "E": EWTypes.Dir.E, "S": EWTypes.Dir.S, "W": EWTypes.Dir.W
+}
+const TERRAIN_TO_STR := {
+	EWTypes.TerrainKind.PIT: "PIT", EWTypes.TerrainKind.FLOOR: "FLOOR", EWTypes.TerrainKind.BRIDGE: "BRIDGE", EWTypes.TerrainKind.WALL: "WALL"
+}
+const STR_TO_TERRAIN := {
+	"PIT": EWTypes.TerrainKind.PIT, "FLOOR": EWTypes.TerrainKind.FLOOR, "BRIDGE": EWTypes.TerrainKind.BRIDGE, "WALL": EWTypes.TerrainKind.WALL
+}
+const MAT_TO_STR := {
+	EWTypes.TerrainMaterial.STONE: "STONE",
+	EWTypes.TerrainMaterial.WOOD: "WOOD",
+	EWTypes.TerrainMaterial.METAL: "METAL",
+}
+const STR_TO_MAT := {
+	"STONE": EWTypes.TerrainMaterial.STONE,
+	"WOOD": EWTypes.TerrainMaterial.WOOD,
+	"METAL": EWTypes.TerrainMaterial.METAL,
+	"CRYSTAL": EWTypes.TerrainMaterial.STONE,
+}
+const SUB_TO_STR := { EWTypes.Substance.WATER: "WATER", EWTypes.Substance.OIL: "OIL" }
+const STR_TO_SUB := { "WATER": EWTypes.Substance.WATER, "OIL": EWTypes.Substance.OIL }
+const AIR_TO_STR := { EWTypes.AirKind.VAPOR: "VAPOR", EWTypes.AirKind.SMOKE: "SMOKE" }
+const STR_TO_AIR := { "VAPOR": EWTypes.AirKind.VAPOR, "SMOKE": EWTypes.AirKind.SMOKE }
+const AMB_TO_STR := { EWTypes.AmbientTemp.TEMPERATE: "TEMPERATE", EWTypes.AmbientTemp.FROST: "FROST", EWTypes.AmbientTemp.ARID: "ARID" }
+const STR_TO_AMB := { "TEMPERATE": EWTypes.AmbientTemp.TEMPERATE, "FROST": EWTypes.AmbientTemp.FROST, "ARID": EWTypes.AmbientTemp.ARID }
+const WEIGHT_TO_STR := { EWTypes.WeightClass.LIGHT: "LIGHT", EWTypes.WeightClass.HEAVY: "HEAVY", EWTypes.WeightClass.ANCHORED: "ANCHORED" }
+const STR_TO_WEIGHT := { "LIGHT": EWTypes.WeightClass.LIGHT, "HEAVY": EWTypes.WeightClass.HEAVY, "ANCHORED": EWTypes.WeightClass.ANCHORED }
+const FACTION_TO_STR := { EWTypes.Faction.HERO: "HERO", EWTypes.Faction.ENEMY: "ENEMY", EWTypes.Faction.PROP: "PROP" }
+const STR_TO_FACTION := { "HERO": EWTypes.Faction.HERO, "ENEMY": EWTypes.Faction.ENEMY, "PROP": EWTypes.Faction.PROP }
+const COATING_TO_STR := { EWTypes.Coating.NONE: "NONE", EWTypes.Coating.WET: "WET", EWTypes.Coating.OILED: "OILED" }
+const STR_TO_COATING := { "NONE": EWTypes.Coating.NONE, "WET": EWTypes.Coating.WET, "OILED": EWTypes.Coating.OILED }
+const INTENT_TO_STR := {
+	EWTypes.IntentKind.MELEE_LINE: "MELEE_LINE", EWTypes.IntentKind.CHARGE: "CHARGE",
+	EWTypes.IntentKind.RANGED_SNIPE: "RANGED_SNIPE", EWTypes.IntentKind.FIREBOMB: "FIREBOMB",
+	EWTypes.IntentKind.CHANNEL_ARC: "CHANNEL_ARC", EWTypes.IntentKind.BOSS_MAGNET_SLAM: "BOSS_MAGNET_SLAM",
+	EWTypes.IntentKind.WIND_SHIFT: "WIND_SHIFT", EWTypes.IntentKind.BUILD_WALL: "BUILD_WALL",
+}
+const STR_TO_INTENT := {
+	"MELEE_LINE": EWTypes.IntentKind.MELEE_LINE, "CHARGE": EWTypes.IntentKind.CHARGE,
+	"RANGED_SNIPE": EWTypes.IntentKind.RANGED_SNIPE, "FIREBOMB": EWTypes.IntentKind.FIREBOMB,
+	"CHANNEL_ARC": EWTypes.IntentKind.CHANNEL_ARC, "BOSS_MAGNET_SLAM": EWTypes.IntentKind.BOSS_MAGNET_SLAM,
+	"WIND_SHIFT": EWTypes.IntentKind.WIND_SHIFT, "BUILD_WALL": EWTypes.IntentKind.BUILD_WALL,
+}
+
+
+static func create_preset_body(preset: String, pos: Vector2i, custom_id: String = "") -> EWState.BodyEntity:
+	var b: EWState.BodyEntity = null
+	var uid := custom_id if custom_id != "" else "%s_%d_%d" % [preset.to_lower(), pos.x, pos.y]
+	if preset in ["hero_kael", "STORM_FORGER"]:
+		b = EWScenarios._make_kael(pos, false)
+		if custom_id != "":
+			b.id = custom_id
+	elif preset in ["hero_vela", "FROST_ALCHEMIST"]:
+		b = EWScenarios._make_vela(pos, false, false)
+		if custom_id != "":
+			b.id = custom_id
+	elif preset in ["hero_sol", "PYRO_GALE"]:
+		b = EWScenarios._make_sol(pos, false, false)
+		if custom_id != "":
+			b.id = custom_id
+	elif EWTypes.ENEMIES.has(preset):
+		var eid := custom_id if (custom_id != "" or preset != "BOSS_FURNACE") else "boss_furnace"
+		b = EWScenarios.make_enemy(preset, eid if custom_id != "" or preset == "BOSS_FURNACE" else uid, pos)
+	elif EWTypes.PROPS.has(preset):
+		var pid := custom_id if custom_id != "" else ("conduit" if preset == "CONDUIT" else uid)
+		b = EWScenarios.make_prop(preset, pid, pos)
+	return b
+
+
+static func to_dict(st: EWState, include_runtime_state: bool = true) -> Dictionary:
+	var terrain_list: Array = []
+	var surface_list: Array = []
+	var air_list: Array = []
+
+	for y in range(st.height):
+		for x in range(st.width):
+			var c := st.cell_at(Vector2i(x, y))
+			var t := c.terrain
+			var is_default_floor := (
+				t.kind == EWTypes.TerrainKind.FLOOR and t.elevation == 1 and
+				t.material == EWTypes.TerrainMaterial.STONE and t.durability == -1 and
+				t.burning_fuel == 0 and t.temp_brittle_rounds == 0 and
+				t.temp_conductive_rounds == 0 and not t.is_water_source
+			)
+			if not is_default_floor:
+				var td: Dictionary = {
+					"pos": [x, y],
+					"kind": TERRAIN_TO_STR[t.kind],
+					"elevation": t.elevation,
+					"material": MAT_TO_STR[t.material],
+				}
+				if t.durability != -1: td["durability"] = t.durability
+				if t.burning_fuel > 0: td["burning_fuel"] = t.burning_fuel
+				if t.temp_brittle_rounds > 0: td["temp_brittle_rounds"] = t.temp_brittle_rounds
+				if t.temp_conductive_rounds > 0: td["temp_conductive_rounds"] = t.temp_conductive_rounds
+				if t.is_water_source: td["is_water_source"] = true
+				terrain_list.append(td)
+
+			if c.surface != null:
+				var s := c.surface
+				var sd: Dictionary = {
+					"pos": [x, y],
+					"substance": SUB_TO_STR[s.substance],
+					"phase": s.phase,
+				}
+				if s.spark != 0: sd["spark"] = s.spark
+				if s.blight != 0: sd["blight"] = s.blight
+				if s.substance == EWTypes.Substance.OIL and s.phase == 1: sd["fuel"] = s.fuel
+				if s.substance == EWTypes.Substance.WATER and s.phase == -1: sd["ice_decay_pulses"] = s.ice_decay_pulses
+				surface_list.append(sd)
+
+			if c.air != null:
+				var a := c.air
+				var ad: Dictionary = {
+					"pos": [x, y],
+					"kind": AIR_TO_STR[a.kind],
+					"lifespan": a.lifespan,
+				}
+				if a.spark != 0: ad["spark"] = a.spark
+				if a.blight != 0: ad["blight"] = a.blight
+				if a.temp_brittle_rounds > 0: ad["temp_brittle_rounds"] = a.temp_brittle_rounds
+				air_list.append(ad)
+
+	var body_list: Array = []
+	var bkeys := st.bodies.keys()
+	bkeys.sort()
+	for k in bkeys:
+		var b: EWState.BodyEntity = st.bodies[k]
+		var bd: Dictionary = {
+			"id": b.id,
+			"preset": b.archetype,
+			"display_name": b.display_name,
+			"short_code": b.short_code,
+			"faction": FACTION_TO_STR[b.faction],
+			"pos": [b.pos.x, b.pos.y],
+			"hp": b.hp,
+			"max_hp": b.max_hp,
+			"armor": b.armor,
+			"weight": WEIGHT_TO_STR[b.weight],
+			"move_points": b.move_points,
+			"traits": b.base_traits.keys(),
+		}
+		if not b.relic_ids.is_empty(): bd["relics"] = b.relic_ids.duplicate()
+		if not b.skills.is_empty(): bd["skills"] = b.skills.duplicate()
+		if b.is_objective: bd["is_objective"] = true
+		if b.shatter_payload != "": bd["shatter_payload"] = b.shatter_payload
+		if b.shatter_radius > 0: bd["shatter_radius"] = b.shatter_radius
+		if b.death_payload != "": bd["death_payload"] = b.death_payload
+		if b.solidifies_to_ice: bd["solidifies_to_ice"] = true
+		if b.melts_to_water: bd["melts_to_water"] = true
+		if include_runtime_state:
+			if b.temp != 0: bd["temp"] = b.temp
+			if b.chilled_rounds > 0: bd["chilled_rounds"] = b.chilled_rounds
+			if b.burning_rounds > 0: bd["burning_rounds"] = b.burning_rounds
+			if b.coating != EWTypes.Coating.NONE: bd["coating"] = COATING_TO_STR[b.coating]
+			if b.coating_rounds > 0: bd["coating_rounds"] = b.coating_rounds
+			if b.frozen: bd["frozen"] = true
+			if b.rooted: bd["rooted"] = true
+			if b.stunned: bd["stunned"] = true
+			if b.staggered: bd["staggered"] = true
+			if b.stagger_immune_rounds > 0: bd["stagger_immune_rounds"] = b.stagger_immune_rounds
+			if b.brittle_rounds > 0: bd["brittle_rounds"] = b.brittle_rounds
+			if b.temp_metallic_rounds > 0: bd["temp_metallic_rounds"] = b.temp_metallic_rounds
+			if b.spark != 0: bd["spark"] = b.spark
+			if b.blight != 0: bd["blight"] = b.blight
+			if b.moved_this_turn: bd["moved_this_turn"] = true
+			if b.acted_this_turn: bd["acted_this_turn"] = true
+			if b.free_wind_used: bd["free_wind_used"] = true
+			if b.faction == EWTypes.Faction.HERO: bd["catalysts_left"] = b.catalysts_left
+		body_list.append(bd)
+
+	var intent_list: Array = []
+	for it in st.intents:
+		var idict: Dictionary = {
+			"order": it.order,
+			"enemy_id": it.enemy_id,
+			"kind": INTENT_TO_STR[it.kind],
+			"dir": DIR_TO_STR[it.dir],
+			"damage": it.damage,
+			"force": it.force,
+			"range_tiles": it.range_tiles,
+			"target_pos": [it.target_pos.x, it.target_pos.y],
+			"rel_offset": [it.rel_offset.x, it.rel_offset.y],
+			"desc": it.desc,
+		}
+		if it.cancelled:
+			idict["cancelled"] = true
+			idict["cancel_reason"] = it.cancel_reason
+		intent_list.append(idict)
+
+	var ow_list: Array = []
+	for tp: Vector2i in st.overwatch_traps.keys():
+		var td: Dictionary = st.overwatch_traps[tp]
+		ow_list.append({"pos": [tp.x, tp.y], "caster_id": td.get("caster_id", ""), "verb": int(td.get("verb", 0))})
+
+	var out: Dictionary = {
+		"schema_version": SCHEMA_VERSION,
+		"meta": {
+			"id": st.scenario_id if st.scenario_id != "" else "custom_level",
+			"title": st.scenario_title if st.scenario_title != "" else "自訂沙盒關卡",
+			"objective": st.objective_text if st.objective_text != "" else "殲滅全部敵人",
+			"hint": st.hint_text,
+			"max_rounds": st.max_rounds,
+			"require_objective_alive": st.require_objective_alive,
+		},
+		"board": {
+			"width": st.width,
+			"height": st.height,
+			"wind": DIR_TO_STR[st.wind],
+			"flux": st.flux,
+			"sequence_rank": st.sequence_rank,
+			"law_rewrite_used": st.law_rewrite_used if include_runtime_state else false,
+			"ambient_temp": AMB_TO_STR[st.ambient_temp],
+			"round": st.round if include_runtime_state else 1,
+			"beat": st.beat if include_runtime_state else EWTypes.Beat.PLAYER,
+			"game_status": st.game_status if include_runtime_state else "PLAYING",
+			"status_reason": st.status_reason if include_runtime_state else "",
+		},
+		"config": st.config.to_dict(not include_runtime_state),
+		"terrain": terrain_list,
+		"surfaces": surface_list,
+		"air": air_list,
+		"bodies": body_list,
+	}
+	if not intent_list.is_empty():
+		out["intents"] = intent_list
+	if include_runtime_state and not ow_list.is_empty():
+		out["overwatch_traps"] = ow_list
+	return out
+
+
+static func to_json_string(st: EWState, include_runtime_state: bool = true) -> String:
+	return JSON.stringify(to_dict(st, include_runtime_state), "  ")
+
+
+static func validate_dict(d: Dictionary) -> Dictionary:
+	var errors: Array[String] = []
+	var board: Dictionary = d.get("board", {})
+	var w := int(board.get("width", 8))
+	var h := int(board.get("height", 8))
+	if w < 4 or w > 12 or h < 4 or h > 12:
+		errors.append("board width/height must be in 4..12 (got %dx%d)" % [w, h])
+	var wind_s := String(board.get("wind", "CALM")).to_upper()
+	if not STR_TO_DIR.has(wind_s):
+		errors.append("unknown wind direction: " + wind_s)
+
+	var wall_set: Dictionary = {}
+	for td in d.get("terrain", []):
+		if not (td is Dictionary) or not td.has("pos"):
+			errors.append("terrain entry missing pos")
+			continue
+		var p := _arr_to_vec2i(td["pos"])
+		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
+			errors.append("terrain pos out of bounds: %s" % p)
+		var ks := String(td.get("kind", "FLOOR")).to_upper()
+		if not STR_TO_TERRAIN.has(ks):
+			errors.append("unknown terrain kind: " + ks)
+		elif ks == "WALL":
+			wall_set[p] = true
+
+	var body_pos_set: Dictionary = {}
+	for bd in d.get("bodies", []):
+		if not (bd is Dictionary) or not bd.has("pos"):
+			errors.append("body entry missing pos")
+			continue
+		var p := _arr_to_vec2i(bd["pos"])
+		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
+			errors.append("body pos out of bounds: %s" % p)
+		if wall_set.has(p):
+			errors.append("body placed inside WALL at %s" % p)
+		if body_pos_set.has(p):
+			errors.append("duplicate body coordinate at %s" % p)
+		body_pos_set[p] = true
+		for rid in bd.get("relics", []):
+			if not EWTypes.RELICS.has(String(rid)):
+				errors.append("unknown relic id: " + String(rid))
+
+	return {"valid": errors.is_empty(), "errors": errors}
+
+
+static func from_dict(d: Dictionary, auto_telegraph_if_missing: bool = true) -> Dictionary:
+	var val := validate_dict(d)
+	if not val["valid"]:
+		return {"valid": false, "state": null, "errors": val["errors"]}
+
+	var st := EWState.new()
+	var meta: Dictionary = d.get("meta", {})
+	var board: Dictionary = d.get("board", {})
+	var w := int(board.get("width", 8))
+	var h := int(board.get("height", 8))
+	st.init_empty(w, h)
+
+	st.scenario_id = String(meta.get("id", "custom_level"))
+	st.scenario_title = String(meta.get("title", "自訂關卡"))
+	st.objective_text = String(meta.get("objective", "殲滅全部敵人"))
+	st.hint_text = String(meta.get("hint", ""))
+	st.max_rounds = int(meta.get("max_rounds", 0))
+	st.require_objective_alive = bool(meta.get("require_objective_alive", false))
+
+	st.wind = STR_TO_DIR.get(String(board.get("wind", "CALM")).to_upper(), EWTypes.Dir.NONE)
+	st.ambient_temp = STR_TO_AMB.get(String(board.get("ambient_temp", "TEMPERATE")).to_upper(), EWTypes.AmbientTemp.TEMPERATE)
+	st.config = EWConfig.from_dict(d.get("config", {}))
+	st.flux = clampi(int(board.get("flux", 1)), 0, st.config.max_flux)
+	st.sequence_rank = clampi(int(board.get("sequence_rank", 8)), 5, 9)
+	st.law_rewrite_used = bool(board.get("law_rewrite_used", false))
+	st.round = maxi(1, int(board.get("round", 1)))
+	st.beat = int(board.get("beat", EWTypes.Beat.PLAYER))
+	st.game_status = String(board.get("game_status", "PLAYING"))
+	st.status_reason = String(board.get("status_reason", ""))
+
+	for td in d.get("terrain", []):
+		var p := _arr_to_vec2i(td["pos"])
+		var t := st.cell_at(p).terrain
+		t.kind = STR_TO_TERRAIN.get(String(td.get("kind", "FLOOR")).to_upper(), EWTypes.TerrainKind.FLOOR)
+		if td.has("elevation"):
+			t.elevation = int(td["elevation"])
+		else:
+			t.elevation = 0 if t.kind == EWTypes.TerrainKind.PIT else (2 if t.kind == EWTypes.TerrainKind.WALL else 1)
+		t.material = STR_TO_MAT.get(String(td.get("material", "STONE")).to_upper(), EWTypes.TerrainMaterial.STONE)
+		t.durability = int(td.get("durability", -1))
+		t.burning_fuel = int(td.get("burning_fuel", 0))
+		t.temp_brittle_rounds = int(td.get("temp_brittle_rounds", 0))
+		t.temp_conductive_rounds = int(td.get("temp_conductive_rounds", 0))
+		t.is_water_source = bool(td.get("is_water_source", false))
+
+	for sd in d.get("surfaces", []):
+		var p := _arr_to_vec2i(sd["pos"])
+		var s := EWState.SurfaceLayer.new()
+		s.substance = STR_TO_SUB.get(String(sd.get("substance", "WATER")).to_upper(), EWTypes.Substance.WATER)
+		s.phase = int(sd.get("phase", 0))
+		s.spark = clampi(int(sd.get("spark", 0)), 0, 1)
+		s.blight = clampi(int(sd.get("blight", 0)), 0, 1)
+		s.fuel = int(sd.get("fuel", st.config.blaze_fuel))
+		s.ice_decay_pulses = int(sd.get("ice_decay_pulses", st.config.ice_decay_pulses))
+		st.cell_at(p).surface = s
+
+	for ad in d.get("air", []):
+		var p := _arr_to_vec2i(ad["pos"])
+		var a := EWState.AirLayer.new()
+		a.kind = STR_TO_AIR.get(String(ad.get("kind", "VAPOR")).to_upper(), EWTypes.AirKind.VAPOR)
+		a.spark = clampi(int(ad.get("spark", 0)), 0, 1) if a.kind == EWTypes.AirKind.VAPOR else 0
+		a.blight = clampi(int(ad.get("blight", 0)), 0, 1) if a.kind == EWTypes.AirKind.VAPOR else 0
+		a.lifespan = int(ad.get("lifespan", st.config.vapor_lifespan if a.kind == EWTypes.AirKind.VAPOR else st.config.smoke_lifespan))
+		a.temp_brittle_rounds = int(ad.get("temp_brittle_rounds", 0))
+		st.cell_at(p).air = a
+
+	for bd in d.get("bodies", []):
+		var p := _arr_to_vec2i(bd["pos"])
+		var preset := String(bd.get("preset", ""))
+		var cid := String(bd.get("id", ""))
+		var b: EWState.BodyEntity = create_preset_body(preset, p, cid) if preset != "" else null
+		if b == null:
+			b = EWState.BodyEntity.new()
+			b.id = cid if cid != "" else "body_%d_%d" % [p.x, p.y]
+			b.archetype = preset if preset != "" else "CUSTOM"
+			b.pos = p
+		if bd.has("display_name"): b.display_name = String(bd["display_name"])
+		if bd.has("short_code"): b.short_code = String(bd["short_code"])
+		if bd.has("faction"): b.faction = STR_TO_FACTION.get(String(bd["faction"]).to_upper(), b.faction)
+		if bd.has("max_hp"): b.max_hp = int(bd["max_hp"])
+		if bd.has("hp"):
+			b.hp = int(bd["hp"])
+			if not bd.has("max_hp"): b.max_hp = maxi(b.max_hp, b.hp)
+		if bd.has("armor"): b.armor = clampi(int(bd["armor"]), 0, st.config.max_armor)
+		if bd.has("weight"): b.weight = STR_TO_WEIGHT.get(String(bd["weight"]).to_upper(), b.weight)
+		if bd.has("move_points"): b.move_points = int(bd["move_points"])
+		if bd.has("traits"):
+			b.base_traits.clear()
+			for tk in bd["traits"]:
+				b.base_traits[String(tk)] = true
+		if bd.has("relics"):
+			b.relic_ids.clear()
+			for rk in bd["relics"]:
+				var rks := String(rk)
+				b.relic_ids.append(rks)
+				if not bd.has("armor") and EWTypes.RELICS.has(rks):
+					b.armor = mini(st.config.max_armor, b.armor + int(EWTypes.RELICS[rks].get("armor_bonus", 0)))
+		if bd.has("skills"):
+			b.skills.clear()
+			for sk in bd["skills"]:
+				b.skills.append(String(sk))
+		if bd.has("is_objective"): b.is_objective = bool(bd["is_objective"])
+		if bd.has("shatter_payload"): b.shatter_payload = String(bd["shatter_payload"])
+		if bd.has("shatter_radius"): b.shatter_radius = int(bd["shatter_radius"])
+		if bd.has("death_payload"): b.death_payload = String(bd["death_payload"])
+		if bd.has("solidifies_to_ice"): b.solidifies_to_ice = bool(bd["solidifies_to_ice"])
+		if bd.has("melts_to_water"): b.melts_to_water = bool(bd["melts_to_water"])
+		if bd.has("temp"): b.temp = int(bd["temp"])
+		if bd.has("chilled_rounds"): b.chilled_rounds = int(bd["chilled_rounds"])
+		if bd.has("burning_rounds"): b.burning_rounds = int(bd["burning_rounds"])
+		if bd.has("coating"):
+			b.coating = STR_TO_COATING.get(String(bd["coating"]).to_upper(), EWTypes.Coating.NONE)
+			b.coating_rounds = int(bd.get("coating_rounds", st.config.coating_duration))
+		elif bd.has("wet_rounds") and int(bd["wet_rounds"]) > 0:
+			b.coating = EWTypes.Coating.WET
+			b.coating_rounds = int(bd["wet_rounds"])
+		if bd.has("frozen"): b.frozen = bool(bd["frozen"])
+		if bd.has("rooted"): b.rooted = bool(bd["rooted"])
+		if bd.has("stunned"): b.stunned = bool(bd["stunned"])
+		if bd.has("staggered"): b.staggered = bool(bd["staggered"])
+		if bd.has("stagger_immune_rounds"): b.stagger_immune_rounds = int(bd["stagger_immune_rounds"])
+		if bd.has("brittle_rounds"): b.brittle_rounds = int(bd["brittle_rounds"])
+		if bd.has("temp_metallic_rounds"): b.temp_metallic_rounds = int(bd["temp_metallic_rounds"])
+		if bd.has("spark"): b.spark = clampi(int(bd["spark"]), 0, 1)
+		if bd.has("blight"): b.blight = clampi(int(bd["blight"]), 0, 2)
+		if bd.has("moved_this_turn"): b.moved_this_turn = bool(bd["moved_this_turn"])
+		if bd.has("acted_this_turn"): b.acted_this_turn = bool(bd["acted_this_turn"])
+		if bd.has("free_wind_used"): b.free_wind_used = bool(bd["free_wind_used"])
+		if bd.has("catalysts_left"): b.catalysts_left = int(bd["catalysts_left"])
+		st.add_body(b)
+
+	for ow in d.get("overwatch_traps", []):
+		var tp := _arr_to_vec2i(ow["pos"])
+		if st.in_bounds(tp):
+			st.overwatch_traps[tp] = {"caster_id": String(ow.get("caster_id", "")), "verb": int(ow.get("verb", 0))}
+
+	if d.has("intents"):
+		for idict in d["intents"]:
+			var it := EWState.EnemyIntent.new()
+			it.order = int(idict.get("order", st.intents.size() + 1))
+			it.enemy_id = String(idict.get("enemy_id", ""))
+			it.kind = STR_TO_INTENT.get(String(idict.get("kind", "MELEE_LINE")).to_upper(), EWTypes.IntentKind.MELEE_LINE)
+			it.dir = STR_TO_DIR.get(String(idict.get("dir", "N")).to_upper(), EWTypes.Dir.N)
+			it.damage = int(idict.get("damage", 2))
+			it.force = int(idict.get("force", 0))
+			it.range_tiles = int(idict.get("range_tiles", 1))
+			if idict.has("target_pos"): it.target_pos = _arr_to_vec2i(idict["target_pos"])
+			if idict.has("rel_offset"): it.rel_offset = _arr_to_vec2i(idict["rel_offset"])
+			it.desc = String(idict.get("desc", ""))
+			it.cancelled = bool(idict.get("cancelled", false))
+			it.cancel_reason = String(idict.get("cancel_reason", ""))
+			st.intents.append(it)
+	elif auto_telegraph_if_missing and not st.get_enemies().is_empty():
+		EWAI.generate_telegraphs(st)
+
+	return {"valid": true, "state": st, "errors": []}
+
+
+static func from_json_string(json_text: String, auto_telegraph_if_missing: bool = true) -> Dictionary:
+	var parsed = JSON.parse_string(json_text)
+	if not (parsed is Dictionary):
+		return {"valid": false, "state": null, "errors": ["Invalid JSON object"]}
+	return from_dict(parsed, auto_telegraph_if_missing)
+
+
+static func save_json(st: EWState, path: String, include_runtime_state: bool = false) -> Dictionary:
+	var abs_dir := ProjectSettings.globalize_path(path.get_base_dir())
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "error": "Cannot write file: " + path}
+	f.store_string(to_json_string(st, include_runtime_state))
+	f.close()
+	return {"ok": true, "path": path}
+
+
+static func load_json(path: String, auto_telegraph_if_missing: bool = true) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"valid": false, "state": null, "errors": ["File not found: " + path]}
+	var txt := FileAccess.get_file_as_string(path)
+	return from_json_string(txt, auto_telegraph_if_missing)
+
+
+static func list_custom_levels(dir_path: String = LEVELS_DIR) -> Array[Dictionary]:
+	var res: Array[Dictionary] = []
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return res
+	d.list_dir_begin()
+	var fname := d.get_next()
+	while fname != "":
+		if not d.current_is_dir() and fname.ends_with(".json"):
+			var full := dir_path.path_join(fname)
+			var title := fname.get_basename()
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string(full))
+			if parsed is Dictionary and parsed.has("meta"):
+				title = String(parsed["meta"].get("title", title))
+			res.append({"path": full, "filename": fname, "title": title})
+		fname = d.get_next()
+	d.list_dir_end()
+	res.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["filename"]) < String(b["filename"]))
+	return res
+
+
+static func to_ascii(st: EWState) -> String:
+	var lines: PackedStringArray = []
+	lines.append("=== %s | R%d | Seq%d | Wind:%s | Flux:%d/%d | Status:%s ===" % [
+		st.scenario_title, st.round, st.sequence_rank, DIR_TO_STR[st.wind], st.flux, st.config.max_flux, st.game_status
+	])
+	var hdr := "   "
+	for x in range(st.width):
+		hdr += " %d  " % x
+	lines.append(hdr)
+	for y in range(st.height):
+		var row := "%d: " % y
+		for x in range(st.width):
+			var p := Vector2i(x, y)
+			var c := st.cell_at(p)
+			var b := st.body_at(p)
+			var tok := "..."
+			if b != null:
+				var pfx := "H" if b.faction == EWTypes.Faction.HERO else ("E" if b.faction == EWTypes.Faction.ENEMY else "P")
+				tok = pfx + b.short_code
+			elif c.terrain.kind == EWTypes.TerrainKind.WALL:
+				tok = "###"
+			elif c.terrain.kind == EWTypes.TerrainKind.PIT:
+				tok = "XXX"
+			elif c.surface != null:
+				if c.surface.substance == EWTypes.Substance.WATER:
+					if c.surface.phase == -1:
+						tok = "I*" if c.surface.spark == 1 else "ICE"
+					else:
+						tok = "W*" if c.surface.spark == 1 else ("W!" if c.surface.blight == 1 else "~~~")
+				else:
+					tok = "FIR" if c.surface.phase == 1 else ("WAX" if c.surface.phase == -1 else "OIL")
+			elif c.terrain.kind == EWTypes.TerrainKind.BRIDGE:
+				tok = "==="
+			elif c.terrain.elevation >= 2:
+				tok = "^2^"
+			if c.air != null and b == null:
+				tok = tok.substr(0, 2) + ("v" if c.air.kind == EWTypes.AirKind.VAPOR else "s")
+			row += "%-3s " % tok
+		lines.append(row)
+
+	lines.append("-- Bodies --")
+	var bkeys := st.bodies.keys()
+	bkeys.sort()
+	for k in bkeys:
+		var b: EWState.BodyEntity = st.bodies[k]
+		lines.append("  %s (%s) @(%d,%d) HP:%d/%d Arm:%d Coat:%s Sp:%d Bl:%d Ch:%d Br:%d Stun:%s Frz:%s Rt:%s" % [
+			b.id, b.display_name, b.pos.x, b.pos.y, b.hp, b.max_hp, b.armor,
+			COATING_TO_STR[EWState.get_effective_coating(b)], b.spark, b.blight,
+			b.chilled_rounds, b.brittle_rounds, str(b.stunned), str(b.frozen), str(b.rooted)
+		])
+	if not st.intents.is_empty():
+		lines.append("-- Intents --")
+		for it in st.intents:
+			var pv := EWQueries.compute_intent_preview(st, it)
+			lines.append("  #%d %s: %s [active=%s tiles=%s]" % [it.order, it.enemy_id, it.desc, str(pv["active"]), str(pv["tiles"])])
+	return "\n".join(lines)
+
+
+static func _arr_to_vec2i(a) -> Vector2i:
+	if a is Vector2i:
+		return a
+	if a is Array and a.size() >= 2:
+		return Vector2i(int(a[0]), int(a[1]))
+	return Vector2i(-1, -1)

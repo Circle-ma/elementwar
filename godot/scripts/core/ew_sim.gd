@@ -1,0 +1,537 @@
+class_name EWSim
+extends RefCounted
+
+## ELEMENT WARS v4 - Pure Deterministic Simulation Facade
+## Single entry point: simulate(state, cmd) -> Dictionary { state, events, flux_earned, chain_name, major_tags, valid, error }
+## Zero UI dependencies, zero RNG, strictly acyclic delegation to EWQueries/EWMatter/EWKinetics/EWTurn/EWAI.
+
+
+static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
+	var ctx := EWSimCtx.new()
+	ctx.state = orig_state.clone()
+	var cmd_type: String = String(cmd.get("type", ""))
+
+	if ctx.state.game_status != "PLAYING":
+		return _make_result(ctx, false, "戰鬥已結束")
+
+	var ok := true
+	var err := ""
+
+	match cmd_type:
+		"MOVE", "FLUX_SHIFT", "FLIP_WIND", "SKILL", "OVERWATCH", "REWRITE_LAW", "WORLD_PULSE", "END_TURN":
+			if ctx.state.beat != EWTypes.Beat.PLAYER:
+				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 2 (PLAYER) 執行 " + cmd_type)
+		"ENEMY_EXEC":
+			if ctx.state.beat != EWTypes.Beat.PULSE:
+				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 3 (PULSE) 之後執行 ENEMY_EXEC")
+		"ADVANCE_ROUND":
+			if ctx.state.beat != EWTypes.Beat.ENEMY_EXEC:
+				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 4 (ENEMY_EXEC) 之後執行 ADVANCE_ROUND")
+		_:
+			return _make_result(ctx, false, "未知指令: " + cmd_type)
+
+	match cmd_type:
+		"MOVE":
+			var res := _exec_move(ctx, String(cmd.get("body_id", "")), cmd.get("target", Vector2i(-1, -1)))
+			ok = res[0]; err = res[1]
+		"FLUX_SHIFT":
+			var res := _exec_flux_shift(ctx, String(cmd.get("body_id", "")), cmd.get("target", Vector2i(-1, -1)))
+			ok = res[0]; err = res[1]
+		"FLIP_WIND":
+			var res := _exec_flip_wind(ctx, String(cmd.get("body_id", "")))
+			ok = res[0]; err = res[1]
+		"SKILL":
+			var res := _exec_skill(
+				ctx,
+				String(cmd.get("body_id", "")),
+				String(cmd.get("skill_id", "")),
+				cmd.get("target", Vector2i(-1, -1)),
+				int(cmd.get("dir", EWTypes.Dir.NONE)),
+				bool(cmd.get("empowered", false)),
+				bool(cmd.get("quick_catalyst", false))
+			)
+			ok = res[0]; err = res[1]
+		"OVERWATCH":
+			var res := _exec_overwatch(ctx, String(cmd.get("body_id", "")), cmd.get("target", Vector2i(-1, -1)))
+			ok = res[0]; err = res[1]
+		"REWRITE_LAW":
+			var res := _exec_rewrite_law(ctx, int(cmd.get("law_kind", EWTypes.LawKind.CONDUCTIVE)), cmd.get("target", Vector2i(-1, -1)))
+			ok = res[0]; err = res[1]
+		"WORLD_PULSE":
+			EWTurn.exec_world_pulse(ctx)
+		"ENEMY_EXEC":
+			EWTurn.exec_enemy_intents(ctx)
+		"ADVANCE_ROUND":
+			_advance_to_next_round(ctx)
+		"END_TURN":
+			EWTurn.exec_world_pulse(ctx)
+			_refresh_intent_cancellations(ctx.state)
+			_check_victory_defeat(ctx)
+			if ctx.state.game_status == "PLAYING":
+				EWTurn.exec_enemy_intents(ctx)
+				_refresh_intent_cancellations(ctx.state)
+				_check_victory_defeat(ctx)
+			if ctx.state.game_status == "PLAYING":
+				_advance_to_next_round(ctx)
+
+	if ok:
+		EWKinetics.drain_queue(ctx)
+		_refresh_intent_cancellations(ctx.state)
+		_check_victory_defeat(ctx)
+
+	return _make_result(ctx, ok, err)
+
+
+# Thin backwards-compatible query delegates (single source of truth in EWQueries)
+static func get_body_move_budget(b: EWState.BodyEntity) -> int:
+	return EWQueries.get_body_move_budget(b)
+
+
+static func get_reachable_tiles(state: EWState, body_id: String) -> Dictionary:
+	return EWQueries.get_reachable_tiles(state, body_id)
+
+
+static func has_los(state: EWState, from: Vector2i, to: Vector2i, check_obscure: bool) -> bool:
+	return EWQueries.has_los(state, from, to, check_obscure)
+
+
+static func get_skill_valid_targets(state: EWState, body_id: String, skill_id: String) -> Array[Vector2i]:
+	return EWQueries.get_skill_valid_targets(state, body_id, skill_id)
+
+
+static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) -> Dictionary:
+	return EWQueries.compute_intent_preview(state, intent)
+
+
+static func collect_conductive_network(state: EWState, origin: Vector2i, max_dist: int = EWTypes.CONDUCTIVE_RANGE) -> Array[Vector2i]:
+	return EWQueries.collect_conductive_network(state, origin, max_dist)
+
+
+static func _make_result(ctx: EWSimCtx, valid: bool, error: String) -> Dictionary:
+	return {
+		"state": ctx.state,
+		"events": ctx.events,
+		"flux_earned": ctx.flux_earned,
+		"chain_name": _detect_chain_name(ctx.major_tags),
+		"major_tags": ctx.major_tags.duplicate(),
+		"valid": valid,
+		"error": error,
+	}
+
+
+static func _detect_chain_name(tags: Dictionary) -> String:
+	if tags.has("SHARD_UNSEAL_SPARK") or (tags.has("SHATTER") and tags.has("OVERLOAD")):
+		return "封雷碎晶！"
+	if tags.has("MAGNET_SNAP") and (tags.has("BRITTLE_BURST") or tags.has("OVERLOAD")):
+		return "磁軌轟鳴！"
+	if tags.has("MAGNET_SNAP"):
+		return "磁極轟撞！"
+	if tags.has("FLASHOVER") and tags.has("PIT_KILL"):
+		return "閃爆墜淵！"
+	if tags.has("FLASHOVER"):
+		return "炭煙閃爆！"
+	if tags.has("DROP_SLAM") and tags.has("BRITTLE_BURST"):
+		return "高台墜碎！"
+	if tags.has("CONDENSE_BLIGHT"):
+		return "天降瘴雨！"
+	if tags.has("CONDENSE_SPARK"):
+		return "落雷驟雨！"
+	if tags.has("FRIENDLY_FIRE") and tags.has("PIT_KILL"):
+		return "冰滑借刀斬！"
+	if tags.has("FRIENDLY_FIRE"):
+		return "借刀殺人！"
+	if tags.has("WIND_FIRE_KILL"):
+		return "借風焚城！"
+	if tags.has("OVERWATCH_HIT"):
+		return "延時斷陣！"
+	if tags.has("WAX_ROOT"):
+		return "凝脂鎖敵！"
+	if tags.has("OIL_FLARE"):
+		return "油火爆燃！"
+	if tags.has("PIT_KILL") and tags.has("SLIDE"):
+		return "冰滑墜淵！"
+	if tags.has("THERMAL_SHOCK") and tags.has("BRITTLE_BURST"):
+		return "熱震碎甲！"
+	if tags.has("OVERLOAD"):
+		return "電網震爆！"
+	if tags.has("BRITTLE_BURST"):
+		return "碎甲爆發！"
+	if tags.has("THERMAL_SHOCK"):
+		return "急冷熱震！"
+	if tags.has("DROP_SLAM"):
+		return "高台墜撞！"
+	return ""
+
+
+# ==============================================================================
+# BEAT 2 HERO COMMANDS
+# ==============================================================================
+
+static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
+	var state := ctx.state
+	if not state.bodies.has(body_id):
+		return [false, "單位不存在"]
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	if b.faction != EWTypes.Faction.HERO:
+		return [false, "僅能操作我方英雄"]
+	if b.moved_this_turn:
+		return [false, "本輪已移動過"]
+	var reach := EWQueries.get_reachable_tiles(state, body_id)
+	if not reach.has(target):
+		return [false, "目標格不可達"]
+
+	var path: Array = reach[target]
+	var origin := b.pos
+	for step_pos in path:
+		var prev_pos := b.pos
+		state.move_body_coord(b, step_pos)
+		if EWState.has_relic_hook(b, "FREEZE_VACATED_WATER"):
+			var prev_cell := state.cell_at(prev_pos)
+			if prev_cell.surface != null and prev_cell.surface.substance == EWTypes.Substance.WATER and prev_cell.surface.phase == 0:
+				prev_cell.surface.phase = -1
+				prev_cell.surface.ice_decay_pulses = state.config.ice_decay_pulses
+				ctx.emit("PHASE_SHIFT", {"pos": prev_pos, "text": "晶靴結冰"})
+		EWKinetics.apply_step_on_tile(ctx, b, step_pos)
+		EWKinetics.drain_queue(ctx)
+		if not state.bodies.has(b.id) or b.hp <= 0 or b.stunned or b.frozen or b.rooted:
+			break
+	b.moved_this_turn = true
+	ctx.emit("MOVE", {"body_id": b.id, "from": origin, "to": b.pos, "path": path})
+	return [true, ""]
+
+
+static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
+	var state := ctx.state
+	if state.flux < 1:
+		return [false, "靈能不足"]
+	if not state.bodies.has(body_id):
+		return [false, "單位不存在"]
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned or b.rooted:
+		return [false, "無法靈步"]
+	if EWTypes.manhattan(b.pos, target) != 1 or not state.in_bounds(target):
+		return [false, "靈步僅能移動相鄰1格"]
+	var cell := state.cell_at(target)
+	if cell.terrain.kind == EWTypes.TerrainKind.WALL or cell.terrain.kind == EWTypes.TerrainKind.PIT or cell.body_id != "":
+		return [false, "目標格受阻"]
+
+	state.flux -= 1
+	var origin := b.pos
+	state.move_body_coord(b, target)
+	EWKinetics.apply_step_on_tile(ctx, b, target)
+	EWKinetics.drain_queue(ctx)
+	ctx.emit("MOVE", {"body_id": b.id, "from": origin, "to": b.pos, "text": "靈步"})
+	return [true, ""]
+
+
+static func _exec_flip_wind(ctx: EWSimCtx, body_id: String) -> Array:
+	var state := ctx.state
+	if not state.bodies.has(body_id):
+		return [false, "單位不存在"]
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned:
+		return [false, "該英雄目前無法啟動逆風風鈴"]
+	if not EWState.has_relic_hook(b, "FREE_FLIP_WIND"):
+		return [false, "未裝備《2-54 逆風風鈴》"]
+	if b.free_wind_used:
+		return [false, "本輪已使用過逆風風鈴"]
+	b.free_wind_used = true
+	if state.wind == EWTypes.Dir.NONE:
+		state.wind = EWTypes.Dir.E
+	else:
+		state.wind = EWTypes.opposite_dir(state.wind)
+	ctx.emit("WIND_CHANGE", {"wind": state.wind, "pos": b.pos, "text": "逆風：" + EWTypes.DIR_NAMES[state.wind]})
+	return [true, ""]
+
+
+static func _exec_overwatch(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
+	var state := ctx.state
+	if state.sequence_rank > 7:
+		return [false, "需晉升序列 7 才可使用延時符"]
+	if state.flux < 1:
+		return [false, "延時符需要 1 靈能"]
+	if not state.bodies.has(body_id):
+		return [false, "單位不存在"]
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned or b.acted_this_turn:
+		return [false, "該英雄無法設置延時符"]
+	var valid := EWQueries.get_overwatch_valid_targets(state, body_id)
+	if not valid.has(target):
+		return [false, "無效延時符目標格"]
+
+	state.flux -= 1
+	b.acted_this_turn = true
+	var verb: int = int(EWTypes.HERO_OVERWATCH_VERB.get(b.archetype, EWTypes.Verb.SPARK))
+	state.overwatch_traps[target] = {"caster_id": b.id, "verb": verb}
+	ctx.emit("OVERWATCH_SET", {
+		"pos": target, "body_id": b.id, "verb": verb,
+		"text": "埋設延時符[%s]" % EWTypes.VERB_NAMES[verb]
+	})
+	return [true, ""]
+
+
+static func _exec_rewrite_law(ctx: EWSimCtx, law_kind: int, target: Vector2i) -> Array:
+	var state := ctx.state
+	if state.sequence_rank > 6:
+		return [false, "需晉升序列 6 才可使用轉律"]
+	if state.law_rewrite_used:
+		return [false, "本輪已使用過轉律"]
+	if state.flux < 1:
+		return [false, "轉律需要 1 靈能"]
+	var valid := EWQueries.get_law_rewrite_valid_targets(state, law_kind)
+	if not valid.has(target):
+		return [false, "轉律目標不合法"]
+
+	state.flux -= 1
+	state.law_rewrite_used = true
+	var c := state.cell_at(target)
+	match law_kind:
+		EWTypes.LawKind.CONDUCTIVE:
+			c.terrain.temp_conductive_rounds = 1
+			ctx.emit("LAW_REWRITE", {"pos": target, "law": law_kind, "text": "轉律：臨時導電"})
+		EWTypes.LawKind.BRITTLE:
+			var b := state.body_at(target)
+			if b != null:
+				b.brittle_rounds = state.config.brittle_duration
+			if c.terrain.kind == EWTypes.TerrainKind.WALL or c.terrain.durability > 0:
+				c.terrain.temp_brittle_rounds = 1
+			ctx.emit("LAW_REWRITE", {"pos": target, "law": law_kind, "text": "轉律：賦予易碎"})
+		EWTypes.LawKind.METALLIC:
+			var b := state.body_at(target)
+			if b != null:
+				b.temp_metallic_rounds = 1
+				ctx.emit("LAW_REWRITE", {"pos": target, "body_id": b.id, "law": law_kind, "text": "轉律：鍍金化！"})
+	return [true, ""]
+
+
+static func _exec_skill(
+	ctx: EWSimCtx,
+	body_id: String,
+	skill_id: String,
+	target: Vector2i,
+	dir: int,
+	empowered: bool,
+	quick_catalyst: bool
+) -> Array:
+	var state := ctx.state
+	if not state.bodies.has(body_id):
+		return [false, "單位不存在"]
+	var b: EWState.BodyEntity = state.bodies[body_id]
+	if b.faction != EWTypes.Faction.HERO:
+		return [false, "僅能操作我方英雄"]
+	if b.frozen or b.stunned:
+		return [false, "單位無法行動"]
+	if not EWTypes.SKILLS.has(skill_id):
+		return [false, "未知技能"]
+	var sk: Dictionary = EWTypes.SKILLS[skill_id]
+	if skill_id != "SHOVE" and not b.skills.has(skill_id):
+		return [false, "該英雄未習得此技能"]
+
+	var is_cat: bool = sk["is_catalyst"]
+	if is_cat:
+		if b.catalysts_left <= 0:
+			return [false, "觸媒瓶已用盡"]
+		if quick_catalyst:
+			if state.flux < 1:
+				return [false, "速投觸媒需要 1 靈能"]
+		elif b.acted_this_turn:
+			return [false, "本輪已行動過（可耗1靈能速投）"]
+	else:
+		if b.acted_this_turn:
+			return [false, "本輪已行動過"]
+		if empowered:
+			if state.sequence_rank > 8:
+				return [false, "需序列 8 方可施放靈能增幅"]
+			if state.flux < 1:
+				return [false, "靈能不足，無法增幅"]
+
+	var valid_targets := EWQueries.get_skill_valid_targets(state, body_id, skill_id)
+	if not valid_targets.has(target):
+		return [false, "目標格不合法"]
+
+	if is_cat:
+		b.catalysts_left -= 1
+		if quick_catalyst:
+			state.flux -= 1
+		else:
+			b.acted_this_turn = true
+	else:
+		b.acted_this_turn = true
+		if empowered:
+			state.flux -= 1
+
+	ctx.active_actor_id = body_id
+	ctx.emit("CAST", {"body_id": body_id, "skill_id": skill_id, "from": b.pos, "to": target, "empowered": empowered})
+
+	match skill_id:
+		"SHOVE":
+			var push_dir := EWTypes.vec_to_dir(target - b.pos)
+			var f := 2 if empowered else 1
+			EWKinetics.apply_impulse(ctx, target, push_dir, f, EWTypes.ImpulseMedium.STRIKE)
+
+		"ARC_LANCE":
+			EWMatter.apply_spark(ctx, target)
+			if empowered:
+				var ext_dir := EWTypes.vec_to_dir(target - b.pos)
+				if ext_dir != EWTypes.Dir.NONE:
+					var p2 := target + EWTypes.dir_vec(ext_dir)
+					if state.in_bounds(p2):
+						EWKinetics.drain_queue(ctx)
+						EWMatter.apply_spark(ctx, p2)
+
+		"RAIL_IMPULSE":
+			var dist := EWTypes.manhattan(b.pos, target)
+			var tb := state.body_at(target)
+			if tb != null and EWState.is_magnetized(tb) and (target.x == b.pos.x or target.y == b.pos.y):
+				var toward_hero := EWTypes.vec_to_dir(b.pos - target)
+				var away_hero := EWTypes.opposite_dir(toward_hero)
+				var m_dir := away_hero if dir == away_hero else toward_hero
+				var m_force := 4 if empowered else 3
+				EWKinetics.apply_impulse(ctx, target, m_dir, m_force, EWTypes.ImpulseMedium.MAGNET)
+			elif dist == 1:
+				var s_dir := EWTypes.vec_to_dir(target - b.pos)
+				var s_force := 3 if empowered else 2
+				EWMatter.apply_spark(ctx, target)
+				EWKinetics.drain_queue(ctx)
+				if state.body_at(target) != null:
+					EWKinetics.apply_impulse(ctx, target, s_dir, s_force, EWTypes.ImpulseMedium.STRIKE)
+
+		"IRON_SPIKE":
+			var spike := EWMatter.create_prop_from_def("IRON_SPIKE", "spike_%d_%d_%d" % [state.round, target.x, target.y], target)
+			state.add_body(spike)
+			ctx.emit("SPAWN", {"pos": target, "body_id": spike.id, "text": "釘入鐵楔"})
+
+		"RIME_SNAP":
+			var targets: Array[Vector2i] = [target]
+			if empowered:
+				var axis_d := dir if dir in [EWTypes.Dir.N, EWTypes.Dir.E] else EWTypes.Dir.E
+				var dv := EWTypes.dir_vec(axis_d)
+				for off: int in [-1, 1]:
+					var np: Vector2i = target + dv * off
+					if state.in_bounds(np):
+						targets.append(np)
+			for tpos in targets:
+				EWMatter.apply_thermal(ctx, tpos, -1)
+
+		"VITRIOL_VIAL":
+			EWMatter.apply_blight(ctx, target, b)
+			EWKinetics.drain_queue(ctx)
+			var push_tgt := state.body_at(target)
+			if push_tgt != null:
+				var away := EWTypes.vec_to_dir(target - b.pos)
+				if away != EWTypes.Dir.NONE:
+					var pset: Dictionary = {}
+					EWKinetics.push_body(ctx, push_tgt, away, 1, EWTypes.ImpulseMedium.STRIKE, pset)
+			if empowered:
+				var sp_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
+				var p2 := target + EWTypes.dir_vec(sp_dir)
+				if state.in_bounds(p2):
+					EWMatter.apply_blight(ctx, p2, b)
+
+		"WATER_FLASK":
+			var spread_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
+			var tiles: Array[Vector2i] = [target]
+			var p2 := target + EWTypes.dir_vec(spread_dir)
+			if state.in_bounds(p2) and state.cell_at(p2).terrain.kind != EWTypes.TerrainKind.WALL:
+				tiles.append(p2)
+			for tpos in tiles:
+				EWMatter.splash_liquid(ctx, tpos, EWTypes.Substance.WATER, spread_dir)
+				ctx.emit("SURFACE", {"pos": tpos, "text": "潑水"})
+
+		"CINDER_SURGE":
+			EWMatter.apply_thermal(ctx, target, +1)
+			if empowered:
+				var spread_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
+				var p2 := target + EWTypes.dir_vec(spread_dir)
+				if state.in_bounds(p2):
+					EWKinetics.drain_queue(ctx)
+					EWMatter.apply_thermal(ctx, p2, +1)
+
+		"GALE_SHIFT":
+			var gdir := dir if dir != EWTypes.Dir.NONE else EWTypes.vec_to_dir(target - b.pos)
+			if gdir == EWTypes.Dir.NONE:
+				gdir = EWTypes.Dir.E
+			var area: Array[Vector2i] = [target]
+			if empowered:
+				for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+					var np := target + EWTypes.dir_vec(d)
+					if state.in_bounds(np):
+						area.append(np)
+			else:
+				var np := target + EWTypes.dir_vec(gdir)
+				if state.in_bounds(np):
+					area.append(np)
+			var dv := EWTypes.dir_vec(gdir)
+			area.sort_custom(func(a: Vector2i, c: Vector2i) -> bool:
+				return (a.x * dv.x + a.y * dv.y) > (c.x * dv.x + c.y * dv.y)
+			)
+			for tpos in area:
+				EWKinetics.apply_impulse(ctx, tpos, gdir, 2 if empowered else 1, EWTypes.ImpulseMedium.GUST)
+			state.wind = gdir
+			ctx.emit("WIND_CHANGE", {"wind": gdir, "pos": target, "text": "風向：" + EWTypes.DIR_NAMES[gdir]})
+
+		"OIL_CASK":
+			var spread_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
+			var tiles: Array[Vector2i] = [target]
+			var p2 := target + EWTypes.dir_vec(spread_dir)
+			if state.in_bounds(p2) and state.cell_at(p2).terrain.kind != EWTypes.TerrainKind.WALL:
+				tiles.append(p2)
+			for tpos in tiles:
+				EWMatter.splash_liquid(ctx, tpos, EWTypes.Substance.OIL, spread_dir)
+				ctx.emit("SURFACE", {"pos": tpos, "text": "覆油"})
+
+	EWKinetics.drain_queue(ctx)
+	ctx.active_actor_id = ""
+	return [true, ""]
+
+
+static func _advance_to_next_round(ctx: EWSimCtx) -> void:
+	ctx.state.round += 1
+	if ctx.state.max_rounds > 0 and ctx.state.round > ctx.state.max_rounds:
+		ctx.state.game_status = "VICTORY"
+		ctx.state.status_reason = "成功堅守 %d 回合！" % ctx.state.max_rounds
+		return
+	ctx.state.beat = EWTypes.Beat.TELEGRAPH
+	EWAI.generate_telegraphs(ctx.state, ctx)
+	ctx.state.beat = EWTypes.Beat.PLAYER
+	ctx.emit("BEAT", {"beat": EWTypes.Beat.PLAYER, "text": "第 %d 回合：敵勢已鎖定" % ctx.state.round})
+
+
+static func _refresh_intent_cancellations(state: EWState) -> void:
+	for it in state.intents:
+		if not state.bodies.has(it.enemy_id):
+			it.cancelled = true
+			it.cancel_reason = "已陣亡"
+
+
+static func _check_victory_defeat(ctx: EWSimCtx) -> void:
+	var state := ctx.state
+	if state.game_status != "PLAYING":
+		return
+	var heroes_alive := 0
+	var enemies_alive := 0
+	var objective_missing := false
+	var has_objective_prop := false
+
+	for b in state.bodies.values():
+		if b.faction == EWTypes.Faction.HERO and b.hp > 0:
+			heroes_alive += 1
+		elif b.faction == EWTypes.Faction.ENEMY and b.hp > 0:
+			enemies_alive += 1
+		if b.is_objective:
+			has_objective_prop = true
+			if b.hp <= 0:
+				objective_missing = true
+
+	if state.require_objective_alive and not has_objective_prop:
+		objective_missing = true
+
+	if heroes_alive == 0:
+		state.game_status = "DEFEAT"
+		state.status_reason = "我方小隊全滅"
+	elif objective_missing:
+		state.game_status = "DEFEAT"
+		state.status_reason = "守護導管被摧毀"
+	elif enemies_alive == 0:
+		state.game_status = "VICTORY"
+		state.status_reason = "敵軍全數殲滅！"

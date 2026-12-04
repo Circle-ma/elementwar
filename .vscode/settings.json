@@ -1,0 +1,18 @@
+{
+  "godotTools.editorPath.godot4": "/Applications/Godot.app/Contents/MacOS/Godot",
+  "godotTools.lsp.serverHost": "127.0.0.1",
+  "godotTools.lsp.serverPort": 6005,
+  "godotTools.lsp.headless": true,
+  "files.associations": {
+    "*.gd": "gdscript",
+    "*.tscn": "tscn",
+    "*.tres": "tres"
+  },
+  "files.exclude": {
+    "godot/.godot": true
+  },
+  "[gdscript]": {
+    "editor.insertSpaces": false,
+    "editor.tabSize": 4
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "EW: Full Check (Lint + Boot + Tests + Bench)",
+      "type": "shell",
+      "command": "${workspaceFolder}/tools/ew_dev.sh check",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "EW: Run Headless Tests (4-Tier + Fuzz)",
+      "type": "shell",
+      "command": "${workspaceFolder}/tools/ew_dev.sh test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "EW: Run UI & Sandbox Smoke Test",
+      "type": "shell",
+      "command": "${workspaceFolder}/tools/ew_dev.sh ui-test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "EW: Open Godot Editor (MCP Bridge)",
+      "type": "shell",
+      "command": "${workspaceFolder}/tools/ew_dev.sh editor",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "EW: Verify Live MCP Handshake",
+      "type": "shell",
+      "command": "${workspaceFolder}/tools/ew_dev.sh mcp-probe",
+      "problemMatcher": []
+    }
+  ]
+}
