@@ -84,6 +84,10 @@ var result_backdrop: ColorRect
 var result_overlay: PanelContainer
 var lbl_result_title: Label
 var lbl_result_desc: Label
+var btn_result_primary: Button
+var btn_result_secondary: Button
+var _end_modal_presented: bool = false
+var _end_modal_pending: bool = false
 
 # Expedition Inter-Stage Relic Draft Modal
 var campaign_draft_ui: CampaignDraftUI = CampaignDraftUI.new()
@@ -423,19 +427,11 @@ func _build_center_board(mid_h: HBoxContainer) -> VBoxContainer:
 	ro_btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	ro_btns.add_theme_constant_override("separation", 12)
 	ro_v.add_child(ro_btns)
-	_add_bar_btn(
-		ro_btns, "再戰本關", "", false, false, Color.WHITE, false,
-		func() -> void:
-			if campaign.active: _apply_loaded_state(campaign.build_current_stage_state())
-			else: _load_scenario(current_scenario_idx)
+	btn_result_primary = _add_bar_btn(
+		ro_btns, "再戰本關", "", false, false, Color.WHITE, false, _on_result_primary_pressed
 	)
-	_add_bar_btn(
-		ro_btns, "下一個關卡 →", "", false, false, Color.WHITE, false,
-		func() -> void:
-			campaign.active = false
-			var nxt := (current_scenario_idx + 1) % maxi(1, scenario_entries.size())
-			scenario_opt.select(nxt)
-			_load_scenario(nxt)
+	btn_result_secondary = _add_bar_btn(
+		ro_btns, "下一個關卡 →", "", false, false, Color.WHITE, false, _on_result_secondary_pressed
 	)
 
 	# Expedition Inter-Stage Relic Draft & Sequence Promotion Modal
@@ -609,6 +605,14 @@ func start_tutorial_lesson(lesson_id: String) -> void:
 	_apply_loaded_state(st)
 
 
+func _clear_tutorial_board_hints() -> void:
+	if board_view != null:
+		board_view.tutorial_focus_tiles = []
+		board_view.tutorial_focus_label = ""
+		board_view.tutorial_arrow_from = Vector2i(-1, -1)
+		board_view.tutorial_arrow_to = Vector2i(-1, -1)
+
+
 func _exit_tutorial_mode() -> void:
 	tutorial_active = false
 	tutorial_completed_notified = false
@@ -617,17 +621,9 @@ func _exit_tutorial_mode() -> void:
 		if tutorial_ui.coach_panel != null:
 			tutorial_ui.coach_panel.visible = false
 		tutorial_ui.hide_complete()
-	if board_view != null:
-		board_view.tutorial_focus_tiles = []
-		board_view.tutorial_focus_label = ""
-		board_view.tutorial_arrow_from = Vector2i(-1, -1)
-		board_view.tutorial_arrow_to = Vector2i(-1, -1)
-	if btn_pulse_preview != null:
-		_apply_tut_btn_glow(btn_pulse_preview, false)
-	if btn_undo != null:
-		_apply_tut_btn_glow(btn_undo, false)
-	if btn_end_turn != null:
-		_apply_tut_btn_glow(btn_end_turn, false)
+	_clear_tutorial_board_hints()
+	for b: Button in [btn_pulse_preview, btn_undo, btn_end_turn]:
+		_apply_tut_btn_glow(b, false)
 
 
 func _apply_tut_btn_glow(btn: Button, active: bool) -> void:
@@ -662,13 +658,9 @@ func _sync_tutorial_guidance() -> void:
 	tutorial_ui.update_coach(tutorial_lesson_id, tutorial_step_idx, steps, done, stuck, String(prog["stuck_hint"]))
 
 	if done:
-		board_view.tutorial_focus_tiles = []
-		board_view.tutorial_focus_label = ""
-		board_view.tutorial_arrow_from = Vector2i(-1, -1)
-		board_view.tutorial_arrow_to = Vector2i(-1, -1)
-		_apply_tut_btn_glow(btn_pulse_preview, false)
-		_apply_tut_btn_glow(btn_undo, false)
-		_apply_tut_btn_glow(btn_end_turn, false)
+		_clear_tutorial_board_hints()
+		for b: Button in [btn_pulse_preview, btn_undo, btn_end_turn]:
+			_apply_tut_btn_glow(b, false)
 		if not tutorial_completed_notified:
 			tutorial_completed_notified = true
 			tutorial_completed_map[tutorial_lesson_id] = true
@@ -692,10 +684,7 @@ func _sync_tutorial_board_and_controls() -> void:
 	_apply_tut_btn_glow(btn_end_turn, not tutorial_stuck_now and act == "END_TURN")
 
 	if tutorial_stuck_now:
-		board_view.tutorial_focus_tiles = []
-		board_view.tutorial_focus_label = ""
-		board_view.tutorial_arrow_from = Vector2i(-1, -1)
-		board_view.tutorial_arrow_to = Vector2i(-1, -1)
+		_clear_tutorial_board_hints()
 	else:
 		var ftiles: Array[Vector2i] = []
 		for tp in step.get("focus_tiles", []):
@@ -765,6 +754,8 @@ func _load_scenario(idx: int) -> void:
 func _apply_loaded_state(new_st: EWState) -> void:
 	session_epoch += 1
 	is_animating = false
+	_end_modal_presented = false
+	_end_modal_pending = false
 	state = new_st
 	puzzle_hint_revealed = false
 	undo_stack.clear()
@@ -854,7 +845,7 @@ func _recompute_highlights() -> void:
 	if state == null:
 		return
 	if active_mode == "REWRITE_LAW" and state.flux >= 1:
-		board_view.valid_targets = EWQueries.get_law_rewrite_valid_targets(state, chosen_law_kind, selected_hero_id)
+		board_view.valid_targets = EWQueries.get_law_rewrite_valid_targets(state, chosen_law_kind, "")
 		return
 	if selected_hero_id == "" or not state.bodies.has(selected_hero_id):
 		return
@@ -891,25 +882,19 @@ func _refresh_ui() -> void:
 	lbl_sequence.text = "%s序列 %d" % [camp_tag, state.sequence_rank]
 	lbl_biome.text = "｜ %s" % String(EWTypes.BIOME_NAMES.get(state.ambient_temp, "溫帶"))
 	lbl_biome.tooltip_text = String(EWTypes.BIOME_HINTS.get(state.ambient_temp, ""))
-	if state.ambient_temp == EWTypes.AmbientTemp.FROST:
-		lbl_biome.add_theme_color_override("font_color", Color(0.58, 0.94, 1.0))
-	elif state.ambient_temp == EWTypes.AmbientTemp.ARID:
-		lbl_biome.add_theme_color_override("font_color", Color(1.0, 0.68, 0.38))
-	else:
-		lbl_biome.add_theme_color_override("font_color", Color(0.75, 0.88, 0.82))
+	var biome_cols := {
+		EWTypes.AmbientTemp.FROST: Color(0.58, 0.94, 1.0),
+		EWTypes.AmbientTemp.ARID: Color(1.0, 0.68, 0.38),
+	}
+	lbl_biome.add_theme_color_override("font_color", biome_cols.get(state.ambient_temp, Color(0.75, 0.88, 0.82)))
 
-	var beat_str := "Beat 2：我方介入"
-	if state.beat == EWTypes.Beat.PULSE:
-		beat_str = "Beat 3：世界脈搏"
-	elif state.beat == EWTypes.Beat.ENEMY_EXEC:
-		beat_str = "Beat 4：敵勢結算"
+	var beat_names := ["Beat 1：敵勢鎖定", "Beat 2：我方介入", "Beat 3：世界脈搏", "Beat 4：敵勢結算"]
+	var beat_str: String = beat_names[clampi(state.beat, 0, beat_names.size() - 1)]
 	var max_r_txt := "/%d" % state.max_rounds if state.max_rounds > 0 else ""
 	lbl_round_beat.text = "第 %d%s 回合 ｜ %s" % [state.round, max_r_txt, beat_str]
 	lbl_wind.text = "戰場風向：%s" % EWTypes.DIR_NAMES[state.wind]
-
-	var orbs := ""
-	for i in range(state.config.max_flux):
-		orbs += "◆ " if i < state.flux else "◇ "
+	var orbs := "◆ ".repeat(clampi(state.flux, 0, state.config.max_flux))
+	orbs += "◇ ".repeat(maxi(0, state.config.max_flux - state.flux))
 	lbl_flux.text = "共鳴靈能：%s(%d/%d)" % [orbs, state.flux, state.config.max_flux]
 
 	var chime_holder := _find_chime_hero()
@@ -922,11 +907,8 @@ func _refresh_ui() -> void:
 	btn_hint_toggle.visible = is_puzzle
 	if is_puzzle:
 		btn_hint_toggle.text = "🙈 隱藏解謎提示" if puzzle_hint_revealed else "💡 顯示解謎提示"
-		lbl_hint.visible = puzzle_hint_revealed
-		lbl_hint.text = state.hint_text
-	else:
-		lbl_hint.visible = state.hint_text != ""
-		lbl_hint.text = state.hint_text
+	lbl_hint.visible = puzzle_hint_revealed if is_puzzle else state.hint_text != ""
+	lbl_hint.text = state.hint_text
 
 	_clear_container(hero_cards_box)
 	var heroes := state.get_heroes()
@@ -962,6 +944,13 @@ func _refresh_ui() -> void:
 	btn_undo.disabled = undo_stack.is_empty() or is_animating
 	btn_reset_turn.disabled = is_animating
 	btn_end_turn.disabled = is_animating or state.game_status != "PLAYING"
+	if not tutorial_active:
+		var all_heroes_acted := not heroes.is_empty() and state.game_status == "PLAYING" and state.beat == EWTypes.Beat.PLAYER
+		for h in heroes:
+			if not h.acted_this_turn and not h.stunned and not h.frozen:
+				all_heroes_acted = false
+				break
+		_apply_tut_btn_glow(btn_end_turn, all_heroes_acted)
 
 	_refresh_action_bar()
 	_disable_plain_button_focus(hero_cards_box)
@@ -976,20 +965,64 @@ func _refresh_ui() -> void:
 	if state.game_status != "PLAYING":
 		if tutorial_active and state.game_status == "VICTORY":
 			_set_result_visible(false)
-		elif state.game_status == "VICTORY" and campaign.active and not campaign.is_final_stage():
-			_set_result_visible(false)
-			if not campaign_overlay.visible:
-				_open_campaign_draft()
+		elif not _end_modal_pending:
+			_present_end_of_battle_modal()
+
+
+func _present_end_of_battle_modal() -> void:
+	_end_modal_pending = false
+	if state == null or state.game_status == "PLAYING":
+		return
+	if tutorial_active and state.game_status == "VICTORY":
+		_set_result_visible(false)
+		return
+	if not _end_modal_presented:
+		_end_modal_presented = true
+		audio.play("victory" if state.game_status == "VICTORY" else "defeat", 1.5)
+	if state.game_status == "VICTORY" and campaign.active and not campaign.is_final_stage():
+		_set_result_visible(false)
+		if not campaign_overlay.visible:
+			_open_campaign_draft()
+		return
+
+	_set_campaign_visible(false)
+	_set_result_visible(true)
+	var fmt := EWInspectorFormatter.format_battle_result(state, campaign)
+	lbl_result_title.text = String(fmt["title"])
+	lbl_result_title.add_theme_color_override("font_color", fmt["color"])
+	lbl_result_desc.text = String(fmt["desc"])
+	btn_result_primary.text = String(fmt["primary"])
+	btn_result_secondary.text = String(fmt["secondary"])
+
+
+func _on_result_primary_pressed() -> void:
+	if campaign.active:
+		if state.game_status == "VICTORY" and campaign.is_final_stage():
+			start_expedition()
 		else:
-			_set_campaign_visible(false)
-			_set_result_visible(true)
-			if state.game_status == "VICTORY":
-				lbl_result_title.text = "✦ 遠征制霸 ✦" if campaign.active else "✦ 戰術完勝 ✦"
-				lbl_result_title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
-			else:
-				lbl_result_title.text = "✕ 戰線崩潰 ✕"
-				lbl_result_title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_DANGER)
-			lbl_result_desc.text = state.status_reason
+			_apply_loaded_state(campaign.build_current_stage_state())
+	else:
+		_load_scenario(current_scenario_idx)
+
+
+func _on_result_secondary_pressed() -> void:
+	if campaign.active:
+		if state.game_status == "DEFEAT":
+			start_expedition()
+		else:
+			campaign.active = false
+			scenario_opt.select(4 if scenario_entries.size() > 4 else 0)
+			_load_scenario(4 if scenario_entries.size() > 4 else 0)
+	else:
+		var nxt := (current_scenario_idx + 1) % maxi(1, scenario_entries.size())
+		scenario_opt.select(nxt)
+		_load_scenario(nxt)
+
+
+func _schedule_delayed_end_modal(epoch: int) -> void:
+	await get_tree().create_timer(clampf(0.55 / maxf(0.5, settings.anim_speed), 0.15, 0.75)).timeout
+	if epoch == session_epoch and state != null and state.game_status != "PLAYING":
+		_present_end_of_battle_modal()
 
 
 func _add_bar_btn(
@@ -1120,33 +1153,22 @@ func _refresh_sub_bar(tut_act: String) -> void:
 			dir_bar.add_child(btn_empower)
 
 		if active_skill_id == "RAIL_IMPULSE":
-			var btn_mp := Button.new()
-			btn_mp.text = "磁引：" + ("推遠(斥)" if magnet_push_mode else "拉近(吸)") + " [可拖曳/右鍵]"
-			btn_mp.tooltip_text = "同軸已磁化目標：隔空推／拉3格；近戰1格未磁化目標：充雷並擊退2格"
-			btn_mp.pressed.connect(func() -> void:
-				magnet_push_mode = not magnet_push_mode
-				_refresh_action_bar()
-				_update_hover_preview()
+			_add_bar_btn(
+				dir_bar, "磁引：" + ("推遠(斥)" if magnet_push_mode else "拉近(吸)") + " [可拖曳/右鍵]",
+				"同軸已磁化目標：隔空推／拉3格；近戰1格未磁化目標：充雷並擊退2格", false, false, Color.WHITE, false,
+				func() -> void: magnet_push_mode = not magnet_push_mode; _refresh_action_bar(); _update_hover_preview()
 			)
-			dir_bar.add_child(btn_mp)
 		elif EWQueries.skill_needs_dir(active_skill_id, empower_on):
 			board_view.hovered_aim_dir = chosen_dir
-			var lbl_d := Label.new()
-			lbl_d.text = "方向 [按住拖曳/右鍵]："
-			lbl_d.add_theme_font_size_override("font_size", 12)
-			dir_bar.add_child(lbl_d)
+			var lbl_d := Label.new(); lbl_d.text = "方向 [按住拖曳/右鍵]："
+			lbl_d.add_theme_font_size_override("font_size", 12); dir_bar.add_child(lbl_d)
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var db := Button.new()
-				db.text = EWTypes.DIR_ARROWS[d]
-				if chosen_dir == d:
-					db.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
-				db.pressed.connect(func() -> void:
-					chosen_dir = d
-					board_view.hovered_aim_dir = chosen_dir
-					_refresh_action_bar()
-					_update_hover_preview()
+				_add_bar_btn(
+					dir_bar, EWTypes.DIR_ARROWS[d], "", false, chosen_dir == d, Color(1.0, 0.9, 0.35), false,
+					func() -> void:
+						chosen_dir = d; board_view.hovered_aim_dir = chosen_dir
+						_refresh_action_bar(); _update_hover_preview()
 				)
-				dir_bar.add_child(db)
 
 		var lbl_sd := Label.new()
 		lbl_sd.text = "  " + sk["desc"]
@@ -1215,15 +1237,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var heroes := state.get_heroes()
 	match kc:
-		KEY_1:
-			if heroes.size() >= 1:
-				selected_hero_id = heroes[0].id; _set_mode("MOVE" if not heroes[0].moved_this_turn else "IDLE"); _refresh_ui()
-		KEY_2:
-			if heroes.size() >= 2:
-				selected_hero_id = heroes[1].id; _set_mode("MOVE" if not heroes[1].moved_this_turn else "IDLE"); _refresh_ui()
-		KEY_3:
-			if heroes.size() >= 3:
-				selected_hero_id = heroes[2].id; _set_mode("MOVE" if not heroes[2].moved_this_turn else "IDLE"); _refresh_ui()
+		KEY_1, KEY_2, KEY_3:
+			var slot := kc - KEY_1
+			if slot < heroes.size():
+				selected_hero_id = heroes[slot].id
+				_set_mode("MOVE" if not heroes[slot].moved_this_turn else "IDLE")
+				_refresh_ui()
 		KEY_M:
 			_set_mode("MOVE")
 		KEY_F:
@@ -1304,7 +1323,7 @@ func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
 	if state == null or not state.in_bounds(coord):
 		return cmd
 	if active_mode == "REWRITE_LAW" and board_view.valid_targets.has(coord):
-		cmd = {"type": "REWRITE_LAW", "law_kind": chosen_law_kind, "target": coord, "body_id": selected_hero_id}
+		cmd = {"type": "REWRITE_LAW", "law_kind": chosen_law_kind, "target": coord, "body_id": ""}
 	elif selected_hero_id != "" and state.bodies.has(selected_hero_id):
 		var h: EWState.BodyEntity = state.bodies[selected_hero_id]
 		if active_mode == "MOVE" and board_view.reachable_tiles.has(coord):
@@ -1403,24 +1422,17 @@ func _commit_command(cmd: Dictionary) -> void:
 	if not res["valid"]:
 		_append_log("[color=#ef6060]無效操作：%s[/color]" % res["error"])
 		return
-
 	undo_stack.append(state.clone())
-	state = res["state"]
-	board_view.state = state
-	board_view.spawn_event_fx(res["events"])
-	audio.play_for_events(res["events"], String(res["chain_name"]))
-
-	for ev in res["events"]:
-		var txt: String = ev.get("text", "")
-		if txt != "":
-			_append_log("  • " + txt)
-
+	_apply_beat_result(res, "•")
 	if res["chain_name"] != "":
-		_show_chain_banner(res["chain_name"])
 		_append_log("[color=#ffe45c]✦ 湧現連鎖：%s[/color]" % res["chain_name"])
-
 	_set_mode("IDLE")
-	_refresh_ui()
+	if state.game_status != "PLAYING" and not tutorial_active and DisplayServer.get_name() != "headless":
+		_end_modal_pending = true
+		_refresh_ui()
+		_schedule_delayed_end_modal(session_epoch)
+	else:
+		_refresh_ui()
 
 
 func _on_flip_wind_pressed() -> void:
@@ -1444,10 +1456,10 @@ func _clear_transient_fx() -> void:
 	board_view.fx_rings.clear()
 
 
-func _on_undo() -> void:
-	if undo_stack.is_empty() or is_animating:
-		return
-	state = undo_stack.pop_back()
+func _restore_player_snapshot(snap: EWState, log_msg: String) -> void:
+	state = snap
+	_end_modal_presented = false
+	_end_modal_pending = false
 	_set_result_visible(false)
 	_set_campaign_visible(false)
 	_clear_transient_fx()
@@ -1456,25 +1468,21 @@ func _on_undo() -> void:
 		tutorial_completed_notified = false
 		tutorial_ui.hide_complete()
 	_set_mode("IDLE")
-	_append_log("[color=#8aa2c0]↺ 已悔棋一步[/color]")
+	_append_log(log_msg)
 	_refresh_ui()
+
+
+func _on_undo() -> void:
+	if undo_stack.is_empty() or is_animating:
+		return
+	_restore_player_snapshot(undo_stack.pop_back(), "[color=#8aa2c0]↺ 已悔棋一步[/color]")
 
 
 func _on_reset_turn() -> void:
 	if is_animating or round_start_state == null:
 		return
-	state = round_start_state.clone()
 	undo_stack.clear()
-	_set_result_visible(false)
-	_set_campaign_visible(false)
-	_clear_transient_fx()
-	if tutorial_active:
-		tutorial_step_idx = 0
-		tutorial_completed_notified = false
-		tutorial_ui.hide_complete()
-	_set_mode("IDLE")
-	_append_log("[color=#8aa2c0]↺ 已重置本回合狀態[/color]")
-	_refresh_ui()
+	_restore_player_snapshot(round_start_state.clone(), "[color=#8aa2c0]↺ 已重置本回合狀態[/color]")
 
 
 func _refresh_pulse_preview() -> void:
@@ -1486,6 +1494,19 @@ func _refresh_pulse_preview() -> void:
 		board_view.pulse_preview_result = {}
 
 
+func _apply_beat_result(res: Dictionary, prefix: String, skip_beat_ev: bool = false) -> void:
+	state = res["state"]
+	board_view.state = state
+	board_view.spawn_event_fx(res["events"])
+	audio.play_for_events(res["events"], String(res["chain_name"]))
+	for ev in res["events"]:
+		var txt: String = String(ev.get("text", ""))
+		if txt != "" and (not skip_beat_ev or String(ev.get("type", "")) != "BEAT"):
+			_append_log("  %s %s" % [prefix, txt])
+	if res["chain_name"] != "":
+		_show_chain_banner(res["chain_name"])
+
+
 func _on_end_turn() -> void:
 	if is_animating or state.game_status != "PLAYING" or state.beat != EWTypes.Beat.PLAYER:
 		return
@@ -1495,16 +1516,7 @@ func _on_end_turn() -> void:
 	_refresh_ui()
 
 	_append_log("[color=#66d9ff]--- Beat 3：世界脈搏 ---[/color]")
-	var r_pulse := EWSim.simulate(state, {"type": "WORLD_PULSE"})
-	state = r_pulse["state"]
-	board_view.state = state
-	board_view.spawn_event_fx(r_pulse["events"])
-	audio.play_for_events(r_pulse["events"], String(r_pulse["chain_name"]))
-	for ev in r_pulse["events"]:
-		if ev.get("text", "") != "":
-			_append_log("  [脈搏] " + ev["text"])
-	if r_pulse["chain_name"] != "":
-		_show_chain_banner(r_pulse["chain_name"])
+	_apply_beat_result(EWSim.simulate(state, {"type": "WORLD_PULSE"}), "[脈搏]")
 	_refresh_ui()
 
 	await get_tree().create_timer(settings.get_beat_delay_sec()).timeout
@@ -1516,16 +1528,7 @@ func _on_end_turn() -> void:
 		return
 
 	_append_log("[color=#ff7a7a]--- Beat 4：敵勢結算 ---[/color]")
-	var r_exec := EWSim.simulate(state, {"type": "ENEMY_EXEC"})
-	state = r_exec["state"]
-	board_view.state = state
-	board_view.spawn_event_fx(r_exec["events"])
-	audio.play_for_events(r_exec["events"], String(r_exec["chain_name"]))
-	for ev in r_exec["events"]:
-		if ev.get("text", "") != "":
-			_append_log("  [敵勢] " + ev["text"])
-	if r_exec["chain_name"] != "":
-		_show_chain_banner(r_exec["chain_name"])
+	_apply_beat_result(EWSim.simulate(state, {"type": "ENEMY_EXEC"}), "[敵勢]")
 	_refresh_ui()
 
 	await get_tree().create_timer(settings.get_beat_delay_sec()).timeout
@@ -1536,14 +1539,7 @@ func _on_end_turn() -> void:
 		_refresh_ui()
 		return
 
-	var r_adv := EWSim.simulate(state, {"type": "ADVANCE_ROUND"})
-	state = r_adv["state"]
-	board_view.state = state
-	board_view.spawn_event_fx(r_adv["events"])
-	audio.play_for_events(r_adv["events"], String(r_adv["chain_name"]))
-	for ev in r_adv["events"]:
-		if ev.get("text", "") != "" and String(ev.get("type", "")) != "BEAT":
-			_append_log("  [增援] " + String(ev["text"]))
+	_apply_beat_result(EWSim.simulate(state, {"type": "ADVANCE_ROUND"}), "[增援]", true)
 	if state.game_status == "PLAYING":
 		_append_log("[color=#f2cf66]=== 第 %d 回合：敵勢鎖定 ===[/color]" % state.round)
 		undo_stack.clear()

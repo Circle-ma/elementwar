@@ -37,7 +37,7 @@ static func format_tile_inspector(state: EWState, coord: Vector2i) -> String:
 	var sp := state.find_pending_spawn_at(coord)
 	if sp != null:
 		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
-		lines.append("[color=#ff72aa]增援裂隙：[/color]%s 將於 %d 輪後現身（站人/推敵/釘鐵楔可堵門延遲+1靈能，或燒橋墜淵！）" % [
+		lines.append("[color=#ff72aa]增援裂隙：[/color]%s 將於 %d 輪後現身（站人/推敵可堵門延遲並獲+1靈能；釘鐵楔可無傷延遲但無靈能；或燒橋墜淵！）" % [
 			String(edef.get("display_name", sp.archetype)), sp.rounds_until
 		])
 
@@ -98,7 +98,8 @@ static func _append_body_lines(lines: PackedStringArray, state: EWState, b: EWSt
 		if it.enemy_id == b.id:
 			var p_int := EWQueries.compute_intent_preview(state, it)
 			if p_int["active"]:
-				var weak_note := " (蝕毒-1後實傷%d)" % int(p_int.get("eff_damage", it.damage)) if bool(p_int.get("weakened", false)) else ""
+				var wp: int = int(p_int.get("weak_penalty", 0))
+				var weak_note := " (蝕毒-%d後實傷%d)" % [wp, int(p_int.get("eff_damage", it.damage))] if wp > 0 else ""
 				lines.append("  [color=#ff8a8a]預告 #%d：%s%s[/color]" % [it.order, it.desc, weak_note])
 			else:
 				lines.append("  [color=#5ce68a]預告 #%d：✓ %s[/color]" % [it.order, String(p_int["reason"])])
@@ -112,7 +113,7 @@ static func build_tile_intuition_tips(c: EWState.Cell, b: EWState.BodyEntity) ->
 		hints.append("水霧：阻狙擊視線並導電；遇霜凝結降雨")
 	if c.surface != null:
 		if EWState.is_sealed_surface(c.surface):
-			hints.append("冰面：滑行不計輕重；空推可射 2 格碎晶")
+			hints.append("冰面：滑行不計輕重；空推射 2 格碎晶；對冰面敵人施霜可直接凍成活體冰雕！")
 		elif c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 0:
 			hints.append("油面：滑面；遇熱生烈焰、遇霜結黏脂")
 	if b != null:
@@ -153,6 +154,19 @@ static func format_action_preview(state: EWState, res: Dictionary) -> String:
 		if txt != "":
 			lines.append("• " + txt)
 	var next_st: EWState = res["state"]
+	var ally_warn: PackedStringArray = []
+	for bid: String in state.bodies.keys():
+		var ob: EWState.BodyEntity = state.bodies[bid]
+		if ob.faction != EWTypes.Faction.HERO and not ob.is_objective:
+			continue
+		if not next_st.bodies.has(bid):
+			ally_warn.append("%s陣亡" % ob.display_name)
+		else:
+			var nb: EWState.BodyEntity = next_st.bodies[bid]
+			if nb.hp < ob.hp:
+				ally_warn.append("%s -%dHP" % [ob.display_name, ob.hp - nb.hp])
+	if not ally_warn.is_empty():
+		lines.insert(0, "[color=#ff7a7a][b]⚠ 友軍警示：%s[/b][/color]" % "、".join(ally_warn))
 	for it in state.intents:
 		var before := EWQueries.compute_intent_preview(state, it)
 		var after := EWQueries.compute_intent_preview(next_st, it)
@@ -185,7 +199,8 @@ static func format_intent_row(state: EWState, it: EWState.EnemyIntent) -> Dictio
 	var prev := EWQueries.compute_intent_preview(state, it)
 	var ename: String = state.bodies[it.enemy_id].display_name if state.bodies.has(it.enemy_id) else "已擊破"
 	if bool(prev["active"]):
-		var weak_tag := " [蝕-1]" if bool(prev.get("weakened", false)) else ""
+		var wp: int = int(prev.get("weak_penalty", 0))
+		var weak_tag := " [蝕-%d]" % wp if wp > 0 else ""
 		return {
 			"text": "#%d %s：%s%s" % [it.order, ename, it.desc, weak_tag],
 			"color": Color(1.0, 0.68, 0.68),
@@ -193,4 +208,39 @@ static func format_intent_row(state: EWState, it: EWState.EnemyIntent) -> Dictio
 	return {
 		"text": "#%d %s：✓ %s" % [it.order, ename, String(prev["reason"])],
 		"color": Color(0.45, 0.92, 0.58),
+	}
+
+
+static func format_battle_result(state: EWState, campaign: EWCampaign) -> Dictionary:
+	if state.game_status == "VICTORY":
+		if campaign != null and campaign.active:
+			var rel_summary: PackedStringArray = []
+			for arr in campaign.hero_relics.values():
+				for rid in arr:
+					if EWTypes.RELICS.has(String(rid)):
+						rel_summary.append(String(EWTypes.RELICS[String(rid)]["short"]))
+			var rel_str := "、".join(rel_summary) if not rel_summary.is_empty() else "無封印物純淨通關"
+			return {
+				"title": "✦ 四關遠征制霸 ✦",
+				"desc": "%s\n總回合數：%d ｜ 收容封印物：%s" % [
+					state.status_reason, campaign.total_rounds + maxi(1, state.round), rel_str
+				],
+				"color": EWTheme.COLOR_ACCENT_GOLD,
+				"primary": "⚔ 開啟新遠征",
+				"secondary": "自由挑戰關卡",
+			}
+		return {
+			"title": "✦ 戰術完勝 ✦",
+			"desc": state.status_reason,
+			"color": EWTheme.COLOR_ACCENT_GOLD,
+			"primary": "再戰本關",
+			"secondary": "下一個關卡 →",
+		}
+	var camp_active := campaign != null and campaign.active
+	return {
+		"title": "✕ 戰線崩潰 ✕",
+		"desc": state.status_reason,
+		"color": EWTheme.COLOR_ACCENT_DANGER,
+		"primary": "↺ 重試本關" if camp_active else "再戰本關",
+		"secondary": "⚔ 重新開始遠征" if camp_active else "下一個關卡 →",
 	}

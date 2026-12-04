@@ -347,6 +347,8 @@ func remove_body(bid: String) -> void:
 
 
 func move_body_coord(b: BodyEntity, new_pos: Vector2i) -> void:
+	if not bodies.has(b.id):
+		return
 	if in_bounds(b.pos) and grid[b.pos.y][b.pos.x].body_id == b.id:
 		grid[b.pos.y][b.pos.x].body_id = ""
 	b.pos = new_pos
@@ -643,19 +645,25 @@ func compute_hash() -> int:
 			var a_str := "-"
 			if c.air != null:
 				a_str = "%d:%d:%d:%d" % [c.air.kind, c.air.spark, c.air.blight, c.air.lifespan]
-			parts.append("%d,%d=%d/%d/%d/%d/%d/%d|%s|%s|%s" % [
-				x, y, c.terrain.kind, c.terrain.elevation, c.terrain.durability,
-				c.terrain.burning_fuel, c.terrain.temp_conductive_rounds, c.terrain.temp_brittle_rounds,
-				s_str, a_str, c.body_id
+			parts.append("%d,%d=%d/%d/%d/%d/%d/%d/%d/%d|%s|%s|%s" % [
+				x, y, c.terrain.kind, c.terrain.elevation, c.terrain.material, int(c.terrain.is_water_source),
+				c.terrain.durability, c.terrain.burning_fuel, c.terrain.temp_conductive_rounds,
+				c.terrain.temp_brittle_rounds, s_str, a_str, c.body_id
 			])
 	var bkeys := bodies.keys()
 	bkeys.sort()
 	for k in bkeys:
 		var b: BodyEntity = bodies[k]
-		parts.append("B:%s@%d,%d:hp%d/%d:ar%d:t%d:ch%d:bu%d:co%d/%d:fr%d:rt%d:st%d:sg%d:si%d:br%d:tm%d:sp%d:bl%d:m%d:a%d:cu%d:cl%d" % [
+		parts.append("B:%s@%d,%d:hp%d/%d:ar%d:t%d:ch%d:bu%d:co%d/%d:fr%d:rt%d:st%d:sg%d:si%d:br%d:tm%d:sp%d:bl%d:m%d:a%d:cu%d:fw%d:cl%d:r[%s]" % [
 			b.id, b.pos.x, b.pos.y, b.hp, b.max_hp, b.armor, b.temp, b.chilled_rounds, b.burning_rounds,
 			b.coating, b.coating_rounds, int(b.frozen), int(b.rooted), int(b.stunned), int(b.staggered),
 			b.stagger_immune_rounds, b.brittle_rounds, b.temp_metallic_rounds, b.spark, b.blight,
-			int(b.moved_this_turn), int(b.acted_this_turn), int(b.catalyst_used_this_turn), b.catalysts_left
+			int(b.moved_this_turn), int(b.acted_this_turn), int(b.catalyst_used_this_turn),
+			int(b.free_wind_used), b.catalysts_left, ",".join(b.relic_ids)
+		])
+	for it in intents:
+		parts.append("I:%d:%s:%d:%d:%d,%d:%d,%d:%d" % [
+			it.order, it.enemy_id, it.kind, it.dir, it.target_pos.x, it.target_pos.y,
+			it.rel_offset.x, it.rel_offset.y, int(it.cancelled)
 		])
 	return "|".join(parts).hash()

@@ -17,6 +17,11 @@ static func generate_telegraphs(state: EWState, ctx: EWSimCtx = null) -> void:
 		return a.id < b.id
 	)
 
+	var local_ctx := ctx
+	if local_ctx == null:
+		local_ctx = EWSimCtx.new()
+		local_ctx.state = state
+
 	var order_idx := 1
 	for enemy in enemies:
 		if not state.bodies.has(enemy.id) or enemy.hp <= 0:
@@ -27,20 +32,30 @@ static func generate_telegraphs(state: EWState, ctx: EWSimCtx = null) -> void:
 		var best := _choose_move_and_intent(state, enemy, reach)
 		var dst: Vector2i = best["pos"]
 		if dst != enemy.pos:
-			if ctx != null and reach.has(dst):
+			if reach.has(dst):
 				var path: Array = reach[dst]
 				for step_pos: Vector2i in path:
 					state.move_body_coord(enemy, step_pos)
-					if EWKinetics.check_overwatch_trigger(ctx, enemy, step_pos):
-						EWKinetics.drain_queue(ctx)
+					if EWKinetics.check_overwatch_trigger(local_ctx, enemy, step_pos):
+						EWKinetics.drain_queue(local_ctx)
 						if not state.bodies.has(enemy.id) or enemy.hp <= 0 or enemy.frozen or enemy.stunned or enemy.rooted or enemy.pos != step_pos:
 							break
-					EWKinetics.apply_step_on_tile(ctx, enemy, step_pos)
-					EWKinetics.drain_queue(ctx)
+					EWKinetics.apply_step_on_tile(local_ctx, enemy, step_pos)
+					EWKinetics.drain_queue(local_ctx)
 					if not state.bodies.has(enemy.id) or enemy.hp <= 0 or enemy.frozen or enemy.stunned or enemy.rooted or enemy.pos != step_pos:
 						break
 			else:
 				state.move_body_coord(enemy, dst)
+				EWKinetics.apply_step_on_tile(local_ctx, enemy, dst)
+				EWKinetics.drain_queue(local_ctx)
+		elif state.round == 1:
+			# Ensure enemies starting directly on Water/Oil receive honest Round 1 coating
+			var start_surf := state.cell_at(enemy.pos).surface
+			if start_surf != null and start_surf.phase == 0:
+				if start_surf.substance == EWTypes.Substance.WATER:
+					EWMatter.set_body_coating(enemy, EWTypes.Coating.WET, state.config.coating_duration)
+				elif start_surf.substance == EWTypes.Substance.OIL:
+					EWMatter.set_body_coating(enemy, EWTypes.Coating.OILED, state.config.coating_duration)
 
 		# Clear only pre-existing Beat 1 Chill/Root (preserve fresh debuffs applied by Beat 1 Overwatch!)
 		if state.bodies.has(enemy.id) and enemy.hp > 0:
@@ -122,7 +137,7 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 	if c.terrain.burning_fuel > 0:
 		score -= 48 if c.terrain.kind == EWTypes.TerrainKind.BRIDGE else 32
 	if state.overwatch_traps.has(pos):
-		score -= 24
+		score -= 8
 	if c.air != null:
 		if c.air.kind == EWTypes.AirKind.SMOKE:
 			score -= 10
@@ -140,23 +155,27 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 
 	var min_d := 99
 	var obj_d := 99
-	var axis_aligned := false
+	var clear_snipe_aligned := false
 	for t in targets:
 		var md := EWTypes.manhattan(pos, t.pos)
 		min_d = mini(min_d, md)
 		if t.is_objective:
 			obj_d = mini(obj_d, md)
-		if (pos.x == t.pos.x or pos.y == t.pos.y) and EWQueries.has_los(state, pos, t.pos, false):
-			axis_aligned = true
+		if enemy.archetype == "SNIPER" and _has_clear_snipe_ray(state, pos, t.pos, enemy.id):
+			clear_snipe_aligned = true
 	if enemy.archetype == "SNIPER":
-		if c.terrain.elevation >= 2:
+		if clear_snipe_aligned:
+			score += 24
+			if c.terrain.elevation >= 2:
+				score += 14
+		else:
+			if c.terrain.elevation >= 2:
+				score += 6
+			score -= min_d * 3
+		if min_d >= 3 and min_d <= 6:
 			score += 6
-		if axis_aligned:
-			score += 10
-		if min_d >= 3 and min_d <= 5:
-			score += 8
 		elif min_d <= 1:
-			score -= 15
+			score -= 18
 		if obj_d < 99:
 			score -= obj_d * 2
 	elif enemy.archetype == "GALE_PRIEST":
@@ -246,7 +265,7 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 						it_w.dir = d
 						it_w.damage = 2
 						it_w.force = 1
-						it_w.desc = "築起木柵 (%s 設可燃木牆擋路)" % EWTypes.DIR_ARROWS[d]
+						it_w.desc = "築起木柵 (%s 空地建牆/有人2傷+推)" % EWTypes.DIR_ARROWS[d]
 						res.append(it_w)
 					elif tb.faction == EWTypes.Faction.HERO or tb.is_objective:
 						var it_m := EWState.EnemyIntent.new()
@@ -345,16 +364,24 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 						if (pc.surface != null and pc.surface.substance == EWTypes.Substance.OIL and pc.surface.phase == 1) or pc.air != null:
 							score += 14
 			elif intent.kind == EWTypes.IntentKind.BUILD_WALL:
-				score += 6
+				score += 16
 				for d2 in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 					var adj: Vector2i = p + EWTypes.dir_vec(d2)
 					if state.in_bounds(adj):
 						var ab := state.body_at(adj)
 						if ab != null:
 							if ab.faction == EWTypes.Faction.HERO:
-								score += 16
+								score += 20
+							elif ab.is_objective:
+								score += 14
 							elif ab.faction == EWTypes.Faction.ENEMY and ab.id != enemy.id and ab.archetype != "SNIPER":
-								score -= 12
+								score -= 10
+		if intent.kind == EWTypes.IntentKind.BOSS_MAGNET_SLAM:
+			var pulls: Array = prev.get("pull_targets", [])
+			for pl in pulls:
+				var pbid: String = String(pl.get("body_id", ""))
+				if state.bodies.has(pbid) and state.bodies[pbid].faction == EWTypes.Faction.HERO:
+					score += 16
 
 	# Directional tie-breaker: prevent blind Dir.N void shots & backwards Knight charges!
 	var nearest_t: EWState.BodyEntity = null
@@ -385,9 +412,10 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 		elif intent.kind == EWTypes.IntentKind.RANGED_SNIPE:
 			var s_tiles: Array = prev["tiles"]
 			if s_tiles.is_empty():
-				score -= 20
+				score -= 24
 			elif score <= 0:
-				score += (4 if grp_dot > 0 else (-4 if grp_dot < 0 else 0)) + mini(2, s_tiles.size())
+				score -= 10
+				score += (6 if grp_dot > 0 else (-6 if grp_dot < 0 else 0)) + mini(3, s_tiles.size())
 		elif intent.kind == EWTypes.IntentKind.MELEE_LINE and score <= 0:
 			score += 3 if dot > 0 else -3
 		elif intent.kind == EWTypes.IntentKind.WIND_SHIFT and score == 0:
@@ -396,3 +424,28 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 	if swapped:
 		state.move_body_coord(enemy, orig_pos)
 	return score
+
+
+static func _has_clear_snipe_ray(state: EWState, from: Vector2i, to: Vector2i, self_id: String) -> bool:
+	if from == to or (from.x != to.x and from.y != to.y):
+		return false
+	var max_r := 7 if state.cell_at(from).terrain.elevation >= 2 else 6
+	var dist := EWTypes.manhattan(from, to)
+	if dist > max_r:
+		return false
+	if dist > 1 and state.tile_is_obscured(from):
+		return false
+	var dv := EWTypes.dir_vec(EWTypes.vec_to_dir(to - from))
+	for i in range(1, dist + 1):
+		var p := from + dv * i
+		if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
+			return false
+		if i > 1 and state.tile_is_obscured(p):
+			return false
+		if i < dist:
+			var b := state.body_at(p)
+			if b != null and b.id != self_id:
+				return false
+			if i == 1 and state.tile_is_obscured(p):
+				return false
+	return true

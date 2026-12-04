@@ -81,12 +81,22 @@ static func load_level(level: String = "aqueduct_trial", config_json: String = "
 			return {"ok": false, "errors": res["errors"]}
 		st = res["state"]
 	else:
-		if not EWScenarios.has_scenario(level):
+		var is_tut := false
+		for tm in EWTutorial.get_lesson_list():
+			if String(tm["id"]) == level:
+				is_tut = true
+				break
+		if is_tut:
+			st = EWTutorial.build_lesson_state(level)
+		elif EWScenarios.has_scenario(level):
+			st = EWScenarios.build(level)
+		else:
 			var avail: Array[String] = []
 			for sc in EWScenarios.get_scenario_list():
 				avail.append(String(sc["id"]))
+			for tm in EWTutorial.get_lesson_list():
+				avail.append(String(tm["id"]))
 			return {"ok": false, "errors": ["Unknown scenario or missing file: " + level], "available_scenarios": avail}
-		st = EWScenarios.build(level)
 
 	if config_json != "" and config_json != "{}":
 		var parsed: Variant = JSON.parse_string(config_json)
@@ -108,25 +118,27 @@ static func list_legal_actions(st: EWState) -> Dictionary:
 		if not h.moved_this_turn:
 			for p: Vector2i in reach.keys():
 				moves.append([p.x, p.y])
+		var can_act_body := not h.stunned and not h.frozen
 		var skill_map: Dictionary = {}
-		var pool: Array[String] = ["SHOVE"]
-		for s in h.skills:
-			pool.append(s)
-		for sid in pool:
-			var is_cat: bool = bool(EWTypes.SKILLS[sid]["is_catalyst"])
-			if (is_cat and (h.catalysts_left <= 0 or h.catalyst_used_this_turn or st.flux < 1)) or (not is_cat and h.acted_this_turn):
-				continue
-			var pts: Array = []
-			for tp in EWQueries.get_skill_valid_targets(st, h.id, sid):
-				pts.append([tp.x, tp.y])
-			skill_map[sid] = pts
+		if can_act_body:
+			var pool: Array[String] = ["SHOVE"]
+			for s in h.skills:
+				pool.append(s)
+			for sid in pool:
+				var is_cat: bool = bool(EWTypes.SKILLS[sid]["is_catalyst"])
+				if (is_cat and (h.catalysts_left <= 0 or h.catalyst_used_this_turn or st.flux < 1)) or (not is_cat and h.acted_this_turn):
+					continue
+				var pts: Array = []
+				for tp in EWQueries.get_skill_valid_targets(st, h.id, sid):
+					pts.append([tp.x, tp.y])
+				skill_map[sid] = pts
 		var emp_skills: Array[String] = []
-		if st.sequence_rank <= 8 and st.flux >= 1:
+		if can_act_body and st.sequence_rank <= 8 and st.flux >= 1:
 			for sid: String in skill_map.keys():
 				if bool(EWTypes.SKILLS[sid].get("can_empower", false)):
 					emp_skills.append(sid)
 		var shift_pts: Array = []
-		if st.flux >= 1:
+		if can_act_body and not h.rooted and st.flux >= 1:
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 				var sp := h.pos + EWTypes.dir_vec(d)
 				if st.in_bounds(sp):
@@ -134,7 +146,7 @@ static func list_legal_actions(st: EWState) -> Dictionary:
 					if scell.terrain.kind != EWTypes.TerrainKind.WALL and scell.terrain.kind != EWTypes.TerrainKind.PIT and scell.body_id == "":
 						shift_pts.append([sp.x, sp.y])
 		var ow_pts: Array = []
-		if st.sequence_rank <= 7 and st.flux >= 1 and not st.overwatch_used_this_turn:
+		if can_act_body and st.sequence_rank <= 7 and st.flux >= 1 and not st.overwatch_used_this_turn:
 			for tp in EWQueries.get_overwatch_valid_targets(st, h.id):
 				ow_pts.append([tp.x, tp.y])
 		heroes_out[h.id] = {
@@ -147,7 +159,7 @@ static func list_legal_actions(st: EWState) -> Dictionary:
 			"skills": skill_map,
 			"empowerable_skills": emp_skills,
 			"flux_shift_targets": shift_pts,
-			"flip_wind_available": EWState.has_relic_hook(h, "FREE_FLIP_WIND") and not h.free_wind_used,
+			"flip_wind_available": can_act_body and EWState.has_relic_hook(h, "FREE_FLIP_WIND") and not h.free_wind_used,
 			"overwatch_targets": ow_pts,
 		}
 	var law_targets: Dictionary = {}

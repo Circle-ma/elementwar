@@ -25,7 +25,7 @@
     { "pos": [5, 2], "kind": "BRIDGE", "material": "WOOD", "durability": 2 },
     { "pos": [6, 2], "kind": "PIT" },
     { "pos": [4, 4], "kind": "WALL", "material": "STONE" },
-    { "pos": [6, 1], "kind": "FLOOR", "elevation": 2, "material": "WOOD" }
+    { "pos": [6, 1], "kind": "FLOOR", "elevation": 2, "material": "WOOD", "durability": 2 }
   ],
   "surfaces": [
     { "pos": [2, 3], "substance": "WATER", "phase": -1 },

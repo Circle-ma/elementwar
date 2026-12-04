@@ -62,7 +62,7 @@ func build_into(parent_ctrl: Control) -> void:
 	v.add_child(draft_btns)
 
 	var btn_confirm := Button.new()
-	btn_confirm.text = "收容封印物並進軍 (+1 HP) →"
+	btn_confirm.text = "收容封印物並進軍 (+2 HP) →"
 	btn_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_confirm.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
 	btn_confirm.pressed.connect(func() -> void:
@@ -107,7 +107,7 @@ func open(campaign: EWCampaign, state: EWState) -> void:
 	elif nxt_r == 6:
 		unlock_hint += "：[L] 物質轉律 (Rewrite Law)"
 	var sub_lines: Array[String] = [
-		"%s。抉擇：【收容雙刃封印物 (+1 HP)】或【放棄並休整淨化 (+3 HP & 下關起手 +1 靈能)】： " % unlock_hint
+		"%s。抉擇：【收容雙刃封印物 (+2 HP)】或【放棄並休整淨化 (+3 HP & 下關起手 +1 靈能)】： " % unlock_hint
 	]
 	var nxt_info := campaign.get_next_stage_preview()
 	if not nxt_info.is_empty():
@@ -125,8 +125,13 @@ func open(campaign: EWCampaign, state: EWState) -> void:
 		var hid: String = String(hdef["id"])
 		var cur_hp := int(state.bodies[hid].hp) if state.bodies.has(hid) else 0
 		var max_hp := int(hdef["hp"])
-		var owned_cnt: int = (campaign.hero_relics.get(hid, []) as Array).size()
-		hero_opt.add_item("%s (HP %d/%d · 封印%d)" % [String(hdef["display_name"]), cur_hp, max_hp, owned_cnt])
+		var owned_arr: Array = campaign.hero_relics.get(hid, [])
+		var owned_names: PackedStringArray = []
+		for orid in owned_arr:
+			if EWTypes.RELICS.has(String(orid)):
+				owned_names.append(String(EWTypes.RELICS[String(orid)]["short"]))
+		var rel_tag := (" · " + "/".join(owned_names)) if not owned_names.is_empty() else " · 無封印物"
+		hero_opt.add_item("%s (HP %d/%d%s)" % [String(hdef["display_name"]), cur_hp, max_hp, rel_tag])
 		hero_opt.set_item_metadata(h_idx, hid)
 		h_idx += 1
 	hero_opt.select(0)

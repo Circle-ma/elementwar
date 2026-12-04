@@ -159,7 +159,7 @@ static func _shatter_ice_surface(ctx: EWSimCtx, pos: Vector2i, dir: int) -> void
 
 
 static func push_body(ctx: EWSimCtx, body: EWState.BodyEntity, dir: int, force: int, medium: int, pushed_set: Dictionary) -> void:
-	if pushed_set.has(body.id) or force <= 0 or body.hp <= 0 or dir == EWTypes.Dir.NONE:
+	if pushed_set.has(body.id) or force <= 0 or body.hp <= 0 or not ctx.state.bodies.has(body.id) or dir == EWTypes.Dir.NONE:
 		return
 	var state := ctx.state
 	var eff_w := EWState.get_effective_weight(body)
@@ -265,7 +265,7 @@ static func _resolve_drop_slam(ctx: EWSimCtx, body: EWState.BodyEntity, pos: Vec
 	ctx.award_reaction_flux("DROP_SLAM", pos, body.faction == EWTypes.Faction.ENEMY)
 	ctx.emit("DROP_SLAM", {"pos": pos, "body_id": body.id, "text": "高台墜撞！"})
 	if ctx.state.config.drop_slam_damage > 0:
-		EWMatter.apply_damage(ctx, body, ctx.state.config.drop_slam_damage, false, "DROP_SLAM", false)
+		EWMatter.apply_damage(ctx, body, ctx.state.config.drop_slam_damage, true, "DROP_SLAM", false)
 	if body.hp > 0 and EWState.is_collision_brittle(body):
 		EWMatter.trigger_brittle_burst(ctx, body)
 
@@ -314,7 +314,7 @@ static func _resolve_body_collision(ctx: EWSimCtx, mover: EWState.BodyEntity, bl
 	if dual_mag:
 		EWMatter.trigger_overload(ctx, impact_pos, true)
 
-	if blocker.hp > 0 and not pushed_set.has(blocker.id):
+	if blocker.hp > 0 and ctx.state.bodies.has(blocker.id) and not pushed_set.has(blocker.id):
 		var b_slip := EWState.get_surface_traits(ctx.state.cell_at(blocker.pos).surface).has("SLIPPERY")
 		var b_oil := EWState.get_effective_coating(blocker) == EWTypes.Coating.OILED
 		if EWState.get_effective_weight(blocker) == EWTypes.WeightClass.LIGHT or b_slip or blocker.frozen or b_oil:
@@ -322,35 +322,7 @@ static func _resolve_body_collision(ctx: EWSimCtx, mover: EWState.BodyEntity, bl
 
 
 static func shatter_prop(ctx: EWSimCtx, prop: EWState.BodyEntity, dir: int, impact_pos: Vector2i = Vector2i(-1, -1)) -> void:
-	var pos := prop.pos
-	var burst_pos := impact_pos if ctx.state.in_bounds(impact_pos) else pos
-	var sp := prop.spark
-	var bl := prop.blight
-	var payload := prop.shatter_payload
-	var rad := prop.shatter_radius
-	ctx.state.remove_body(prop.id)
-	ctx.major_tags["SHATTER"] = true
-	ctx.emit("SHATTER", {"pos": burst_pos, "text": prop.display_name + "碎裂！"})
-
-	if payload == "OIL" or payload == "WATER":
-		var sub := EWTypes.Substance.OIL if payload == "OIL" else EWTypes.Substance.WATER
-		var offsets: Array[Vector2i] = [Vector2i.ZERO]
-		if rad >= 1:
-			offsets = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-		for off: Vector2i in offsets:
-			var np := pos + off
-			if ctx.state.in_bounds(np):
-				EWMatter.splash_liquid(ctx, np, sub, dir)
-	elif payload == "ICE_UNSEAL":
-		if sp == 1:
-			ctx.major_tags["SHARD_UNSEAL_SPARK"] = true
-			EWMatter.trigger_overload(ctx, burst_pos, true)
-		if bl == 1:
-			var vap := EWState.AirLayer.new()
-			vap.kind = EWTypes.AirKind.VAPOR
-			vap.blight = 1
-			vap.lifespan = ctx.state.config.vapor_lifespan
-			EWMatter.place_air(ctx, burst_pos, vap)
+	EWMatter.shatter_prop(ctx, prop, dir, impact_pos)
 
 
 static func resolve_pit_fall(ctx: EWSimCtx, body: EWState.BodyEntity, safe_fallback: Vector2i) -> void:

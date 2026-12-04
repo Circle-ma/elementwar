@@ -551,8 +551,17 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 	var c := state.cell_at(coord)
 
 	if mouse_button == MOUSE_BUTTON_RIGHT:
+		var removed_sp := false
+		for idx in range(state.pending_spawns.size() - 1, -1, -1):
+			if state.pending_spawns[idx].pos == coord:
+				state.pending_spawns.remove_at(idx)
+				removed_sp = true
 		if c.body_id != "":
 			state.remove_body(c.body_id)
+		elif state.overwatch_traps.has(coord):
+			state.overwatch_traps.erase(coord)
+		elif removed_sp:
+			pass
 		elif c.air != null:
 			c.air = null
 		elif c.surface != null:
@@ -571,7 +580,7 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 			match bid:
 				"FLOOR_LOW":   t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 1; t.material = EWTypes.TerrainMaterial.STONE
 				"FLOOR_HIGH":  t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 2; t.material = EWTypes.TerrainMaterial.STONE
-				"WOOD_HIGH":   t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 2; t.material = EWTypes.TerrainMaterial.WOOD
+				"WOOD_HIGH":   t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 2; t.material = EWTypes.TerrainMaterial.WOOD; t.durability = 2
 				"METAL_FLOOR": t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 1; t.material = EWTypes.TerrainMaterial.METAL
 				"BRIDGE":      t.kind = EWTypes.TerrainKind.BRIDGE; t.elevation = 1; t.material = EWTypes.TerrainMaterial.WOOD; t.durability = 2
 				"WALL":

@@ -51,6 +51,7 @@ func _init() -> void:
 	_test_intuition_and_edge_hardening()
 	_test_v5_first_principles_upgrades()
 	_test_adversarial_exploit_regressions()
+	_test_v5_1_deep_mechanics_and_loop_fixes()
 	_end_section()
 
 	_begin_section("TIER 3: 六大招牌湧現劇本")
@@ -98,6 +99,25 @@ func _assert(cond: bool, msg: String) -> void:
 		failed += 1
 		section_failed += 1
 		printerr("  [FAIL] ", msg)
+
+
+func _mk_st(w: int = 6, h: int = 5) -> EWState:
+	var st := EWState.new()
+	st.init_empty(w, h)
+	return st
+
+
+func _add_intent(st: EWState, eid: String, kind: int, dir: int, dmg: int = 0, force: int = 0, rng: int = 1) -> EWState.EnemyIntent:
+	var it := EWState.EnemyIntent.new()
+	it.order = st.intents.size() + 1; it.enemy_id = eid; it.kind = kind
+	it.dir = dir; it.damage = dmg; it.force = force; it.range_tiles = rng
+	st.intents.append(it)
+	return it
+
+
+func _put_vapor(st: EWState, p: Vector2i, life: int = 3, spk: int = 0) -> void:
+	var v := EWState.AirLayer.new(); v.kind = EWTypes.AirKind.VAPOR; v.lifespan = life; v.spark = spk
+	st.cell_at(p).air = v
 
 
 func _check_invariants(st: EWState, label: String) -> void:
@@ -483,33 +503,27 @@ func _test_sequence_7_overwatch_and_6_law_rewrite() -> void:
 
 
 func _test_heavy_on_ice_vs_empty_ice_shatter() -> void:
-	var st := EWState.new(); st.init_empty(8, 8)
+	var st := _mk_st(8, 8)
 	for x in [3, 4]:
-		var ic := EWState.SurfaceLayer.new(); ic.substance = EWTypes.Substance.WATER; ic.phase = -1
-		st.cell_at(Vector2i(x, 3)).surface = ic
-	st.add_body(EWScenarios._make_sol(Vector2i(2, 3)))
-	st.add_body(EWScenarios._make_knight("k_ice", Vector2i(3, 3), 7))
+		EWScenarios._put_ice(st, Vector2i(x, 3))
+	st.add_body(EWScenarios._make_sol(Vector2i(2, 3))); st.add_body(EWScenarios._make_knight("k_ice", Vector2i(3, 3), 7))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 3)})["state"]
 	_assert(st2.bodies["k_ice"].pos == Vector2i(5, 3), "Edge1: Heavy Knight ON Ice slides with Force 1 to (5,3)")
 
-	var st_b := EWState.new(); st_b.init_empty(8, 8)
-	var ice_b := EWState.SurfaceLayer.new(); ice_b.substance = EWTypes.Substance.WATER; ice_b.phase = -1
-	st_b.cell_at(Vector2i(3, 3)).surface = ice_b
-	st_b.add_body(EWScenarios._make_sol(Vector2i(2, 3)))
-	st_b.add_body(EWScenarios._make_arsonist("a_far", Vector2i(5, 3), 4))
+	var st_b := _mk_st(8, 8)
+	EWScenarios._put_ice(st_b, Vector2i(3, 3))
+	st_b.add_body(EWScenarios._make_sol(Vector2i(2, 3))); st_b.add_body(EWScenarios._make_arsonist("a_far", Vector2i(5, 3), 4))
 	var rb := EWSim.simulate(st_b, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 3)})
 	_assert(rb["state"].cell_at(Vector2i(3, 3)).surface == null and rb["state"].bodies["a_far"].hp == 3,
 		"Edge1B: Empty Ice shattered -> 2-tile Shard Wave hit (5,3)")
 
 
 func _test_frost_on_vapor_over_burning_unit() -> void:
-	var st := EWState.new(); st.init_empty(6, 6)
-	var vap := EWState.AirLayer.new(); vap.kind = EWTypes.AirKind.VAPOR; vap.lifespan = 3
-	st.cell_at(Vector2i(3, 3)).air = vap
+	var st := _mk_st(6, 6)
+	_put_vapor(st, Vector2i(3, 3), 3)
 	var arson := EWScenarios._make_arsonist("a1", Vector2i(3, 3), 4)
 	arson.burning_rounds = 2; arson.temp = 1
-	st.add_body(arson)
-	st.add_body(EWScenarios._make_vela(Vector2i(1, 3)))
+	st.add_body(arson); st.add_body(EWScenarios._make_vela(Vector2i(1, 3)))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 3)})["state"]
 	var a2: EWState.BodyEntity = st2.bodies["a1"]
 	var ok_e2 := st2.cell_at(Vector2i(3, 3)).air == null and a2.burning_rounds == 0 and a2.brittle_rounds == 2
@@ -518,12 +532,10 @@ func _test_frost_on_vapor_over_burning_unit() -> void:
 
 
 func _test_charged_unit_pushed_into_charged_water_overload() -> void:
-	var st := EWState.new(); st.init_empty(6, 6)
-	var w := EWState.SurfaceLayer.new(); w.substance = EWTypes.Substance.WATER; w.phase = 0; w.spark = 1
-	st.cell_at(Vector2i(4, 3)).surface = w
+	var st := _mk_st(6, 6)
+	EWScenarios._put_water(st, Vector2i(4, 3), 1)
 	var k := EWScenarios._make_knight("k1", Vector2i(3, 3), 7); k.spark = 1
-	st.add_body(k)
-	st.add_body(EWScenarios._make_kael(Vector2i(2, 3)))
+	st.add_body(k); st.add_body(EWScenarios._make_kael(Vector2i(2, 3)))
 	var cmd_e3 := {"type": "SKILL", "body_id": "hero_kael", "skill_id": "RAIL_IMPULSE", "target": Vector2i(3, 3), "dir": EWTypes.Dir.E}
 	var st2: EWState = EWSim.simulate(st, cmd_e3)["state"]
 	_assert(st2.bodies["k1"].pos == Vector2i(5, 3) and st2.bodies["k1"].hp == 5 and st2.bodies["k1"].stunned,
@@ -531,14 +543,12 @@ func _test_charged_unit_pushed_into_charged_water_overload() -> void:
 
 
 func _test_water_tank_freeze_slide_shatter_unseal() -> void:
-	var st := EWState.new(); st.init_empty(8, 8)
+	var st := _mk_st(8, 8)
 	st.add_body(EWScenarios.make_prop("WATER_TANK", "tank1", Vector2i(3, 3)))
 	for x in [4, 5]:
-		var ic := EWState.SurfaceLayer.new(); ic.substance = EWTypes.Substance.WATER; ic.phase = -1
-		st.cell_at(Vector2i(x, 3)).surface = ic
+		EWScenarios._put_ice(st, Vector2i(x, 3))
 	st.add_body(EWScenarios._make_knight("k_tgt", Vector2i(6, 3), 7))
-	st.add_body(EWScenarios._make_kael(Vector2i(3, 1)))
-	st.add_body(EWScenarios._make_vela(Vector2i(3, 5)))
+	st.add_body(EWScenarios._make_kael(Vector2i(3, 1))); st.add_body(EWScenarios._make_vela(Vector2i(3, 5)))
 	st.add_body(EWScenarios._make_sol(Vector2i(2, 3)))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(3, 3)})["state"]
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 3)})["state"]
@@ -549,25 +559,21 @@ func _test_water_tank_freeze_slide_shatter_unseal() -> void:
 
 
 func _test_3_enemy_domino_slide_chain() -> void:
-	var st := EWState.new(); st.init_empty(8, 8)
+	var st := _mk_st(8, 8)
 	EWScenarios._set_wall(st, Vector2i(6, 3))
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 3)))
-	st.add_body(EWScenarios._make_arsonist("e1", Vector2i(2, 3), 4))
-	st.add_body(EWScenarios._make_arsonist("e2", Vector2i(3, 3), 4))
-	st.add_body(EWScenarios._make_arsonist("e3", Vector2i(4, 3), 4))
+	st.add_body(EWScenarios._make_sol(Vector2i(1, 3))); st.add_body(EWScenarios._make_arsonist("e1", Vector2i(2, 3), 4))
+	st.add_body(EWScenarios._make_arsonist("e2", Vector2i(3, 3), 4)); st.add_body(EWScenarios._make_arsonist("e3", Vector2i(4, 3), 4))
 	for x in [2, 3, 4, 5]:
-		var ic := EWState.SurfaceLayer.new(); ic.substance = EWTypes.Substance.WATER; ic.phase = -1
-		st.cell_at(Vector2i(x, 3)).surface = ic
+		EWScenarios._put_ice(st, Vector2i(x, 3))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 3)})["state"]
 	_assert(st2.bodies["e1"].hp == 3 and st2.bodies["e2"].hp == 2 and st2.bodies["e3"].hp == 2 and st2.bodies["e3"].pos == Vector2i(5, 3),
 		"Edge5: 3-enemy domino + wall slam verified")
 
 
 func _test_wooden_bridge_burn_collapse_pit() -> void:
-	var st := EWState.new(); st.init_empty(6, 6)
+	var st := _mk_st(6, 6)
 	EWScenarios._set_wood_bridge(st, Vector2i(3, 3))
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 3)))
-	st.add_body(EWScenarios._make_knight("k_br", Vector2i(3, 3), 7))
+	st.add_body(EWScenarios._make_sol(Vector2i(1, 3))); st.add_body(EWScenarios._make_knight("k_br", Vector2i(3, 3), 7))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 3)})["state"]
 	st = EWSim.simulate(st, {"type": "WORLD_PULSE"})["state"]
 	_assert(st.cell_at(Vector2i(3, 3)).terrain.durability == 1, "Edge6: Bridge durability 2->1 after Pulse 1")
@@ -581,44 +587,33 @@ func _test_wooden_bridge_burn_collapse_pit() -> void:
 
 
 func _test_wind_shadow_and_midair_storm_collision() -> void:
-	var st := EWState.new(); st.init_empty(7, 5)
-	st.wind = EWTypes.Dir.E
+	var st := _mk_st(7, 5); st.wind = EWTypes.Dir.E
 	EWScenarios._set_wall(st, Vector2i(4, 2))
-	var v1 := EWState.AirLayer.new(); v1.kind = EWTypes.AirKind.VAPOR; v1.spark = 1; v1.lifespan = 3
-	st.cell_at(Vector2i(3, 2)).air = v1
-	var v2 := EWState.AirLayer.new(); v2.kind = EWTypes.AirKind.VAPOR; v2.spark = 1; v2.lifespan = 3
-	st.cell_at(Vector2i(2, 2)).air = v2
-	st.add_body(EWScenarios._make_knight("k_under", Vector2i(3, 2), 7))
-	st.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
+	_put_vapor(st, Vector2i(3, 2), 3, 1); _put_vapor(st, Vector2i(2, 2), 3, 1)
+	st.add_body(EWScenarios._make_knight("k_under", Vector2i(3, 2), 7)); st.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
 	var st2: EWState = EWSim.simulate(st, {"type": "WORLD_PULSE"})["state"]
 	_assert(st2.cell_at(Vector2i(4, 2)).air == null and st2.bodies["k_under"].hp == 5 and st2.bodies["k_under"].stunned,
 		"Edge7: Mid-air dual Storm Vapor collision in Wind Shadow triggered Overload!")
 
 
 func _test_sticky_wax_brakes_ice_slide() -> void:
-	var st := EWState.new(); st.init_empty(8, 5)
+	var st := _mk_st(8, 5)
 	EWScenarios._set_pit(st, Vector2i(6, 2))
 	for x in [3, 4]:
-		var ic := EWState.SurfaceLayer.new(); ic.substance = EWTypes.Substance.WATER; ic.phase = -1
-		st.cell_at(Vector2i(x, 2)).surface = ic
+		EWScenarios._put_ice(st, Vector2i(x, 2))
 	var wax := EWState.SurfaceLayer.new(); wax.substance = EWTypes.Substance.OIL; wax.phase = -1
 	st.cell_at(Vector2i(5, 2)).surface = wax
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
-	st.add_body(EWScenarios._make_arsonist("a_s", Vector2i(2, 2), 4))
+	st.add_body(EWScenarios._make_sol(Vector2i(1, 2))); st.add_body(EWScenarios._make_arsonist("a_s", Vector2i(2, 2), 4))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})["state"]
 	_assert(st2.bodies.has("a_s") and st2.bodies["a_s"].pos == Vector2i(5, 2), "Edge8: Sticky Wax braked sliding enemy before Pit!")
 
 
 func _test_intuition_and_edge_hardening() -> void:
 	# 1. CHARGE Intent Preview stops at PIT & Knight dies in Beat 4 without hitting hero behind pit
-	var st_pit := EWState.new(); st_pit.init_empty(6, 5)
+	var st_pit := _mk_st(6, 5)
 	EWScenarios._set_pit(st_pit, Vector2i(2, 2))
-	st_pit.add_body(EWScenarios._make_kael(Vector2i(1, 2)))
-	st_pit.add_body(EWScenarios._make_knight("k_pit", Vector2i(3, 2), 7))
-	var it_p := EWState.EnemyIntent.new()
-	it_p.order = 1; it_p.enemy_id = "k_pit"; it_p.kind = EWTypes.IntentKind.CHARGE
-	it_p.dir = EWTypes.Dir.W; it_p.damage = 3; it_p.force = 2; it_p.range_tiles = 2
-	st_pit.intents.append(it_p)
+	st_pit.add_body(EWScenarios._make_kael(Vector2i(1, 2))); st_pit.add_body(EWScenarios._make_knight("k_pit", Vector2i(3, 2), 7))
+	var it_p := _add_intent(st_pit, "k_pit", EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, 3, 2, 2)
 	var prev_p := EWQueries.compute_intent_preview(st_pit, it_p)
 	_assert(prev_p["tiles"].size() == 1 and prev_p["tiles"][0] == Vector2i(2, 2),
 		"WYSIWYG: CHARGE preview stops at PIT (2,2), not misleadingly crossing to hero!")
@@ -627,50 +622,38 @@ func _test_intuition_and_edge_hardening() -> void:
 		"WYSIWYG: Charging Knight fell into PIT at (2,2) without hitting hero!")
 
 	# 2. CHARGE onto Overwatch [SPARK] over already-charged water drains knockback and halts charge cleanly
-	var st_ow := EWState.new(); st_ow.init_empty(6, 5)
+	var st_ow := _mk_st(6, 5)
 	EWScenarios._put_water(st_ow, Vector2i(2, 2), 1)
 	st_ow.overwatch_traps[Vector2i(2, 2)] = {"caster_id": "hero_kael", "verb": EWTypes.Verb.SPARK}
-	st_ow.add_body(EWScenarios._make_kael(Vector2i(0, 2)))
-	st_ow.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	st_ow.add_body(EWScenarios._make_kael(Vector2i(0, 2))); st_ow.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
 	st_ow.add_body(EWScenarios._make_knight("k_ow", Vector2i(3, 2), 7))
-	var it_ow := EWState.EnemyIntent.new()
-	it_ow.order = 1; it_ow.enemy_id = "k_ow"; it_ow.kind = EWTypes.IntentKind.CHARGE
-	it_ow.dir = EWTypes.Dir.W; it_ow.damage = 3; it_ow.force = 2; it_ow.range_tiles = 2
-	st_ow.intents.append(it_ow)
+	_add_intent(st_ow, "k_ow", EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, 3, 2, 2)
 	var st_ow_after: EWState = EWSim.simulate(st_ow, {"type": "END_TURN"})["state"]
 	_assert(st_ow_after.bodies["hero_vela"].hp == 5 and st_ow_after.bodies["k_ow"].hp == 5,
 		"Overwatch Sync: Overload trap halted charging Knight at (2,2), saving Vela cleanly!")
 
 	# 3. Water Slosh (SHOVE empty WATER(spark=1)) extinguishes burning enemy AND triggers Overload on spark=1 body!
-	var st_w := EWState.new(); st_w.init_empty(6, 5)
-	EWScenarios._put_water(st_w, Vector2i(2, 2), 1)
-	st_w.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
-	var e_burn := EWScenarios._make_knight("k_b", Vector2i(3, 2), 7)
-	e_burn.burning_rounds = 2; e_burn.spark = 1
+	var st_w := _mk_st(6, 5)
+	EWScenarios._put_water(st_w, Vector2i(2, 2), 1); st_w.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	var e_burn := EWScenarios._make_knight("k_b", Vector2i(3, 2), 7); e_burn.burning_rounds = 2; e_burn.spark = 1
 	st_w.add_body(e_burn)
-	var r_slosh := EWSim.simulate(st_w, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})
-	var st_w2: EWState = r_slosh["state"]
+	var st_w2: EWState = EWSim.simulate(st_w, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})["state"]
 	_assert(st_w2.bodies["k_b"].burning_rounds == 0 and st_w2.bodies["k_b"].hp == 5 and st_w2.bodies["k_b"].stunned,
 		"Water Slosh: Pushing charged water onto burning+charged Knight extinguished burn AND triggered Overload!")
 
 	# 4. Mid-path Hero Move stops cleanly when tile 1 triggers Overload stun
-	var st_mv := EWState.new(); st_mv.init_empty(6, 5)
-	EWScenarios._put_water(st_mv, Vector2i(2, 2), 1)
+	var st_mv := _mk_st(6, 5); EWScenarios._put_water(st_mv, Vector2i(2, 2), 1)
 	var kael := EWScenarios._make_kael(Vector2i(1, 2)); kael.spark = 1
-	st_mv.add_body(kael)
-	st_mv.add_body(EWScenarios._make_knight("d_mv", Vector2i(5, 4), 7))
+	st_mv.add_body(kael); st_mv.add_body(EWScenarios._make_knight("d_mv", Vector2i(5, 4), 7))
 	var st_mv2: EWState = EWSim.simulate(st_mv, {"type": "MOVE", "body_id": "hero_kael", "target": Vector2i(3, 2)})["state"]
 	_assert(st_mv2.bodies["hero_kael"].pos == Vector2i(2, 2) and st_mv2.bodies["hero_kael"].stunned,
 		"Move Stop: Mid-path Overload stunned Kael at (2,2) and halted remaining walk steps!")
 
 	# 5. Blight weakens intent preview cleanly & WATER_FLASK emits SURFACE events for preview
-	var st_bl := EWState.new(); st_bl.init_empty(6, 5)
+	var st_bl := _mk_st(6, 5)
 	var kb := EWScenarios._make_knight("k_bl", Vector2i(3, 2), 7); kb.blight = 1
 	st_bl.add_body(kb); st_bl.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
-	var it_bl := EWState.EnemyIntent.new()
-	it_bl.order = 1; it_bl.enemy_id = "k_bl"; it_bl.kind = EWTypes.IntentKind.CHARGE
-	it_bl.dir = EWTypes.Dir.W; it_bl.damage = 3; it_bl.force = 2; it_bl.range_tiles = 2
-	st_bl.intents.append(it_bl)
+	var it_bl := _add_intent(st_bl, "k_bl", EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, 3, 2, 2)
 	var p_bl := EWQueries.compute_intent_preview(st_bl, it_bl)
 	_assert(bool(p_bl["weakened"]) and int(p_bl["eff_damage"]) == 2 and int(p_bl["eff_force"]) == 1,
 		"UI/Preview: Blight reports weakened=true, eff_damage=2, eff_force=1")
@@ -1033,41 +1016,26 @@ func _test_adversarial_exploit_regressions() -> void:
 	_assert(r4c["state"].flux == 0, "Adv4C(Anti-Cheese): Shoving prop barrel into pit grants 0 Flux!")
 
 	# 5. Empowered GALE_SHIFT pushes 2 tiles!
-	var s5 := EWState.new(); s5.init_empty(7, 5); s5.sequence_rank = 8; s5.flux = 2
-	s5.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
-	s5.add_body(EWScenarios._make_arsonist("e_gale", Vector2i(2, 2), 4))
-	var r5 := EWSim.simulate(s5, {
-		"type": "SKILL", "body_id": "hero_sol", "skill_id": "GALE_SHIFT",
-		"target": Vector2i(2, 2), "dir": EWTypes.Dir.E, "empowered": true
-	})
+	var s5 := _mk_st(7, 5); s5.sequence_rank = 8; s5.flux = 2
+	s5.add_body(EWScenarios._make_sol(Vector2i(1, 2))); s5.add_body(EWScenarios._make_arsonist("e_gale", Vector2i(2, 2), 4))
+	var c5 := {"type": "SKILL", "body_id": "hero_sol", "skill_id": "GALE_SHIFT", "target": Vector2i(2, 2), "dir": EWTypes.Dir.E, "empowered": true}
+	var r5 := EWSim.simulate(s5, c5)
 	_assert(r5["state"].bodies["e_gale"].pos == Vector2i(4, 2),
 		"Adv5(Gale Empower): Empowered GALE_SHIFT pushed light enemy 2 tiles (2,2 -> 4,2)!")
 
 	# 6. CHARGE respects height-2 cliffs & sticky wax!
-	var s6 := EWState.new(); s6.init_empty(6, 5)
-	EWScenarios._set_high(s6, Vector2i(3, 2))
-	s6.add_body(EWScenarios._make_kael(Vector2i(4, 2)))
-	s6.add_body(EWScenarios._make_knight("k_cliff", Vector2i(2, 2), 7))
-	var it6 := EWState.EnemyIntent.new()
-	it6.order = 1; it6.enemy_id = "k_cliff"; it6.kind = EWTypes.IntentKind.CHARGE
-	it6.dir = EWTypes.Dir.E; it6.damage = 3; it6.force = 2; it6.range_tiles = 2
-	s6.intents.append(it6)
-	var r6 := EWSim.simulate(s6, {"type": "WORLD_PULSE"})
-	r6 = EWSim.simulate(r6["state"], {"type": "ENEMY_EXEC"})
+	var s6 := _mk_st(6, 5); EWScenarios._set_high(s6, Vector2i(3, 2))
+	s6.add_body(EWScenarios._make_kael(Vector2i(4, 2))); s6.add_body(EWScenarios._make_knight("k_cliff", Vector2i(2, 2), 7))
+	_add_intent(s6, "k_cliff", EWTypes.IntentKind.CHARGE, EWTypes.Dir.E, 3, 2, 2)
+	var r6 := EWSim.simulate(EWSim.simulate(s6, {"type": "WORLD_PULSE"})["state"], {"type": "ENEMY_EXEC"})
 	_assert(r6["state"].bodies["k_cliff"].pos == Vector2i(2, 2) and r6["state"].bodies["hero_kael"].hp == 7,
 		"Adv6(Charge Cliff): Charging Knight blocked by height-2 cliff, cannot teleport up!")
 
 	# 7. Pure Blight 2-stack scaling (2 DoT in Beat 3 + -2 Weaken in Beat 4 + Overdose Flux!)
-	var s7 := EWState.new(); s7.init_empty(6, 5); s7.flux = 0
-	s7.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
-	s7.add_body(EWScenarios._make_sol(Vector2i(3, 3)))
-	var ar7 := EWScenarios._make_arsonist("a_bl2", Vector2i(3, 2), 4)
-	ar7.blight = 1
-	s7.add_body(ar7)
-	var it7 := EWState.EnemyIntent.new()
-	it7.order = 1; it7.enemy_id = "a_bl2"; it7.kind = EWTypes.IntentKind.MELEE_LINE
-	it7.dir = EWTypes.Dir.S; it7.damage = 2; it7.range_tiles = 1
-	s7.intents.append(it7)
+	var s7 := _mk_st(6, 5); s7.flux = 0
+	s7.add_body(EWScenarios._make_vela(Vector2i(1, 2))); s7.add_body(EWScenarios._make_sol(Vector2i(3, 3)))
+	var ar7 := EWScenarios._make_arsonist("a_bl2", Vector2i(3, 2), 4); ar7.blight = 1; s7.add_body(ar7)
+	_add_intent(s7, "a_bl2", EWTypes.IntentKind.MELEE_LINE, EWTypes.Dir.S, 2, 0, 1)
 	var r7a := EWSim.simulate(s7, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "VITRIOL_VIAL", "target": Vector2i(3, 2)})
 	_assert(r7a["state"].bodies["a_bl2"].pos == Vector2i(3, 2) and r7a["state"].bodies["a_bl2"].blight == 2 and r7a["state"].flux == 1,
 		"Adv7(Pure Blight): Stack-2 Blight stayed pure (no push), reached blight=2 & earned +1 Flux!")
@@ -1077,34 +1045,27 @@ func _test_adversarial_exploit_regressions() -> void:
 	_assert(r7c["state"].bodies["hero_sol"].hp == 6, "Adv7(Pure Blight): Stack-2 Blight weakened 2-dmg attack to 0 dmg!")
 
 	# 8. Expedition Rest & Reforge Macro Loop Branch
-	var camp_r := EWCampaign.new()
-	var cs1 := camp_r.start_new(0)
-	cs1.bodies["hero_kael"].hp = 3
+	var camp_r := EWCampaign.new(); var cs1 := camp_r.start_new(0); cs1.bodies["hero_kael"].hp = 3
 	var cs2 := camp_r.advance_after_victory(cs1, "", "")
 	_assert(cs2.bodies["hero_kael"].hp == 6 and cs2.flux == 2 and cs2.bodies["hero_kael"].relic_ids.is_empty(),
 		"Adv8(Expedition Rest): Skipping relic healed +3 HP (3->6) & granted +1 Starting Flux (1->2)!")
 
 	# 9. Stage 2 Knight never charges backwards away from heroes on R1!
-	var st_o2 := EWScenarios.build("oil_bridge_ambush")
-	for it_o2 in st_o2.intents:
+	for it_o2 in EWScenarios.build("oil_bridge_ambush").intents:
 		if it_o2.enemy_id == "k_bridge":
 			_assert(it_o2.dir != EWTypes.Dir.N, "Adv9(Smart AI): Stage 2 k_bridge does NOT charge backwards North!")
 
 	# 10. HEAT on Rooted+Chilled enemy melts Rooted cleanly during Thermal Shock!
-	var s10 := EWState.new(); s10.init_empty(6, 5)
-	s10.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
-	s10.add_body(EWScenarios._make_sol(Vector2i(1, 3)))
-	var k10 := EWScenarios._make_knight("k10", Vector2i(3, 2), 7)
-	k10.coating = EWTypes.Coating.OILED; k10.coating_rounds = 2
-	s10.add_body(k10)
+	var s10 := _mk_st(6, 5)
+	s10.add_body(EWScenarios._make_vela(Vector2i(1, 2))); s10.add_body(EWScenarios._make_sol(Vector2i(1, 3)))
+	var k10 := EWScenarios._make_knight("k10", Vector2i(3, 2), 7); k10.coating = EWTypes.Coating.OILED; k10.coating_rounds = 2; s10.add_body(k10)
 	s10 = EWSim.simulate(s10, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 2)})["state"]
 	s10 = EWSim.simulate(s10, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 2)})["state"]
 	_assert(not s10.bodies["k10"].rooted and s10.bodies["k10"].brittle_rounds > 0,
 		"Adv10(Heat Melts Root): HEAT during Thermal Shock cleared rooted=false while still applying Brittle!")
 
 	# 11. preview_end_turn warns accurately about lethal Spawn-Block damage on 1-HP hero!
-	var s11 := EWState.new(); s11.init_empty(6, 5)
-	var k11 := EWScenarios._make_kael(Vector2i(3, 2)); k11.hp = 1
+	var s11 := _mk_st(6, 5); var k11 := EWScenarios._make_kael(Vector2i(3, 2)); k11.hp = 1
 	s11.add_body(k11); s11.add_body(EWScenarios._make_knight("e11", Vector2i(5, 4), 7))
 	EWScenarios._add_spawn_portal(s11, Vector2i(3, 2), "ARSONIST", "sp11", 1, 4)
 	var pv11 := EWSim.preview_end_turn(s11)
@@ -1122,84 +1083,59 @@ func _test_adversarial_exploit_regressions() -> void:
 			"Adv12(Anti-AFK): Survival stage %s defeats passive AFK play (%s)!" % [surv_id, st_afk.status_reason])
 
 	# Adv13 (Round 3): BUILD_WALL clears SMOKE air layer; indestructible WALL on SpawnTelegraph spills instead of infinite loop
-	var st_wall := EWState.new(); st_wall.init_empty(5, 5)
-	st_wall.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
-	var tw := EWMatter.create_enemy_from_def("TIMBER_WARDEN", "tw_adv13", Vector2i(2, 2))
-	st_wall.add_body(tw)
+	var st_wall := _mk_st(5, 5); st_wall.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
+	st_wall.add_body(EWMatter.create_enemy_from_def("TIMBER_WARDEN", "tw_adv13", Vector2i(2, 2)))
 	EWScenarios._put_smoke(st_wall, Vector2i(1, 2), 3)
-	var ibw := EWState.EnemyIntent.new()
-	ibw.enemy_id = "tw_adv13"
-	ibw.kind = EWTypes.IntentKind.BUILD_WALL
-	ibw.dir = EWTypes.Dir.W
-	ibw.target_pos = Vector2i(1, 2)
-	st_wall.intents.append(ibw)
-	st_wall.beat = EWTypes.Beat.PULSE
-	var rw_res := EWSim.simulate(st_wall, {"type": "ENEMY_EXEC"})
-	var rw_cell: EWState.Cell = rw_res["state"].cell_at(Vector2i(1, 2))
+	var ibw := _add_intent(st_wall, "tw_adv13", EWTypes.IntentKind.BUILD_WALL, EWTypes.Dir.W)
+	ibw.target_pos = Vector2i(1, 2); st_wall.beat = EWTypes.Beat.PULSE
+	var rw_cell: EWState.Cell = EWSim.simulate(st_wall, {"type": "ENEMY_EXEC"})["state"].cell_at(Vector2i(1, 2))
 	_assert(rw_cell.terrain.kind == EWTypes.TerrainKind.WALL and rw_cell.air == null,
 		"Adv13(BUILD_WALL): Building wood wall clears existing SMOKE cleanly")
 
-	var st_sp := EWState.new(); st_sp.init_empty(6, 6)
-	st_sp.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
+	var st_sp := _mk_st(6, 6); st_sp.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
 	EWScenarios._set_wall(st_sp, Vector2i(3, 3), EWTypes.TerrainMaterial.STONE, -1)
 	EWScenarios._add_spawn_portal(st_sp, Vector2i(3, 3), "ARSONIST", "sp_adv13", 1, -1)
-	var ctx_sp := EWSimCtx.new(); ctx_sp.state = st_sp
-	EWTurn.resolve_pending_spawns(ctx_sp)
+	var ctx_sp := EWSimCtx.new(); ctx_sp.state = st_sp; EWTurn.resolve_pending_spawns(ctx_sp)
 	_assert(ctx_sp.state.bodies.has("sp_adv13") and ctx_sp.state.pending_spawns.is_empty(),
 		"Adv13(SpawnSpill): Indestructible wall on spawn portal spills safely instead of infinite hold")
 
 	# Adv14 (Round 3): All-PIT PIT_FALL rescue kills trapped hero cleanly rather than leaving body inside PIT
-	var st_pit := EWState.new(); st_pit.init_empty(4, 4)
+	var st_pit := _mk_st(4, 4)
 	for py in range(4):
 		for px in range(4):
 			EWScenarios._set_pit(st_pit, Vector2i(px, py))
-	var kh_pit := EWScenarios._make_kael(Vector2i(1, 1))
-	st_pit.add_body(kh_pit)
-	var ctx_pit := EWSimCtx.new(); ctx_pit.state = st_pit
-	EWKinetics.resolve_pit_fall(ctx_pit, kh_pit, Vector2i(1, 1))
+	var kh_pit := EWScenarios._make_kael(Vector2i(1, 1)); st_pit.add_body(kh_pit)
+	var ctx_pit := EWSimCtx.new(); ctx_pit.state = st_pit; EWKinetics.resolve_pit_fall(ctx_pit, kh_pit, Vector2i(1, 1))
 	_assert(not ctx_pit.state.bodies.has("hero_kael") and ctx_pit.state.cell_at(Vector2i(1, 1)).body_id == "",
 		"Adv14(PitRescue): Hero dies when zero safe non-PIT tiles exist across the board")
 
 	# Adv15 (Round 3): RAIL_IMPULSE melee aborts after mid-cast caster death; Law Rewrite blocks stunned & enforces range 4
-	var st_rail := EWState.new(); st_rail.init_empty(6, 6)
-	var k_frag := EWScenarios._make_kael(Vector2i(2, 2), false, 1)
-	k_frag.hp = 1
-	st_rail.add_body(k_frag)
-	st_rail.add_body(EWScenarios._make_arsonist("e_rail", Vector2i(3, 2), 4))
-	EWScenarios._put_water(st_rail, Vector2i(2, 2), 1)
-	EWScenarios._put_water(st_rail, Vector2i(3, 2), 1)
-	var rr_after: EWState = EWSim.simulate(st_rail, {
-		"type": "SKILL", "body_id": "hero_kael", "skill_id": "RAIL_IMPULSE", "target": Vector2i(3, 2)
-	})["state"]
+	var st_rail := _mk_st(6, 6); var k_frag := EWScenarios._make_kael(Vector2i(2, 2), false, 1); k_frag.hp = 1
+	st_rail.add_body(k_frag); st_rail.add_body(EWScenarios._make_arsonist("e_rail", Vector2i(3, 2), 4))
+	EWScenarios._put_water(st_rail, Vector2i(2, 2), 1); EWScenarios._put_water(st_rail, Vector2i(3, 2), 1)
+	var rr_after: EWState = EWSim.simulate(st_rail, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "RAIL_IMPULSE", "target": Vector2i(3, 2)})["state"]
 	_assert(not rr_after.bodies.has("hero_kael") and rr_after.bodies["e_rail"].pos == Vector2i(3, 2),
 		"Adv15(MidCastDeath): Dead Kael does not perform follow-up melee knockback")
 
-	var st_lw := EWState.new(); st_lw.init_empty(7, 7)
-	st_lw.sequence_rank = 6; st_lw.flux = 3
-	var k_stun := EWScenarios._make_kael(Vector2i(0, 0))
-	k_stun.stunned = true
-	st_lw.add_body(k_stun)
-	_assert(not EWSim.simulate(st_lw, {
-		"type": "REWRITE_LAW", "body_id": "hero_kael", "law_kind": EWTypes.LawKind.CONDUCTIVE, "target": Vector2i(1, 0)
-	})["valid"], "Adv15(LawStun): Stunned hero cannot cast REWRITE_LAW")
+	var st_lw := _mk_st(7, 7); st_lw.sequence_rank = 6; st_lw.flux = 3
+	var k_stun := EWScenarios._make_kael(Vector2i(0, 0)); k_stun.stunned = true; st_lw.add_body(k_stun)
+	_assert(not EWSim.simulate(st_lw, {"type": "REWRITE_LAW", "body_id": "hero_kael", "law_kind": EWTypes.LawKind.CONDUCTIVE, "target": Vector2i(1, 0)})["valid"],
+		"Adv15(LawStun): Stunned hero cannot cast REWRITE_LAW")
 	k_stun.stunned = false
 	var lw_unbounded := EWQueries.get_law_rewrite_valid_targets(st_lw, EWTypes.LawKind.CONDUCTIVE, "")
 	_assert(lw_unbounded.size() == 15 and not lw_unbounded.has(Vector2i(6, 6)),
 		"Adv15(LawRange): Empty caster_id still clamps REWRITE_LAW to living hero range 4")
 
 	# Adv16 (Round 3): Catalysts disallow PIT; RESIN+WICK heated immunity drops; Serializer & Tutorial 0-Flux checks
-	var st_cat := EWState.new(); st_cat.init_empty(5, 5)
-	st_cat.add_body(EWScenarios._make_vela(Vector2i(1, 1)))
-	EWScenarios._set_pit(st_cat, Vector2i(2, 1))
+	var st_cat := _mk_st(5, 5); st_cat.add_body(EWScenarios._make_vela(Vector2i(1, 1))); EWScenarios._set_pit(st_cat, Vector2i(2, 1))
 	_assert(not EWQueries.get_skill_valid_targets(st_cat, "hero_vela", "WATER_FLASK").has(Vector2i(2, 1)),
 		"Adv16(PitFlask): WATER_FLASK/OIL_CASK exclude PIT tiles")
 
-	var st_rw := EWState.new(); st_rw.init_empty(5, 5)
+	var st_rw := _mk_st(5, 5)
 	var b_rw := EWMatter.create_hero_from_def("STORM_FORGER", Vector2i(2, 2), ["RESIN_MANTLE", "CINDER_WICK"])
 	st_rw.add_body(b_rw)
 	_assert(EWState.has_relic_immunity(b_rw, "SPARK"), "Adv16(RelicCombo): SPARK immune when cool")
-	var ctx_rw := EWSimCtx.new(); ctx_rw.state = st_rw
-	EWMatter.apply_thermal(ctx_rw, Vector2i(2, 2), +1)
+	var ctx_rw := EWSimCtx.new(); ctx_rw.state = st_rw; EWMatter.apply_thermal(ctx_rw, Vector2i(2, 2), +1)
 	_assert(b_rw.burning_rounds == 0 and b_rw.temp == 1 and not EWState.has_relic_immunity(b_rw, "SPARK"),
 		"Adv16(RelicCombo): Taking heat disables RESIN_MANTLE protection even with CINDER_WICK")
 
@@ -1228,6 +1164,138 @@ func _test_adversarial_exploit_regressions() -> void:
 	var nxt_p := camp_prev.get_next_stage_preview()
 	_assert(String(nxt_p.get("stage_id", "")) == "oil_bridge_ambush" and int(nxt_p.get("next_rank", 0)) == 8,
 		"Adv17(CampaignPreview): Exposes upcoming stage biome & objective before Relic draft")
+
+
+func _test_v5_1_deep_mechanics_and_loop_fixes() -> void:
+	# 1. CHANNEL_ARC discharges cleanly WITHOUT self-overload, double damage, or free AFK Flux; respects RESIN & LIGHTNING_PLATE!
+	var st_ch := _mk_st(6, 5); st_ch.flux = 0
+	for x in [2, 3, 4]:
+		EWScenarios._put_water(st_ch, Vector2i(x, 2))
+	var hd := EWScenarios._make_hound("hd_arc", Vector2i(2, 2), 5); hd.spark = 1
+	var kael_pl := EWScenarios._make_kael(Vector2i(3, 2), true)
+	var vela_rs := EWScenarios._make_vela(Vector2i(4, 2)); vela_rs.relic_ids = ["RESIN_MANTLE"]
+	var kn_ally := EWScenarios._make_knight("kn_arc", Vector2i(2, 3), 7); EWScenarios._put_water(st_ch, Vector2i(2, 3))
+	st_ch.add_body(hd); st_ch.add_body(kael_pl); st_ch.add_body(vela_rs); st_ch.add_body(kn_ally)
+	_add_intent(st_ch, "hd_arc", EWTypes.IntentKind.CHANNEL_ARC, EWTypes.Dir.NONE, 2)
+	st_ch.beat = EWTypes.Beat.PULSE
+	var st_ch2: EWState = EWSim.simulate(st_ch, {"type": "ENEMY_EXEC"})["state"]
+	_assert(st_ch2.bodies["hd_arc"].hp == 5 and st_ch2.bodies["hd_arc"].spark == 0,
+		"Fix1(CHANNEL_ARC): Storm Hound did NOT self-overload or self-damage (hp=%d)" % st_ch2.bodies["hd_arc"].hp)
+	_assert(st_ch2.bodies["hero_kael"].hp == 7 and st_ch2.flux == 1,
+		"Fix1(CHANNEL_ARC): LIGHTNING_PLATE absorbed discharge unharmed & gained +1 Flux")
+	_assert(st_ch2.bodies["hero_vela"].hp == 5 and st_ch2.bodies["hero_vela"].spark == 0,
+		"Fix1(CHANNEL_ARC): RESIN_MANTLE fully blocked CHANNEL_ARC damage")
+	_assert(st_ch2.bodies["kn_arc"].hp == 5,
+		"Fix1(CHANNEL_ARC): Enemy ally took exact 2 pierce (not double 4!) (hp=%d)" % st_ch2.bodies["kn_arc"].hp)
+
+	# 2. Atomic END_TURN == Stepped WORLD_PULSE -> ENEMY_EXEC -> ADVANCE_ROUND even with multi-beat Flux!
+	var st_eq := _mk_st(7, 5); st_eq.flux = 0
+	EWScenarios._set_wood_bridge(st_eq, Vector2i(4, 2))
+	st_eq.cell_at(Vector2i(4, 2)).terrain.durability = 1; st_eq.cell_at(Vector2i(4, 2)).terrain.burning_fuel = 1
+	st_eq.add_body(EWScenarios._make_arsonist("e_br", Vector2i(4, 2), 4))
+	st_eq.add_body(EWScenarios._make_kael(Vector2i(2, 2))); st_eq.add_body(EWScenarios._make_knight("e_keep", Vector2i(6, 4), 7))
+	EWScenarios._add_spawn_portal(st_eq, Vector2i(2, 2), "ARSONIST", "sp_eq", 1, 4)
+	var r_end := EWSim.simulate(st_eq, {"type": "END_TURN"})
+	var s_step: EWState = EWSim.simulate(st_eq, {"type": "WORLD_PULSE"})["state"]
+	s_step = EWSim.simulate(s_step, {"type": "ENEMY_EXEC"})["state"]
+	s_step = EWSim.simulate(s_step, {"type": "ADVANCE_ROUND"})["state"]
+	_assert(r_end["state"].flux == 2 and s_step.flux == 2 and r_end["state"].compute_hash() == s_step.compute_hash(),
+		"Fix2(FSM Equivalence): Multi-beat Flux END_TURN matches stepped hash & flux=2 bit-exact!")
+
+	# 3. Prop Death Payloads: HEAT directly detonates OIL_BARREL into oil+blaze+smoke; OVERLOAD shatters WATER_TANK!
+	var st_ob := _mk_st(6, 5)
+	st_ob.add_body(EWScenarios._make_sol(Vector2i(1, 2))); st_ob.add_body(EWScenarios.make_prop("OIL_BARREL", "ob1", Vector2i(3, 2)))
+	st_ob.add_body(EWScenarios._make_knight("e_ob", Vector2i(5, 4), 7))
+	var st_ob2: EWState = EWSim.simulate(st_ob, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 2)})["state"]
+	var ob_c := st_ob2.cell_at(Vector2i(3, 2))
+	var ob_blazing := ob_c.surface != null and ob_c.surface.substance == EWTypes.Substance.OIL and ob_c.surface.phase == 1 and ob_c.air != null
+	_assert(not st_ob2.bodies.has("ob1") and ob_blazing,
+		"Fix3(Oil Barrel): HEAT immediately detonated OIL_BARREL into Blaze + cross Oil + Smoke!")
+	_assert(st_ob2.cell_at(Vector2i(4, 2)).surface != null and st_ob2.cell_at(Vector2i(4, 2)).surface.substance == EWTypes.Substance.OIL,
+		"Fix3(Oil Barrel): Adjacent tile splashed with Oil on fiery detonation!")
+
+	var st_wt := _mk_st(6, 5); st_wt.add_body(EWScenarios._make_kael(Vector2i(1, 2)))
+	var wt := EWScenarios.make_prop("WATER_TANK", "wt1", Vector2i(3, 2)); wt.spark = 1
+	st_wt.add_body(wt); st_wt.add_body(EWScenarios._make_knight("e_wt", Vector2i(5, 4), 7))
+	var st_wt2: EWState = EWSim.simulate(st_wt, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(3, 2)})["state"]
+	var wt_surf := st_wt2.cell_at(Vector2i(3, 2)).surface
+	_assert(not st_wt2.bodies.has("wt1") and wt_surf != null and wt_surf.substance == EWTypes.Substance.WATER,
+		"Fix3(Water Tank): OVERLOAD destruction released WATER_TANK water cross!")
+
+	# 4. Hero chilled_rounds clears after round cleanup (no permanent -2 MP lock!)
+	var st_hc := _mk_st(6, 5)
+	st_hc.add_body(EWScenarios._make_vela(Vector2i(1, 2))); st_hc.add_body(EWScenarios._make_sol(Vector2i(2, 2)))
+	st_hc.add_body(EWScenarios._make_knight("e_hc", Vector2i(5, 4), 7))
+	st_hc = EWSim.simulate(st_hc, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(2, 2)})["state"]
+	_assert(st_hc.bodies["hero_sol"].chilled_rounds == 1, "Fix4(Hero Chill): Sol chilled during Beat 2")
+	st_hc = EWSim.simulate(st_hc, {"type": "END_TURN"})["state"]
+	_assert(st_hc.bodies["hero_sol"].chilled_rounds == 0 and EWQueries.get_body_move_budget(st_hc.bodies["hero_sol"]) == 4,
+		"Fix4(Hero Chill): Sol chilled_rounds cleared after round cleanup (no permanent -2 MP)!")
+
+	# 5. Composable Thermal Shock on WET (Heated + WET + FROST -> BOTH Brittle AND Frozen!) + Frost through SMOKE + Frost on ICE!
+	var st_tw := _mk_st(6, 5); st_tw.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	var kt := EWScenarios._make_knight("k_tw", Vector2i(3, 2), 7); kt.temp = 1; kt.coating = EWTypes.Coating.WET; kt.coating_rounds = 2
+	st_tw.add_body(kt); EWScenarios._put_smoke(st_tw, Vector2i(3, 2), 3)
+	var st_tw2: EWState = EWSim.simulate(st_tw, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 2)})["state"]
+	_assert(st_tw2.bodies["k_tw"].brittle_rounds > 0 and st_tw2.bodies["k_tw"].frozen and st_tw2.cell_at(Vector2i(3, 2)).air == null,
+		"Fix5(Thermal Shock WET & Smoke): Frost through Smoke condensed Wax AND triggered Thermal Shock + Living Ice Sculpture!")
+
+	var st_fi := _mk_st(6, 5); st_fi.add_body(EWScenarios._make_vela(Vector2i(1, 2))); EWScenarios._put_ice(st_fi, Vector2i(3, 2))
+	st_fi.add_body(EWScenarios._make_knight("k_fi", Vector2i(3, 2), 7))
+	var st_fi2: EWState = EWSim.simulate(st_fi, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 2)})["state"]
+	_assert(st_fi2.bodies["k_fi"].frozen, "Fix5(Frost-on-Ice): Casting Frost on enemy standing on ICE freezes them directly!")
+
+	# 6. Dual-ANCHORED metallic props don't swallow ARC_LANCE conductive network
+	var st_an := _mk_st(6, 5); st_an.add_body(EWScenarios._make_kael(Vector2i(1, 2)))
+	var p1 := EWScenarios.make_prop("IRON_PILLAR", "p_an1", Vector2i(2, 2)); p1.spark = 1
+	var p2 := EWScenarios.make_prop("IRON_PILLAR", "p_an2", Vector2i(4, 2))
+	EWScenarios._put_water(st_an, Vector2i(3, 2)); st_an.add_body(p1); st_an.add_body(p2)
+	st_an.add_body(EWScenarios._make_knight("e_an", Vector2i(5, 4), 7))
+	var st_an2: EWState = EWSim.simulate(st_an, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(4, 2)})["state"]
+	_assert(st_an2.bodies["p_an1"].hp == 1 and st_an2.bodies["p_an2"].hp == 1,
+		"Fix6(Dual Anchored): ARC_LANCE on anchored metal pillar triggered Overload instead of fizzling Magnet Snap!")
+
+	# 7. Downhill water extinguishes burning & Wooden High Ground collapses with piercing Drop Slam + Barrel collision leaves zero orphan body_id!
+	var st_dw := _mk_st(6, 5); EWScenarios._set_high(st_dw, Vector2i(2, 2)); EWScenarios._put_water(st_dw, Vector2i(2, 2))
+	EWScenarios._set_wall(st_dw, Vector2i(2, 1))
+	var kb_dw := EWScenarios._make_knight("k_dw", Vector2i(3, 2), 7); kb_dw.burning_rounds = 2; st_dw.add_body(kb_dw)
+	EWScenarios._set_high(st_dw, Vector2i(1, 3), EWTypes.TerrainMaterial.WOOD)
+	st_dw.add_body(EWScenarios._make_knight("k_wh", Vector2i(1, 3), 7))
+	st_dw.cell_at(Vector2i(1, 3)).terrain.durability = 1; st_dw.cell_at(Vector2i(1, 3)).terrain.burning_fuel = 1
+	st_dw.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
+	var st_dw2: EWState = EWSim.simulate(st_dw, {"type": "WORLD_PULSE"})["state"]
+	_assert(st_dw2.bodies["k_dw"].burning_rounds == 0 and EWState.get_effective_coating(st_dw2.bodies["k_dw"]) == EWTypes.Coating.WET,
+		"Fix7(Downhill Water): Flowing water extinguished burning unit cleanly!")
+	_assert(st_dw2.cell_at(Vector2i(1, 3)).terrain.elevation == 1 and st_dw2.bodies["k_wh"].hp == 5,
+		"Fix7(Wood High Ground): Burning wooden high ground collapsed & dealt 1 burn + 1 piercing Drop Slam to 2-Armor Knight (7->5)!")
+	var st_bc := _mk_st(6, 5); st_bc.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	st_bc.add_body(EWScenarios._make_arsonist("a_bc", Vector2i(2, 2), 4)); st_bc.add_body(EWScenarios.make_prop("OIL_BARREL", "ob_bc", Vector2i(3, 2)))
+	var st_bc2: EWState = EWSim.simulate(st_bc, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})["state"]
+	_check_invariants(st_bc2, "Fix7(BarrelCollision)")
+	_assert(not st_bc2.bodies.has("ob_bc") and st_bc2.cell_at(Vector2i(4, 2)).body_id == "",
+		"Fix7(BarrelCollision): Shattered blocker Oil Barrel leaves zero ghost body_id on grid!")
+
+	# 8. Tutorial Firebomb rel_offset targets promised tile, NOT Arsonist's own tile!
+	var tut2 := EWTutorial.build_lesson_state("tut_02_beats")
+	var arson_prev := {}
+	for it_t2 in tut2.intents:
+		if it_t2.enemy_id == "e_arson":
+			arson_prev = EWQueries.compute_intent_preview(tut2, it_t2)
+	_assert(not arson_prev.is_empty() and arson_prev["tiles"].has(Vector2i(2, 2)),
+		"Fix8(Tutorial Firebomb): Tutorial 2 e_arson targets (2,2) as described, not itself!")
+
+	# 9. Campaign Relic Claim now heals +2 HP (revive 3) & Boss Magnet Pull preview is exposed honestly!
+	var c_rel := EWCampaign.new(); var cs_a := c_rel.start_new(0); cs_a.bodies["hero_vela"].hp = 2
+	var cs_b := c_rel.advance_after_victory(cs_a, "GLACIER_GREAVES", "hero_vela")
+	_assert(cs_b.bodies["hero_vela"].hp == 4 and cs_b.bodies["hero_vela"].relic_ids.has("GLACIER_GREAVES"),
+		"Fix9(Campaign Relic): Claiming Relic healed Vela +2 HP (2->4) & equipped Relic!")
+	var st_boss := EWScenarios.build("boss_furnace"); st_boss.move_body_coord(st_boss.bodies["hero_kael"], Vector2i(1, 5))
+	var boss_prev := {}
+	for it_b in st_boss.intents:
+		if it_b.kind == EWTypes.IntentKind.BOSS_MAGNET_SLAM:
+			boss_prev = EWQueries.compute_intent_preview(st_boss, it_b)
+	_assert((boss_prev.get("pull_targets", []) as Array).size() >= 1,
+		"Fix9(Boss Preview): BOSS_MAGNET_SLAM exposes axial metallic pull_targets honestly!")
 
 
 # ==============================================================================
@@ -1419,6 +1487,14 @@ func _test_ai_toolchain_and_formatters() -> void:
 	var kael_act: Dictionary = legal["heroes"]["hero_kael"]
 	_assert(kael_act.has("flux_shift_targets") and kael_act.has("empowerable_skills"),
 		"Toolchain: list_legal_actions exposes flux_shift_targets and empowerable_skills")
+	var insp_tut := EWAgentTools.inspect_level("tut_02_beats")
+	_assert(bool(insp_tut.get("ok", false)) and str(insp_tut.get("ascii", "")).find("第 2 課") >= 0,
+		"Toolchain: inspect_level() supports tutorial lesson IDs directly")
+	var st_stun_chk := EWScenarios.build("aqueduct_trial")
+	st_stun_chk.bodies["hero_kael"].stunned = true
+	var leg_stun := EWAgentTools.list_legal_actions(st_stun_chk)
+	_assert((leg_stun["heroes"]["hero_kael"]["skills"] as Dictionary).is_empty(),
+		"Toolchain: list_legal_actions() omits skills for stunned hero")
 	var smk := EWAgentTools.run_smoke_check()
 	_assert(bool(smk.get("ok", false)) and int(smk.get("checked", 0)) >= 16,
 		"Toolchain: run_smoke_check() verifies scenarios + tutorials + custom JSONs")
@@ -1427,6 +1503,9 @@ func _test_ai_toolchain_and_formatters() -> void:
 	var tile_bb: String = EWInspectorFormatter.format_tile_inspector(st_fmt, Vector2i(3, 3))
 	_assert(tile_bb.contains("地形") and tile_bb.contains("表面"),
 		"UI Formatter: format_tile_inspector emits structured 4-layer BBCode")
+	var sp_bb: String = EWInspectorFormatter.format_tile_inspector(st_fmt, Vector2i(6, 2))
+	_assert(sp_bb.contains("無靈能"),
+		"UI Formatter: Spawn Portal tooltip accurately states Iron Spike grants 0 Flux")
 	var et_prev := EWSim.preview_end_turn(st_fmt)
 	var et_bb: String = EWInspectorFormatter.format_end_turn_preview(et_prev)
 	_assert(et_bb.contains("結束回合預演"),
@@ -1505,8 +1584,9 @@ func _test_fuzz_18_invariants(steps: int) -> void:
 					if re["valid"]:
 						for b: EWState.BodyEntity in re["state"].bodies.values():
 							var root_leak := b.rooted and b.faction != EWTypes.Faction.ENEMY
-							_assert(not b.frozen and not b.stunned and not root_leak,
-								"Fuzz#%d: Inv9 Frozen/Stunned/Hero-Rooted leaked past Beat 4 ENEMY_EXEC!" % i)
+							var chill_leak := b.chilled_rounds > 0 and b.faction != EWTypes.Faction.ENEMY
+							_assert(not b.frozen and not b.stunned and not root_leak and not chill_leak,
+								"Fuzz#%d: Inv9 Frozen/Stunned/Hero-Rooted/Hero-Chilled leaked past Beat 4 ENEMY_EXEC!" % i)
 			st = res1["state"]
 			if cmd["type"] == "END_TURN" and st.game_status == "PLAYING":
 				for b2: EWState.BodyEntity in st.bodies.values():

@@ -70,10 +70,12 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 			_refresh_intent_cancellations(ctx.state)
 			_check_victory_defeat(ctx)
 			if ctx.state.game_status == "PLAYING":
+				ctx.reset_beat_throttle()
 				EWTurn.exec_enemy_intents(ctx)
 				_refresh_intent_cancellations(ctx.state)
 				_check_victory_defeat(ctx)
 			if ctx.state.game_status == "PLAYING":
+				ctx.reset_beat_throttle()
 				_advance_to_next_round(ctx)
 
 	if ok:
@@ -107,10 +109,12 @@ static func preview_end_turn(orig_state: EWState) -> Dictionary:
 	_refresh_intent_cancellations(ctx.state)
 	_check_victory_defeat(ctx)
 	if ctx.state.game_status == "PLAYING":
+		ctx.reset_beat_throttle()
 		EWTurn.exec_enemy_intents(ctx)
 		_refresh_intent_cancellations(ctx.state)
 		_check_victory_defeat(ctx)
 	if ctx.state.game_status == "PLAYING":
+		ctx.reset_beat_throttle()
 		ctx.state.round += 1
 		if ctx.state.max_rounds > 0 and ctx.state.round > ctx.state.max_rounds:
 			ctx.state.game_status = "VICTORY"
@@ -388,7 +392,12 @@ static func _exec_skill(
 			var push_dir := EWTypes.vec_to_dir(target - b.pos)
 			var f := 2 if empowered else 1
 			var shoved_b := state.body_at(target)
-			if shoved_b != null and EWState.has_relic_hook(b, "GALVANIC_CORROSION") and EWState.get_body_traits(shoved_b).has("METALLIC"):
+			if (
+				shoved_b != null and shoved_b.faction != EWTypes.Faction.HERO and
+				EWState.has_relic_hook(b, "GALVANIC_CORROSION") and
+				EWState.get_body_traits(shoved_b).has("METALLIC") and
+				not EWState.is_immune_blight(shoved_b)
+			):
 				if shoved_b.armor > 0:
 					shoved_b.armor -= 1
 				ctx.emit("STATUS", {"pos": target, "body_id": shoved_b.id, "text": "銹雷聖杯·推蝕剝甲充雷！"})

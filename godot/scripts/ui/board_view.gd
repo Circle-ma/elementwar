@@ -46,7 +46,7 @@ var shake_timer: float = 0.0
 var shake_strength: float = 0.0
 
 # Smooth displacement interpolation & vector FX
-var visual_offsets: Dictionary = {} # body_id -> Vector2
+var visual_offsets: Dictionary = {} # body_id -> { "offset": Vector2, "delay": float }
 var floaters: Array[Dictionary] = []
 var fx_bolts: Array[Dictionary] = []
 var fx_rings: Array[Dictionary] = []
@@ -66,15 +66,29 @@ func _process(delta: float) -> void:
 	if shake_timer > 0.0:
 		shake_timer = maxf(0.0, shake_timer - delta)
 
-	# Decay body displacement offsets smoothly for fluid slide/snap motion
+	# Decay body displacement offsets smoothly (respecting per-step visual cadence delay)
 	var vkeys := visual_offsets.keys()
 	for bid in vkeys:
-		var off: Vector2 = visual_offsets[bid]
-		off = off.lerp(Vector2.ZERO, clampf(delta * 16.0, 0.0, 1.0))
-		if off.length() < 0.8:
-			visual_offsets.erase(bid)
-		else:
-			visual_offsets[bid] = off
+		var raw_v: Variant = visual_offsets[bid]
+		if raw_v is Dictionary:
+			var vd: Dictionary = raw_v
+			var dly: float = float(vd.get("delay", 0.0))
+			if dly > 0.0:
+				vd["delay"] = maxf(0.0, dly - delta)
+				continue
+			var off: Vector2 = vd.get("offset", Vector2.ZERO)
+			off = off.lerp(Vector2.ZERO, clampf(delta * 16.0, 0.0, 1.0))
+			if off.length() < 0.8:
+				visual_offsets.erase(bid)
+			else:
+				vd["offset"] = off
+		elif raw_v is Vector2:
+			var off2: Vector2 = raw_v
+			off2 = off2.lerp(Vector2.ZERO, clampf(delta * 16.0, 0.0, 1.0))
+			if off2.length() < 0.8:
+				visual_offsets.erase(bid)
+			else:
+				visual_offsets[bid] = off2
 
 	for i in range(floaters.size() - 1, -1, -1):
 		if float(floaters[i].get("delay", 0.0)) > 0.0:
@@ -159,20 +173,32 @@ func spawn_event_fx(events: Array) -> void:
 	if state == null:
 		return
 	var cascade_delay := 0.0
+	var enemy_acts_seen := 0
 	for ev in events:
 		var et: String = ev.get("type", "")
 		match et:
+			"ENEMY_ACT":
+				if enemy_acts_seen > 0:
+					cascade_delay = minf(0.95, cascade_delay + 0.18)
+				enemy_acts_seen += 1
+				var ep: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(ep):
+					_add_ring(ep, Color(1.0, 0.36, 0.36), tile_size * 0.72, 0.32, cascade_delay)
 			"MOVE", "PUSH", "MAGNET_SNAP":
 				var bid: String = String(ev.get("body_id", ""))
 				var fp: Vector2i = ev.get("from", Vector2i(-1, -1))
 				var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
 				if bid != "" and state.in_bounds(fp) and state.in_bounds(tp) and fp != tp:
-					visual_offsets[bid] = _tile_center(fp) - _tile_center(tp)
+					var seg_off := _tile_center(fp) - _tile_center(tp)
+					if visual_offsets.has(bid) and visual_offsets[bid] is Dictionary:
+						visual_offsets[bid]["offset"] = (visual_offsets[bid]["offset"] as Vector2) + seg_off
+					else:
+						visual_offsets[bid] = {"offset": seg_off, "delay": cascade_delay}
 				if et == "MAGNET_SNAP":
 					_add_bolt(fp, tp, Color(0.42, 0.85, 1.0), 4.0, 0.55, cascade_delay)
 					_add_floater(tp, "磁極相吸!", Color(0.55, 0.92, 1.0), cascade_delay)
 					trigger_shake(9.0, 0.28)
-					cascade_delay = minf(0.54, cascade_delay + 0.09)
+					cascade_delay = minf(0.95, cascade_delay + 0.09)
 			"DAMAGE":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(p):
@@ -504,10 +530,14 @@ func _draw_spawn_portals() -> void:
 		draw_arc(c, tile_size * 0.22, anim_time * 2.2, anim_time * 2.2 + PI * 1.35, 16, Color(1.0, 0.72, 0.86, 0.78), 1.8)
 		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
 		var sc: String = String(edef.get("short_code", "敵"))
-		var tag := "🛡堵門!" if blocked else ("裂隙·%s" % sc)
-		var tag_pos := r.position + Vector2(4, 13)
-		draw_rect(Rect2(tag_pos - Vector2(2, 10), Vector2(tile_size - 6, 13)), Color(0.10, 0.04, 0.09, 0.88), true)
-		draw_string(fnt, tag_pos, tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.92, 0.55) if blocked else Color(1.0, 0.65, 0.82))
+		if blocked:
+			var bpos := r.position + Vector2(tile_size * 0.14, -2)
+			draw_rect(Rect2(bpos - Vector2(2, 10), Vector2(tile_size * 0.72, 13)), Color(0.14, 0.10, 0.03, 0.92), true)
+			draw_string(fnt, bpos, "🛡堵門", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.92, 0.50))
+		else:
+			var tag_pos := r.position + Vector2(4, 13)
+			draw_rect(Rect2(tag_pos - Vector2(2, 10), Vector2(tile_size - 6, 13)), Color(0.10, 0.04, 0.09, 0.88), true)
+			draw_string(fnt, tag_pos, "裂隙·%s" % sc, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.65, 0.82))
 
 
 func _draw_surface(p: Vector2i, c: EWState.Cell) -> void:
@@ -516,6 +546,7 @@ func _draw_surface(p: Vector2i, c: EWState.Cell) -> void:
 		return
 	var r := _tile_rect(p).grow(-3.0)
 	var fnt := _get_font()
+	var has_body := state.body_at(p) != null
 
 	if s.substance == EWTypes.Substance.WATER:
 		if s.phase == 0:
@@ -532,8 +563,9 @@ func _draw_surface(p: Vector2i, c: EWState.Cell) -> void:
 			draw_line(w2_a, w2_b, Color(0.55, 0.86, 1.0, 0.4), 1.4)
 			if s.spark == 1:
 				_draw_crackling_border(r, Color(1.0, 0.90, 0.25))
-				draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "⚡電水", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.95, 0.4))
-			elif s.blight == 1:
+				if not has_body:
+					draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "⚡電水", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.95, 0.4))
+			elif s.blight == 1 and not has_body:
 				draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "蝕水", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.65, 1.0, 0.45))
 
 		elif s.phase == -1:
@@ -545,11 +577,13 @@ func _draw_surface(p: Vector2i, c: EWState.Cell) -> void:
 			if s.spark == 1:
 				var glow := 0.7 + 0.3 * sin(anim_time * 5.0)
 				draw_circle(r.get_center(), 10.0, Color(1.0, 0.84, 0.2, 0.45 * glow))
-				draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "封雷冰", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.45))
+				if not has_body:
+					draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "封雷冰", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.45))
 			elif s.blight == 1:
 				draw_circle(r.get_center(), 9.0, Color(0.45, 0.95, 0.35, 0.45))
-				draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "封蝕冰", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.7, 1.0, 0.5))
-			else:
+				if not has_body:
+					draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "封蝕冰", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.7, 1.0, 0.5))
+			elif not has_body:
 				draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "冰滑", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.1, 0.25, 0.38))
 
 	else:
@@ -557,15 +591,17 @@ func _draw_surface(p: Vector2i, c: EWState.Cell) -> void:
 			draw_rect(r, Color(0.24, 0.16, 0.10, 0.82), true)
 			draw_rect(r, Color(0.68, 0.48, 0.24, 0.65), false, 1.5)
 			draw_arc(r.get_center(), tile_size * 0.2, 0.3, 2.2, 10, Color(0.75, 0.62, 0.42, 0.45), 2.0)
-			draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "油滑", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.9, 0.72, 0.42))
+			if not has_body:
+				draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "油滑", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.9, 0.72, 0.42))
 		elif s.phase == -1:
 			draw_rect(r, Color(0.46, 0.34, 0.16, 0.84), true)
 			draw_rect(r, Color(0.78, 0.64, 0.32), false, 1.8)
-			draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "黏脂", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.88, 0.56))
+			if not has_body:
+				draw_string(fnt, r.position + Vector2(4, r.size.y - 4), "黏脂", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.88, 0.56))
 		elif s.phase == 1:
 			draw_rect(r, Color(0.78, 0.24, 0.08, 0.78), true)
 			_draw_flame_fx(r)
-			_draw_pips(r.position + Vector2(4, r.size.y - 8), s.fuel, 2, Color(1.0, 0.86, 0.3))
+			_draw_pips(r.position + Vector2(4, r.size.y - 8), s.fuel, maxi(2, EWState.get_effective_blaze_fuel(state)), Color(1.0, 0.86, 0.3))
 
 
 func _draw_flame_fx(r: Rect2) -> void:
@@ -588,7 +624,13 @@ func _draw_crackling_border(r: Rect2, col: Color) -> void:
 
 
 func _draw_body(p: Vector2i, b: EWState.BodyEntity) -> void:
-	var v_off: Vector2 = visual_offsets.get(b.id, Vector2.ZERO)
+	var v_off := Vector2.ZERO
+	if visual_offsets.has(b.id):
+		var raw_v: Variant = visual_offsets[b.id]
+		if raw_v is Dictionary:
+			v_off = raw_v.get("offset", Vector2.ZERO)
+		elif raw_v is Vector2:
+			v_off = raw_v
 	var r := _tile_rect(p)
 	r.position += v_off
 	var center := r.get_center()
@@ -713,7 +755,8 @@ func _draw_air(p: Vector2i, a: EWState.AirLayer) -> void:
 
 	var label := "炭煙" if a.kind == EWTypes.AirKind.SMOKE else ("雷霧" if a.spark == 1 else ("瘴霧" if a.blight == 1 else "水霧"))
 	var lcol := Color(1.0, 0.76, 0.42, 0.95) if a.kind == EWTypes.AirKind.SMOKE else Color(1, 1, 1, 0.92)
-	draw_string(_get_font(), r.position + Vector2(tile_size - 32, 19), "%s%d" % [label, a.lifespan], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, lcol)
+	var air_pos := r.position + (Vector2(4, tile_size - 26) if state.body_at(p) != null else Vector2(tile_size - 32, 19))
+	draw_string(_get_font(), air_pos, "%s%d" % [label, a.lifespan], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, lcol)
 
 
 func _draw_wind_streams() -> void:
@@ -761,17 +804,39 @@ func _draw_tactical_highlights() -> void:
 
 func _draw_enemy_intents() -> void:
 	var fnt := _get_font()
-	var prev_state: EWState = preview_result.get("state", null) if preview_result.get("valid", false) else null
+	var is_end_turn_prev := String(preview_cmd.get("type", "")) == "END_TURN"
+	var prev_state: EWState = preview_result.get("state", null) if (preview_result.get("valid", false) and not is_end_turn_prev) else null
 
 	for it in state.intents:
 		var now_prev := EWQueries.compute_intent_preview(state, it)
 		var after_prev: Dictionary = EWQueries.compute_intent_preview(prev_state, it) if prev_state != null else {}
 
+		# Honest Boss Phase-A Telegraphs: always draw Magnet Pull lines or Oil Splash tiles even when staggered!
+		var pulls: Array = now_prev.get("pull_targets", [])
+		for pl in pulls:
+			var pf: Vector2i = pl.get("from", Vector2i(-1, -1))
+			var pt: Vector2i = pl.get("to", Vector2i(-1, -1))
+			if state.in_bounds(pf) and state.in_bounds(pt) and pf != pt:
+				_draw_arrow(_tile_center(pf), _tile_center(pt), Color(0.38, 0.92, 1.0, 0.86), 2.4)
+				draw_string(fnt, _tile_rect(pf).position + Vector2(4, -2), "磁吸!", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.96, 1.0))
+
 		if not now_prev["active"]:
+			if bool(now_prev.get("partial_vent", false)):
+				for op: Vector2i in now_prev.get("oil_tiles", []):
+					var or_r := _tile_rect(op).grow(-6.0)
+					draw_rect(or_r, Color(0.86, 0.56, 0.18, 0.22), true)
+					draw_rect(or_r, Color(0.95, 0.68, 0.24, 0.82), false, 1.6)
 			if state.bodies.has(it.enemy_id):
 				var ep: Vector2i = state.bodies[it.enemy_id].pos
 				var pr := _tile_rect(ep)
-				draw_string(fnt, pr.position + Vector2(tile_size - 20, tile_size - 20), "✓", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.35, 0.95, 0.55))
+				var partial_boss := bool(now_prev.get("partial_pull", false)) or bool(now_prev.get("partial_vent", false))
+				var done_tag := "✓破招" if partial_boss else "✓"
+				var tag_dx := tile_size - 32 if done_tag.length() > 1 else tile_size - 20
+				var tag_sz := 11 if done_tag.length() > 1 else 14
+				draw_string(
+					fnt, pr.position + Vector2(tag_dx, tile_size - 20),
+					done_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_sz, Color(0.35, 0.95, 0.55)
+				)
 			continue
 
 		var will_cancel: bool = (prev_state != null and not bool(after_prev.get("active", true)))
@@ -870,21 +935,6 @@ func _draw_pulse_preview_arrows() -> void:
 					draw_rect(r, Color(1.0, 0.42, 0.25, 0.96), false, 2.4)
 					draw_string(fnt, r.position + Vector2(4, 14), "坍塌!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.88, 0.72))
 
-	if (
-		drag_origin == Vector2i(-1, -1) and drag_aim_enabled and
-		active_skill_id != "RAIL_IMPULSE" and valid_targets.has(hovered_tile) and hovered_aim_dir != EWTypes.Dir.NONE
-	):
-		var hc0 := _tile_center(hovered_tile)
-		var hdv := Vector2(EWTypes.dir_vec(hovered_aim_dir))
-		_draw_arrow(hc0, hc0 + hdv * tile_size * 0.62, Color(1.0, 0.92, 0.45, 0.78), 3.0)
-
-	for sp in next_st.pending_spawns:
-		if state.in_bounds(sp.pos) and next_st.body_at(sp.pos) != null and state.body_at(sp.pos) == null:
-			var sp_pos := _tile_rect(sp.pos).position + Vector2(2, -2)
-			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(0.16, 0.13, 0.04, 0.94), true)
-			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(1.0, 0.86, 0.30), false, 1.4)
-			draw_string(fnt, sp_pos, "🛡將堵門!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.94, 0.45))
-
 	for bid in state.bodies.keys():
 		var old_b: EWState.BodyEntity = state.bodies[bid]
 		if not next_st.bodies.has(bid):
@@ -956,21 +1006,6 @@ func _draw_live_preview() -> void:
 						draw_rect(_tile_rect(t).grow(-3), Color(col.r, col.g, col.b, 0.22), true)
 						if t != org:
 							draw_line(_tile_center(org), _tile_center(t), col, 2.2)
-
-	if (
-		drag_origin == Vector2i(-1, -1) and drag_aim_enabled and
-		active_skill_id != "RAIL_IMPULSE" and valid_targets.has(hovered_tile) and hovered_aim_dir != EWTypes.Dir.NONE
-	):
-		var hc0 := _tile_center(hovered_tile)
-		var hdv := Vector2(EWTypes.dir_vec(hovered_aim_dir))
-		_draw_arrow(hc0, hc0 + hdv * tile_size * 0.62, Color(1.0, 0.92, 0.45, 0.78), 3.0)
-
-	for sp in next_st.pending_spawns:
-		if state.in_bounds(sp.pos) and next_st.body_at(sp.pos) != null and state.body_at(sp.pos) == null:
-			var sp_pos := _tile_rect(sp.pos).position + Vector2(2, -2)
-			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(0.16, 0.13, 0.04, 0.94), true)
-			draw_rect(Rect2(sp_pos - Vector2(2, 12), Vector2(tile_size - 2, 16)), Color(1.0, 0.86, 0.30), false, 1.4)
-			draw_string(fnt, sp_pos, "🛡將堵門!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.94, 0.45))
 
 	for bid in state.bodies.keys():
 		var old_b: EWState.BodyEntity = state.bodies[bid]

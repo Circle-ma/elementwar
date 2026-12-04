@@ -58,6 +58,7 @@ func _init() -> void:
 		["GALVANIC_CHALICE", "hero_vela"],
 	]
 	var exp_wins := 0
+	var relics_drafted := 0
 	for s_idx in range(EWCampaign.STAGES.size()):
 		var det := EWBot.run_match_detailed(exp_st, "SYSTEMIC", 10)
 		var em: Dictionary = det["metrics"]
@@ -66,17 +67,19 @@ func _init() -> void:
 			exp_wins += 1
 		var draft_note := ""
 		if s_idx < exp_drafts.size() and String(em["status"]) == "VICTORY":
-			var rest_instead := int(em["hero_hp_left"]) <= 11
+			var rest_instead := int(em["hero_hp_left"]) <= 5
 			var rid: String = "" if rest_instead else String(exp_drafts[s_idx][0])
 			var hid: String = "" if rest_instead else String(exp_drafts[s_idx][1])
-			draft_note = " | Draft: " + ("REST(+3HP,+1Flux)" if rest_instead else "RELIC(" + rid + ")")
+			if not rest_instead:
+				relics_drafted += 1
+			draft_note = " | Draft: " + ("REST(+3HP,+1Flux)" if rest_instead else "RELIC(" + rid + ", +2HP)")
 			exp_st = camp.advance_after_victory(end_st, rid, hid)
 		print("  Stage %d (%s, Seq %d): %-8s | %dR | HP %d | Flux %d | Fams %s%s" % [
 			s_idx + 1, end_st.scenario_id, end_st.sequence_rank, String(em["status"]),
 			int(em["rounds"]), int(em["hero_hp_left"]), int(em["flux_earned"]), str(em["reaction_families"]), draft_note
 		])
-	print("  [EXPEDITION VERDICT] Real Seq 9->6 Progression Wins: %d/4" % exp_wins)
-	if exp_wins < 4:
+	print("  [EXPEDITION VERDICT] Real Seq 9->6 Progression Wins: %d/4 | Relics Drafted: %d" % [exp_wins, relics_drafted])
+	if exp_wins < 4 or relics_drafted < 1:
 		all_pass = false
 	print("===================================================================")
 	quit(0 if all_pass else 1)

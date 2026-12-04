@@ -195,7 +195,7 @@ func _run_all() -> void:
 	_assert(main.state.scenario_id == "gale_altar" and main.state.bodies["hero_sol"].hp == 5 and main.state.flux == 3,
 		"Expedition: Rest & Reforge healed Sol (2->5) & boosted Stage 3 Starting Flux to 3!")
 
-	# 5. Developer Sandbox [F2] + New Brushes + CINDER_WICK + Bench
+	# 5. Developer Sandbox [F2] + New Brushes + CINDER_WICK + Right-Click Spawn Erase + Bench
 	var btn_sb: Button = main.get("btn_sandbox") as Button
 	btn_sb.button_pressed = true
 	await process_frame
@@ -203,6 +203,12 @@ func _run_all() -> void:
 	sb.call("_select_brush", {"cat": "BODY", "id": "GALE_PRIEST", "label": "敵·馭風祭司"})
 	_assert(sb.apply_brush(Vector2i(6, 6), MOUSE_BUTTON_LEFT), "Sandbox: Spawned GALE_PRIEST at (6,6)")
 	_assert(main.state.body_at(Vector2i(6, 6)).archetype == "GALE_PRIEST", "Sandbox: GALE_PRIEST persisted")
+	sb.call("_select_brush", {"cat": "BODY", "id": "SPAWN_ARSON", "label": "裂隙·縱火"})
+	_assert(sb.apply_brush(Vector2i(0, 0), MOUSE_BUTTON_LEFT) and main.state.find_pending_spawn_at(Vector2i(0, 0)) != null,
+		"Sandbox: Spawn portal painted at (0,0)")
+	sb.apply_brush(Vector2i(0, 0), MOUSE_BUTTON_RIGHT)
+	_assert(main.state.find_pending_spawn_at(Vector2i(0, 0)) == null,
+		"Sandbox: Right-click erase cleanly removed pending spawn portal at (0,0)")
 	var cb_wick: CheckBox = sb.relic_checks["CINDER_WICK"] as CheckBox
 	cb_wick.button_pressed = true
 	await process_frame
@@ -299,6 +305,25 @@ func _run_all() -> void:
 	_assert(not bv.fx_rings.is_empty(), "UI: Overload event populated transient fx_rings")
 	main.call("_on_undo")
 	_assert(bv.fx_rings.is_empty() and bv.floaters.is_empty(), "UI: Undo clears transient BoardView FX arrays")
+
+	# 7c. Team-Wide [L] Law Rewrite works from any living hero & Expedition Defeat offers Restart Expedition!
+	main.call("start_expedition")
+	await process_frame
+	main.state.sequence_rank = 6
+	main.state.flux = 2
+	main.selected_hero_id = "hero_vela" # Vela at (1,6); wall (5,5) is 5 tiles from Vela, 3 tiles from Sol (3,6)!
+	main.call("_set_mode", "REWRITE_LAW")
+	_assert(bv.valid_targets.has(Vector2i(5, 5)),
+		"UI: Team-wide [L] Law Rewrite highlights wall (5,5) within 4 tiles of Sol even while Vela is selected!")
+	main.state.game_status = "DEFEAT"
+	main.state.status_reason = "測試戰敗"
+	main.call("_refresh_ui")
+	await process_frame
+	var sec_btn: Button = main.get("btn_result_secondary") as Button
+	_assert(sec_btn != null and sec_btn.text.contains("重新開始遠征"),
+		"UI: Expedition Defeat modal offers Restart Expedition button cleanly")
+	main.call("_load_scenario", 0)
+	await process_frame
 
 	# 8. Compact Viewport / High UI-Scale Responsive Check (1280x720 effective viewport)
 	main.set_anchors_preset(Control.PRESET_TOP_LEFT)

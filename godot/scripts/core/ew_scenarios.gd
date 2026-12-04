@@ -183,6 +183,8 @@ static func _set_high(st: EWState, pos: Vector2i, mat: int = EWTypes.TerrainMate
 	t.kind = EWTypes.TerrainKind.FLOOR
 	t.elevation = 2
 	t.material = mat
+	if mat == EWTypes.TerrainMaterial.WOOD:
+		t.durability = 2
 
 
 static func _set_wood_bridge(st: EWState, pos: Vector2i) -> void:
@@ -224,6 +226,7 @@ static func _build_aqueduct_trial() -> EWState:
 	_set_wood_bridge(st, Vector2i(4, 2))
 	_set_high(st, Vector2i(6, 1), EWTypes.TerrainMaterial.WOOD)
 	_set_high(st, Vector2i(6, 2), EWTypes.TerrainMaterial.WOOD)
+	_set_high(st, Vector2i(6, 3), EWTypes.TerrainMaterial.WOOD)
 
 	_set_wall(st, Vector2i(3, 2))
 	_set_wall(st, Vector2i(5, 5))
@@ -241,7 +244,7 @@ static func _build_aqueduct_trial() -> EWState:
 
 	# Clean 3-enemy Turn 1 + Telegraphed Wave 2 (including Bridge Portal!) & Wave 3!
 	st.add_body(_make_knight("e_knight", Vector2i(4, 3), 7))
-	st.add_body(_make_sniper("e_sniper", Vector2i(6, 2), 4))
+	st.add_body(_make_sniper("e_sniper", Vector2i(6, 3), 4))
 	st.add_body(_make_hound("e_hound", Vector2i(3, 3), 5))
 	_add_spawn_portal(st, Vector2i(5, 4), "ARSONIST", "w2_arson", 1, 4)
 	_add_spawn_portal(st, Vector2i(4, 2), "STORM_HOUND", "w2_hound", 1, 5)

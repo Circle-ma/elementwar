@@ -135,7 +135,7 @@ static func get_skill_valid_targets(state: EWState, body_id: String, skill_id: S
 					if tb != null and EWState.is_magnetized(tb) and has_los(state, b.pos, p, false):
 						res.append(p)
 			elif skill_id == "IRON_SPIKE":
-				if dist >= 1 and dist <= max_r:
+				if dist >= 1 and dist <= max_r and has_los(state, b.pos, p, false):
 					var cell := state.cell_at(p)
 					if cell.terrain.kind != EWTypes.TerrainKind.WALL and cell.terrain.kind != EWTypes.TerrainKind.PIT and cell.body_id == "":
 						res.append(p)
@@ -143,7 +143,7 @@ static func get_skill_valid_targets(state: EWState, body_id: String, skill_id: S
 				if dist <= max_r and has_los(state, b.pos, p, false):
 					res.append(p)
 			else:
-				if dist >= 1 and dist <= max_r:
+				if dist >= 1 and dist <= max_r and has_los(state, b.pos, p, false):
 					var tk := state.cell_at(p).terrain.kind
 					if skill_id in ["VITRIOL_VIAL", "CINDER_SURGE", "RIME_SNAP"]:
 						res.append(p)
@@ -174,7 +174,7 @@ static func get_overwatch_valid_targets(state: EWState, body_id: String) -> Arra
 		for x in range(state.width):
 			var p := Vector2i(x, y)
 			var dist := EWTypes.manhattan(b.pos, p)
-			if dist < 1 or dist > max_r:
+			if dist < 1 or dist > max_r or not has_los(state, b.pos, p, false):
 				continue
 			var cell := state.cell_at(p)
 			if cell.terrain.kind == EWTypes.TerrainKind.WALL or cell.terrain.kind == EWTypes.TerrainKind.PIT:
@@ -299,35 +299,71 @@ static func find_magnetized_partner_on_axis(state: EWState, origin: Vector2i, se
 	return best
 
 
-static func _inactive_intent_preview(reason: String, origin: Vector2i, intent: EWState.EnemyIntent, eff_dmg: int, eff_force: int, weakened: bool) -> Dictionary:
+static func _inactive_intent_preview(
+	reason: String, origin: Vector2i, intent: EWState.EnemyIntent,
+	eff_dmg: int, eff_force: int, weakened: bool, weak_penalty: int = 0
+) -> Dictionary:
 	return {
 		"active": false, "reason": reason, "tiles": [], "origin": origin, "dir": intent.dir,
-		"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": weakened,
+		"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": weakened, "weak_penalty": weak_penalty,
 	}
+
+
+static func _compute_boss_magnet_pulls(state: EWState, boss: EWState.BodyEntity) -> Array[Dictionary]:
+	var pulls: Array[Dictionary] = []
+	for k in state.bodies.keys():
+		if k == boss.id:
+			continue
+		var mb: EWState.BodyEntity = state.bodies[k]
+		if mb.hp > 0 and EWState.get_body_traits(mb).has("METALLIC") and (mb.pos.x == boss.pos.x or mb.pos.y == boss.pos.y):
+			var pdir := EWTypes.vec_to_dir(boss.pos - mb.pos)
+			if pdir == EWTypes.Dir.NONE:
+				continue
+			var dv := EWTypes.dir_vec(pdir)
+			var dest := mb.pos
+			for _s in range(2):
+				var nxt := dest + dv
+				if not state.in_bounds(nxt) or state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.WALL or nxt == boss.pos:
+					break
+				dest = nxt
+				if state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.PIT or state.body_at(nxt) != null:
+					break
+			pulls.append({"body_id": mb.id, "from": mb.pos, "to": dest, "dir": pdir})
+	return pulls
+
+
+static func _compute_boss_oil_tiles(state: EWState, boss_pos: Vector2i) -> Array[Vector2i]:
+	var res: Array[Vector2i] = []
+	for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+		var op := boss_pos + EWTypes.dir_vec(d)
+		if state.in_bounds(op) and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.WALL and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.PIT:
+			res.append(op)
+	return res
 
 
 static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) -> Dictionary:
 	if intent.cancelled:
-		return _inactive_intent_preview(intent.cancel_reason, Vector2i(-1, -1), intent, intent.damage, intent.force, false)
+		return _inactive_intent_preview(intent.cancel_reason, Vector2i(-1, -1), intent, intent.damage, intent.force, false, 0)
 	if not state.bodies.has(intent.enemy_id):
-		return _inactive_intent_preview("已陣亡", Vector2i(-1, -1), intent, intent.damage, intent.force, false)
+		return _inactive_intent_preview("已陣亡", Vector2i(-1, -1), intent, intent.damage, intent.force, false, 0)
 	var enemy: EWState.BodyEntity = state.bodies[intent.enemy_id]
 	var weak_penalty := enemy.blight if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
 	var eff_dmg := maxi(0, intent.damage - weak_penalty)
 	var eff_force := maxi(0, intent.force - weak_penalty)
 	var is_weak := weak_penalty > 0
 	if enemy.hp <= 0:
-		return _inactive_intent_preview("已陣亡", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+		return _inactive_intent_preview("已陣亡", enemy.pos, intent, eff_dmg, eff_force, is_weak, weak_penalty)
 	if enemy.stunned:
-		return _inactive_intent_preview("麻痺中斷", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+		return _inactive_intent_preview("麻痺中斷", enemy.pos, intent, eff_dmg, eff_force, is_weak, weak_penalty)
 	if enemy.frozen:
-		return _inactive_intent_preview("凍結中斷", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+		return _inactive_intent_preview("凍結中斷", enemy.pos, intent, eff_dmg, eff_force, is_weak, weak_penalty)
 	if enemy.staggered and intent.kind != EWTypes.IntentKind.BOSS_MAGNET_SLAM and intent.kind != EWTypes.IntentKind.BOSS_VENT_ERUPTION:
-		return _inactive_intent_preview("踉蹌取消", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+		return _inactive_intent_preview("踉蹌取消", enemy.pos, intent, eff_dmg, eff_force, is_weak, weak_penalty)
 	if enemy.rooted and intent.kind == EWTypes.IntentKind.CHARGE:
-		return _inactive_intent_preview("凝脂定身無法衝鋒", enemy.pos, intent, eff_dmg, eff_force, is_weak)
+		return _inactive_intent_preview("凝脂定身無法衝鋒", enemy.pos, intent, eff_dmg, eff_force, is_weak, weak_penalty)
 
 	var tiles: Array[Vector2i] = []
+	var extra_fields: Dictionary = {}
 	match intent.kind:
 		EWTypes.IntentKind.MELEE_LINE:
 			var dv := EWTypes.dir_vec(intent.dir)
@@ -410,12 +446,14 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) 
 					if p != enemy.pos:
 						tiles.append(p)
 		EWTypes.IntentKind.BOSS_MAGNET_SLAM:
+			var pulls := _compute_boss_magnet_pulls(state, enemy)
 			if enemy.staggered:
 				return {
-					"active": false, "partial_pull": true,
-					"reason": "首領踉蹌：重錘破招(僅磁吸)", "tiles": [], "origin": enemy.pos, "dir": intent.dir,
-					"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": is_weak,
+					"active": false, "partial_pull": true, "pull_targets": pulls,
+					"reason": "首領踉蹌：重錘破招(仍會磁吸)", "tiles": [], "origin": enemy.pos, "dir": intent.dir,
+					"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": is_weak, "weak_penalty": weak_penalty,
 				}
+			extra_fields["pull_targets"] = pulls
 			for dy in range(-1, 2):
 				for dx in range(-1, 2):
 					if dx == 0 and dy == 0:
@@ -424,12 +462,14 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) 
 					if state.in_bounds(p) and state.cell_at(p).terrain.kind != EWTypes.TerrainKind.WALL:
 						tiles.append(p)
 		EWTypes.IntentKind.BOSS_VENT_ERUPTION:
+			var oil_tiles := _compute_boss_oil_tiles(state, enemy.pos)
 			if enemy.staggered:
 				return {
-					"active": false, "partial_vent": true,
-					"reason": "首領踉蹌：烈焰破招(僅噴油)", "tiles": [], "origin": enemy.pos, "dir": intent.dir,
-					"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": is_weak,
+					"active": false, "partial_vent": true, "oil_tiles": oil_tiles,
+					"reason": "首領踉蹌：烈焰破招(仍會噴油)", "tiles": [], "origin": enemy.pos, "dir": intent.dir,
+					"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": is_weak, "weak_penalty": weak_penalty,
 				}
+			extra_fields["oil_tiles"] = oil_tiles
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 				var dv := EWTypes.dir_vec(d)
 				for step_i in range(1, 3):
@@ -453,7 +493,10 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) 
 			if state.in_bounds(bp) and state.cell_at(bp).terrain.kind != EWTypes.TerrainKind.WALL and state.cell_at(bp).terrain.kind != EWTypes.TerrainKind.PIT:
 				tiles.append(bp)
 
-	return {
+	var out := {
 		"active": true, "reason": "", "tiles": tiles, "origin": enemy.pos, "dir": intent.dir,
-		"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": weak_penalty > 0,
+		"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": weak_penalty > 0, "weak_penalty": weak_penalty,
 	}
+	for ek in extra_fields.keys():
+		out[ek] = extra_fields[ek]
+	return out

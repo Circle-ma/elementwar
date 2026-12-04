@@ -109,6 +109,8 @@ static func _add_intent(
 	it.kind = kind
 	it.dir = dir
 	it.target_pos = target_pos
+	if st.bodies.has(enemy_id):
+		it.rel_offset = target_pos - st.bodies[enemy_id].pos
 	it.damage = dmg
 	it.force = force
 	it.range_tiles = rng

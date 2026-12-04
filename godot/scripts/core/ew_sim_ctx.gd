@@ -48,6 +48,16 @@ func enqueue(op: Dictionary) -> void:
 		queue.append(op)
 
 
+func reset_beat_throttle() -> void:
+	## Resets per-beat throttles between Beat 3 / Beat 4 / Advance Round inside END_TURN
+	## and preview_end_turn so atomic END_TURN stays 100% hash-equivalent to stepped beats.
+	reaction_flux_awarded = false
+	overloaded_tiles.clear()
+	flashover_tiles.clear()
+	primed_spark_tiles.clear()
+	queue_ops_run = 0
+
+
 func award_reaction_flux(tag: String, pos: Vector2i = Vector2i(-1, -1), grant_flux: bool = true) -> void:
 	major_tags[tag] = true
 	if not grant_flux or not EMERGENCE_FLUX_TAGS.has(tag):

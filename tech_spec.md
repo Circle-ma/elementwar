@@ -17,13 +17,13 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 內部模組嚴格按單向依賴分層（絕對禁止反向引用）：
 1. `ew_types.gd` (`EWTypes`)：基礎列舉、座標工具、**宣告式註冊表（`HEROES`, `RELICS`, `PROPS`, `SKILLS`, `ENEMIES`）**
 2. `ew_config.gd` (`EWConfig`)：隔離式平衡參數表（掛載於 `EWState`，禁止全局單例）
-3. `ew_state.gd` (`EWState`)：正規化四層網格、實體狀態、`SpawnTelegraph` 與**通用規則衍生查詢（零硬編碼）**
-4. `ew_sim_ctx.gd` (`EWSimCtx`)：因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥、`primed_spark_tiles`
-5. `ew_queries.gd` (`EWQueries`)：純唯讀查詢（攀爬尋路、高地射程 `+1`、Bresenham 視線、直線狙擊射線、導電/炭煙 BFS、磁力軸掃描、9 類意圖幾何預演）
-6. `ew_matter.gd` (`EWMatter`)：2×3 對稱物質相變、單槽沾染 (`WET`/`OILED`)、可組合熱震、力 2 炭煙閃爆 (`Flashover`)、電容蓄能與方向震飛型過載、蝕毒腐蝕與資料驅動建構子
-7. `ew_kinetics.gd` (`EWKinetics`)：三介質動勢 (`STRIKE`/`GUST`/`MAGNET`)、台階碰撞與高台墜傷 (`Drop Slam`)、冰油滑行、資料驅動碎裂、`Overwatch` 延時觸發
-8. `ew_turn.gd` (`EWTurn`)：Beat 3 四步快照脈搏、Beat 4 依序敵勢結算、回合交界延後清理與增援裂隙結算 (`resolve_pending_spawns`)
-9. `ew_ai.gd` (`EWAI`)：Beat 1 霜寒/定身移動結算與地形/深淵/延時符感知 Utility AI
+3. `ew_state.gd` (`EWState`)：正規化四層網格、實體狀態、`SpawnTelegraph`、完整雜湊 `compute_hash()`（含材質／水源／逆風鈴／封印物／意圖）、安全座標轉移 `move_body_coord()`（防護已移除實體殘留幽靈 `body_id`）與**通用規則衍生查詢（零硬編碼）**
+4. `ew_sim_ctx.gd` (`EWSimCtx`)：因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥、`primed_spark_tiles` 與跨拍重置 `reset_beat_throttle()`（確保單步 `WORLD_PULSE → ENEMY_EXEC → ADVANCE_ROUND` 與原子 `END_TURN` / `preview_end_turn` 位元級完全等價）
+5. `ew_queries.gd` (`EWQueries`)：純唯讀查詢（攀爬尋路、高地射程 `+1`、Bresenham 實心牆視線阻擋、直線狙擊射線、導電/炭煙 BFS、磁力軸掃描、全隊 4 格轉律範圍、9 類意圖幾何與首領 `pull_targets` / `oil_tiles` 誠實預演）
+6. `ew_matter.gd` (`EWMatter`)：2×3 對稱物質相變、單槽沾染 (`WET`/`OILED`)、可組合熱震（含 `WET` / `ICE` 冰面凍結與穿透炭煙施霜）、火油桶／水缸／冰塊統一碎裂載體 (`shatter_prop` / `_release_shatter_payload`)、力 2 炭煙閃爆 (`Flashover`)、電容蓄能與方向震飛型過載、蝕毒腐蝕與資料驅動建構子
+7. `ew_kinetics.gd` (`EWKinetics`)：三介質動勢 (`STRIKE`/`GUST`/`MAGNET`)、台階碰撞與高台穿甲墜傷 (`Drop Slam`)、冰油滑行、`apply_water_contact` 涉水接觸、`Overwatch` 延時觸發（`shatter_prop` 單向委派至 `EWMatter`）
+8. `ew_turn.gd` (`EWTurn`)：Beat 3 四步快照脈搏（下坡流水呼叫 `apply_water_contact`）、Beat 4 依序敵勢結算（含誠實單次 `CHANNEL_ARC` 放電與 `order` 節拍標記）、回合交界延後清理（含英雄 `chilled_rounds` 歸零）與增援裂隙結算 (`resolve_pending_spawns`)
+9. `ew_ai.gd` (`EWAI`)：Beat 1 霜寒/定身移動結算（含首回合初始化涉水／沾油與 `local_ctx` 事件支援）與高地射線／深淵／延時符／磁吸感知 Utility AI
 10. `ew_sim.gd` (`EWSim`)：嚴格 Beat FSM 守衛、FIFO 佇列排空、統一 1-Flux 速投觸媒、序列 8/7/6 指令派遣、湧現招式命名
 11. `ew_scenarios.gd` (`EWScenarios`)、`ew_campaign.gd` (`EWCampaign`) & `ew_tutorial.gd` (`EWTutorial`)：4 關三大氣候遠征戰役、6 個湧現試煉、6 堂互動教學與戰間封印物構築
 12. `ew_serializer.gd` (`EWSerializer`) & `ew_bot.gd` (`EWBot`)：Schema v5 無損 JSON 編解碼（相容 v3/v4）與 6 軸策略多樣性基準評測
@@ -72,19 +72,21 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 4. 對網內每格：點燃 `OIL` 地表與 `WOOD` 地形；非免疫單位受 `config.flashover_damage`（穿甲）與燃燒，若 `p != origin` 則入隊從 `origin` 向外施放**力 2 衝擊波（`config.flashover_force = 2`）**。
 5. 若 `VAPOR` 與 `SMOKE` 在 `place_air` 相遇，`VAPOR` 潤濕中和 `SMOKE`（安全消除炭煙威脅）。
 
-### 3.3 活體冰雕兩難（`FROZEN`）
-`FROST` 命中 `WET` 非霸體單位使其進入 `frozen = true`（跳過 Beat 4 並具 `BRITTLE + SLIPPERY`）。只要冰雕受到任何非 `BRITTLE_BURST` 的有效傷害（`raw > 0`），立刻碎冰解凍（`frozen = false`）並追加觸發一次 `trigger_brittle_burst`（`+brittle_burst_damage` 穿甲）。
+### 3.3 活體冰雕兩難（`FROZEN`）與可組合熱震
+`FROST` 命中 `WET` 或站於 `ICE`（密封冰面）上之非霸體單位皆使其進入 `frozen = true`（跳過 Beat 4 並具 `BRITTLE + SLIPPERY`）；對 `SMOKE` 施霜先將空域炭煙凝結為 `凝脂` 並繼續作用於下層單位。熱震（急冷↔急熱）採可組合設計：賦予 `brittle_rounds` 後不吞沒 `OILED` 油爆／定身或 `WET`/`ICE` 蒸霧／凍結。只要冰雕受到任何非 `BRITTLE_BURST`/`BLIGHT_DOT`/`CHALICE_CURSE` 的有效傷害（`raw > 0`），立刻碎冰解凍（`frozen = false`）並追加觸發一次 `trigger_brittle_burst`（`+brittle_burst_damage` 穿甲）。
 
-### 3.4 3D 高度幾何與液體守恆
+### 3.4 3D 高度幾何、物件載體與液體守恆
 - **移動成本**：`step_cost = 1 + (1 if STICKY) + (1 if next.elevation > cur.elevation)`。
-- **高地射程**：單位位於 `elevation >= 2` 且技能基礎射程 `>= 2` 時，有效射程 `+1`。
-- **推撞台階**：`push_body` 進入 `next.elevation > cur.elevation` 格時立即停止並呼叫 `resolve_wall_collision`。
-- **高台墜撞**：`push_body` 從 `prev_elev` 進入嚴格更低非深淵格（`next.elevation < prev_elev`）時，立即承受 `config.drop_slam_damage`（計護甲）並在具有 `BRITTLE` 時引爆碎甲爆發，隨後繼續剩餘滑行/步數！
-- **拍水守恆**：`STRIKE` 拍擊空 `WATER(0)` 時將水面移至鄰格並**清空原格**（除非原格為 `is_water_source`），杜絕無限複製。
+- **高地射程與視線**：單位位於 `elevation >= 2` 且技能基礎射程 `>= 2` 時，有效射程 `+1`；所有遠程技能與 `OVERWATCH` 皆經 `EWQueries.has_los(..., false)` 檢查實心牆遮擋（目標格本身為牆仍合法）。
+- **推撞台階與高台穿甲墜撞**：`push_body` 進入 `next.elevation > cur.elevation` 格時立即停止並呼叫 `resolve_wall_collision`；從 `prev_elev` 進入嚴格更低非深淵格（或木質高台 `durability == 2` 燃盡坍落）時，立即承受 `config.drop_slam_damage`（**`pierce = true` 穿甲重力傷**）並在具有 `BRITTLE` 時引爆碎甲爆發！
+- **物件統一載體與防幽靈座標**：`EWMatter.shatter_prop()` 必先置 `prop.hp = 0` 再 `remove_body()`，且 `handle_death()` 於非深淵死亡時統一呼叫 `_release_shatter_payload()`（`HEAT` 命中 `OIL_BARREL` 即時爆燃）；`EWState.move_body_coord()` 檢查 `bodies.has(b.id)` 杜絕已碎裂物件於骨牌碰撞後回寫幽靈 `body_id`。
+- **拍水守恆與液固分界**：`STRIKE` 拍擊空 `WATER(0)` 時將水面移至鄰格並**清空原格**（除非原格為 `is_water_source`）；`place_surface()` 僅推移**液態**表面（`phase == 0`），絕不把固態冰面推走；`BLAZE` 落於冰面時直接融冰湮滅為水霧並觸發封雷過載。
+- **雙錨定磁吸回退與誠實放電**：`apply_spark()` 的磁極相吸要求移動方非 `ANCHORED` 且雙方不免疫雷印（兩根錨定鐵柱相鄰時回退至一般導電網充能／過載）；`CHANNEL_ARC` 放電前先清空自身 `spark = 0` 並單次結算，尊重 `is_immune_spark` 與 `ABSORB_OVERLOAD_TO_FLUX`。
 
 ### 3.5 時序不變性修正（Beat 3 → Beat 4 → Round Transition → Next Beat 1）
-- **Beat 3.4**：結算縮放式 `blight * blight_pulse_damage` 毒傷、`GALVANIC_CHALICE` 潮濕自蝕、**活態氣候脈搏（FROST 積水結冰／ARID 積水蒸霧）**與溫帶／燥熱冰融化；**絕不遞減 `blight`、絕不清除 `temp = -1` / `chilled_rounds` / 敵方 `rooted`！**
-- **Beat 4**：敵人完整受到 `blight` 層數的 `-1..-2` 攻擊／推力虛弱與 `rooted` 禁衝鋒；全部敵人結算後統一清除 `stunned`、解凍與我方 `rooted`，保留敵方 `rooted` 與 `chilled_rounds` 至次輪 Beat 1，並遞減 `blight`、`brittle_rounds`、`coating_rounds`、`burning_rounds`、`temp_metallic_rounds` 與過期 `overwatch_traps`。
+- **Beat 3.3 / 3.4**：下坡水流透過 `EWKinetics.apply_water_contact()` 滅火並傳導雷蝕；Beat 3.4 結算縮放式 `blight * blight_pulse_damage` 毒傷、`GALVANIC_CHALICE` 潮濕自蝕、**活態氣候脈搏（FROST 積水結冰／ARID 積水蒸霧）**與溫帶／燥熱冰融化；**絕不遞減 `blight`、絕不清除 `temp = -1` / `chilled_rounds` / 敵方 `rooted`！**
+- **Beat 4**：敵人完整受到 `blight` 層數的 `-1..-2` 攻擊／推力虛弱與 `rooted` 禁衝鋒；全部敵人結算後統一清除 `stunned`、解凍與**非敵方（英雄）`rooted` 與 `chilled_rounds`**，僅保留敵方 `rooted` 與 `chilled_rounds` 至次輪 Beat 1，並遞減 `blight`、`brittle_rounds`、`coating_rounds`、`burning_rounds`、`temp_metallic_rounds` 與過期 `overwatch_traps`。
+- **原子 vs 分步等價**：`END_TURN` 與 `preview_end_turn()` 在 Beat 3 → Beat 4 → `ADVANCE_ROUND` 之間呼叫 `ctx.reset_beat_throttle()`，確保多拍各賺 1 靈能與連鎖節流和 UI 分步執行保持 100% 位元級一致。
 - **次輪 Beat 1 (`EWAI.generate_telegraphs`)**：敵人移動預算正確讀取 `rooted`（`0` 移動力）與 `chilled_rounds > 0`（`-2` 移動力），沿途逐步檢查 `Overwatch` 延時符攔截；移動結束後僅清除移動前既有的 `rooted` / `chilled_rounds`（保留本拍剛觸發的新減益）。
 
 ---
@@ -100,7 +102,7 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 6. **有界資源**：`flux`, `armor`, `spark`, `blight`, `hp`, `catalysts_left` 皆在合法上下界內。
 7. **平地液體靜止**：全平地執行 `WORLD_PULSE` 後液體不偏移。
 8. **嚴格確定性與純函式性**：`simulate()` 不修改輸入 `state`，重複執行 Hash 100% 相同。
-9. **無永暈／永凍／永定鎖**：Beat 4 結束後全場 `frozen == false && stunned == false` 且英雄 `rooted == false`；敵方既有 `rooted` 必於次輪 Beat 1 後清除。
+9. **無永暈／永凍／永定／永寒鎖**：Beat 4 結束後全場 `frozen == false && stunned == false` 且英雄 `rooted == false && chilled_rounds == 0`；敵方既有 `rooted` 與 `chilled_rounds` 必於次輪 Beat 1 後清除。
 10. **可終止性**：任何指令在 `MAX_CASCADE_DEPTH (16)` 與 `MAX_QUEUE_OPS (64)` 內終止。
 11. **合法 Beat FSM**：`state.beat` 恆為合法 4 拍之一。
 12. **單槽沾染互斥**：`coating` 為單一列舉值且與 `coating_rounds` 合法匹配。

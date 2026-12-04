@@ -35,13 +35,13 @@
 
 1. `ew_types.gd` (`EWTypes`) — Enums + single declarative registries (`HEROES`, `ENEMIES`, `PROPS`, `RELICS`, `SKILLS`, `BIOME_*`).
 2. `ew_config.gd` (`EWConfig`) — Per-state balance table attached to `EWState.config` (never global singletons).
-3. `ew_state.gd` (`EWState`) — 4-layer grid (`terrain`, `surface`, `air`, `body_id`), `SpawnTelegraph`, `overwatch_traps`, and derived trait queries (`get_*_traits()`, `get_effective_coating()`, `has_relic_hook()`).
-4. `ew_sim_ctx.gd` (`EWSimCtx`) — Ephemeral event log, bounded FIFO queue (`MAX_QUEUE_OPS=64`), single-action Flux throttle, and `primed_spark_tiles` (prevents 1-click self-overload).
-5. `ew_queries.gd` (`EWQueries`) — Pure read-only queries (BFS movement, high-ground range `+1`, Bresenham LOS, cardinal Sniper rays, conductive/smoke BFS, intent previews).
-6. `ew_matter.gd` (`EWMatter`) — 2×3 Water/Oil phase transitions, composable Thermal Shock, Flashover (Force-2), Capacitance & directional Overload, Blight, and declarative entity constructors (`create_hero_from_def`, `create_enemy_from_def`, `create_prop_from_def`).
-7. `ew_kinetics.gd` (`EWKinetics`) — FIFO queue drain, 3 impulse media (`STRIKE`/`GUST`/`MAGNET`), elevation ledge/drop slams, ice/oil sliding, shatter payloads, Overwatch triggers.
-8. `ew_turn.gd` (`EWTurn`) — Beat 3 4-step snapshot pulse, Beat 4 ordered enemy intents, end-of-round cleanup, and telegraphed Spawn Portal resolution (`resolve_pending_spawns`).
-9. `ew_ai.gd` (`EWAI`) — Beat 1 movement (preserving `chilled_rounds` `-2 MP` & `rooted`) and terrain/pit/Overwatch-aware Utility AI.
+3. `ew_state.gd` (`EWState`) — 4-layer grid (`terrain`, `surface`, `air`, `body_id`), `SpawnTelegraph`, `overwatch_traps`, full-fidelity `compute_hash()`, orphan-safe `move_body_coord()`, and derived trait queries (`get_*_traits()`, `get_effective_coating()`, `has_relic_hook()`).
+4. `ew_sim_ctx.gd` (`EWSimCtx`) — Ephemeral event log, bounded FIFO queue (`MAX_QUEUE_OPS=64`), single-action Flux throttle, `primed_spark_tiles` (prevents 1-click self-overload), and `reset_beat_throttle()` (keeps atomic `END_TURN` / `preview_end_turn()` bit-exact with stepped beats).
+5. `ew_queries.gd` (`EWQueries`) — Pure read-only queries (BFS movement, high-ground range `+1`, Bresenham LOS on ranged skills/Overwatch, cardinal Sniper rays, conductive/smoke BFS, team-wide 4-tile Law Rewrite targets, honest intent & Boss `pull_targets`/`oil_tiles` previews).
+6. `ew_matter.gd` (`EWMatter`) — 2×3 Water/Oil phase transitions, composable Thermal Shock (incl. Frost-on-Ice & Smoke pass-through), Flashover (Force-2), Capacitance & directional Overload, Blight, canonical `shatter_prop()` / `_release_shatter_payload()` (sets `hp = 0` before `remove_body()`), and declarative entity constructors (`create_hero_from_def`, `create_enemy_from_def`, `create_prop_from_def`).
+7. `ew_kinetics.gd` (`EWKinetics`) — FIFO queue drain, 3 impulse media (`STRIKE`/`GUST`/`MAGNET`), elevation ledge & piercing `DROP_SLAM`, ice/oil sliding, `apply_water_contact()`, Overwatch triggers (delegates `shatter_prop()` cleanly to `EWMatter`).
+8. `ew_turn.gd` (`EWTurn`) — Beat 3 4-step snapshot pulse (downhill `apply_water_contact`), Beat 4 ordered enemy intents (honest single-pass `CHANNEL_ARC`, staggered `order` tags), end-of-round cleanup (clears hero `chilled_rounds`), and telegraphed Spawn Portal resolution (`resolve_pending_spawns`).
+9. `ew_ai.gd` (`EWAI`) — Beat 1 movement (preserving enemy `chilled_rounds` `-2 MP` & `rooted`, initializing Round 1 surface contact via `local_ctx`) and terrain/LOS/pit/Overwatch/magnet-aware Utility AI.
 10. `ew_sim.gd` (`EWSim`) — Pure deterministic facade: `EWSim.simulate(orig_state, cmd) -> Dictionary`.
 11. `ew_scenarios.gd` (`EWScenarios`), `ew_campaign.gd` (`EWCampaign`), `ew_tutorial.gd` (`EWTutorial`) — 4 campaign stages (`TEMPERATE` / `ARID` / `FROST`), 6 puzzles, 6 interactive lessons.
 12. `ew_serializer.gd` (`EWSerializer`) & `ew_bot.gd` (`EWBot`) — Schema v5 JSON codec, ASCII board renderer (`to_ascii`), and 6-axis anti-monoculture telemetry.
@@ -51,7 +51,8 @@
 - **Pure Simulation**: `EWSim.simulate(state, cmd)` must never mutate `state`, use RNG, or call UI/SceneTree APIs.
 - **Single Source of Truth**: Never hardcode relic IDs, enemy stats, or hero presets in `ew_matter.gd` / `ew_state.gd` / `ew_tutorial.gd`; define in `EWTypes` and query via `EWState.get_*()`.
 - **Strict Beat FSM**: `Beat.PLAYER` accepts hero actions / `WORLD_PULSE` / `END_TURN`; `PULSE` accepts `ENEMY_EXEC`; `ENEMY_EXEC` accepts `ADVANCE_ROUND`.
-- **Typed GDScript 4.7**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`); Godot 4.7 fails headless load on Variant inference warnings. Pass `gdlint` (`godot/.gdlintrc`).
+- **Typed GDScript 4.7 & Size Hygiene**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`); Godot 4.7 fails headless load on Variant inference warnings. Pass `gdlint` (`godot/.gdlintrc`: `max-file-lines: 1600`, `max-line-length: 160`); keep pure UI text formatting inside `EWInspectorFormatter` rather than bloating `MainController`.
+- **Prop & Entity Removal Hygiene**: Any removal path (`handle_death`, `shatter_prop`, `melts_to_water`, `resolve_pit_fall`) MUST set `body.hp = 0` before `state.remove_body(body.id)` so downstream collision loops never re-push removed entities.
 
 ---
 
@@ -71,8 +72,9 @@ Use `./tools/ew_dev.sh cli` (runs with `--no-header` for pipeable JSON/ASCII out
 ./tools/ew_dev.sh cli --mode=schema
 ./tools/ew_dev.sh cli --mode=list
 
-# 2. Inspect any level in ASCII or JSON (+ legal moves, skills, catalysts, flux_shift, overwatch, law_rewrite)
+# 2. Inspect any scenario, tutorial lesson, or custom level in ASCII or JSON (+ accurate legal moves/skills/catalysts/flux_shift/overwatch/law_rewrite; filters stunned/frozen/rooted heroes)
 ./tools/ew_dev.sh cli --mode=inspect --level=aqueduct_trial --ascii
+./tools/ew_dev.sh cli --mode=inspect --level=tut_02_beats --ascii
 ./tools/ew_dev.sh cli --mode=inspect --level=res://levels/bridge_ambush.json
 
 # 3. Validate or create a custom JSON level, or run serializer roundtrip smoke checks

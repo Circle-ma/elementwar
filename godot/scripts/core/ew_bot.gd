@@ -205,7 +205,8 @@ static func _run_systemic_free_prep(st: EWState, metrics: Dictionary) -> EWState
 			var tb := st.body_at(tp)
 			var is_sp := st.find_pending_spawn_at(tp) != null
 			if cat_id == "IRON_SPIKE":
-				if is_sp and tb == null and st.flux >= 2:
+				var should_block_sp := st.max_rounds > 0 or not st.get_enemies().is_empty()
+				if should_block_sp and is_sp and tb == null and st.flux >= 2:
 					best_cmd = {"type": "SKILL", "body_id": hb.id, "skill_id": cat_id, "target": tp, "dir": EWTypes.Dir.E}
 					best_sc = 32.0
 					break
@@ -408,13 +409,17 @@ static func _evaluate_tactical_delta(before: EWState, after: EWState, res: Dicti
 	if res.get("chain_name", "") != "":
 		score += 12.0
 
+	var want_spawn_block := after.max_rounds > 0 or not after.get_enemies().is_empty()
 	for sp in after.pending_spawns:
 		if after.in_bounds(sp.pos):
 			if after.cell_at(sp.pos).terrain.kind == EWTypes.TerrainKind.PIT and before.cell_at(sp.pos).terrain.kind != EWTypes.TerrainKind.PIT:
 				score += 55.0
 			elif after.body_at(sp.pos) != null and before.body_at(sp.pos) == null:
 				var blk := after.body_at(sp.pos)
-				score += 36.0 if blk.faction == EWTypes.Faction.ENEMY else (24.0 if blk.faction == EWTypes.Faction.PROP else 14.0)
+				if want_spawn_block:
+					score += 36.0 if blk.faction == EWTypes.Faction.ENEMY else (24.0 if blk.faction == EWTypes.Faction.PROP else 14.0)
+				else:
+					score -= 18.0
 
 	for h in after.get_heroes():
 		var c := after.cell_at(h.pos)

@@ -4,6 +4,7 @@ extends RefCounted
 ## ELEMENT WARS v5 - 4-Stage Expedition Campaign Manager
 ## Handles Sequence 9 -> 8 -> 7 -> 6 promotion, meaningful HP carry-over, and varied double-edged Relic draft.
 
+const META_PATH: String = "user://ew_campaign_meta.json"
 const STAGES: Array[String] = [
 	"aqueduct_trial",
 	"oil_bridge_ambush",
@@ -24,6 +25,7 @@ var active: bool = false
 var stage_index: int = 0
 var run_counter: int = 0
 var bonus_starting_flux: int = 0
+var total_rounds: int = 0
 var hero_hp: Dictionary = {} # hero_id -> int
 var hero_relics: Dictionary = {} # hero_id -> Array[String]
 
@@ -32,13 +34,33 @@ func start_new(seed_offset: int = -1) -> EWState:
 	active = true
 	stage_index = 0
 	bonus_starting_flux = 0
+	total_rounds = 0
 	if seed_offset >= 0:
 		run_counter = seed_offset
 	else:
-		run_counter += 1
+		run_counter = _load_run_counter() + 1
+		_save_run_counter(run_counter)
 	hero_hp = {"hero_kael": 7, "hero_vela": 5, "hero_sol": 6}
 	hero_relics = {"hero_kael": [], "hero_vela": [], "hero_sol": []}
 	return build_current_stage_state()
+
+
+static func _load_run_counter() -> int:
+	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(META_PATH):
+		return 0
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(META_PATH))
+	if parsed is Dictionary:
+		return int(parsed.get("run_counter", 0))
+	return 0
+
+
+static func _save_run_counter(val: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var f := FileAccess.open(META_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify({"run_counter": val}))
+		f.close()
 
 
 func is_final_stage() -> bool:
@@ -112,12 +134,13 @@ func build_current_stage_state() -> EWState:
 
 
 func advance_after_victory(won_state: EWState, chosen_relic_id: String, recipient_hero_id: String) -> EWState:
-	# Expedition Risk-Reward Dilemma:
-	# - Claim a Double-Edged Relic: +1 HP recovery (fallen revive at 2 HP), equip chosen relic
-	# - Rest & Reforge (chosen_relic_id == ""): skip relic curse -> +3 HP recovery (fallen revive at 3 HP) & +1 Starting Flux next stage!
+	# Expedition Risk-Reward Dilemma (calibrated so Relic buildcraft is genuinely appealing!):
+	# - Claim a Double-Edged Relic: +2 HP recovery (fallen revive at 3 HP), equip chosen relic
+	# - Rest & Reforge (chosen_relic_id == ""): skip relic curse -> +3 HP recovery (fallen revive at 4 HP) & +1 Starting Flux next stage!
+	total_rounds += maxi(1, won_state.round)
 	var claiming_relic := chosen_relic_id != "" and EWTypes.RELICS.has(chosen_relic_id) and hero_relics.has(recipient_hero_id)
-	var heal_amt := 1 if claiming_relic else 3
-	var revive_hp := 2 if claiming_relic else 3
+	var heal_amt := 2 if claiming_relic else 3
+	var revive_hp := 3 if claiming_relic else 4
 	for hid in ["hero_kael", "hero_vela", "hero_sol"]:
 		if won_state.bodies.has(hid):
 			var hb: EWState.BodyEntity = won_state.bodies[hid]

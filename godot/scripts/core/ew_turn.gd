@@ -94,6 +94,7 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 		if state.wind != EWTypes.Dir.NONE:
 			var cand := old_p + EWTypes.dir_vec(state.wind)
 			if not state.in_bounds(cand):
+				ctx.emit("AIR_FADE", {"pos": old_p, "text": "雲霧吹散"})
 				continue
 			elif state.cell_at(cand).terrain.kind == EWTypes.TerrainKind.WALL:
 				dst = old_p
@@ -152,8 +153,11 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 			EWMatter.place_surface(ctx, tp, surf, EWTypes.vec_to_dir(tp - fp))
 			var tb := state.body_at(tp)
 			if tb != null:
-				var coat := EWTypes.Coating.WET if surf.substance == EWTypes.Substance.WATER else EWTypes.Coating.OILED
-				EWMatter.set_body_coating(tb, coat, state.config.coating_duration)
+				if surf.substance == EWTypes.Substance.WATER:
+					var active_w := state.cell_at(tp).surface
+					EWKinetics.apply_water_contact(ctx, tb, active_w if active_w != null else surf, tp)
+				else:
+					EWMatter.set_body_coating(tb, EWTypes.Coating.OILED, state.config.coating_duration)
 		ctx.emit("FLOW", {"from": fp, "to": tp})
 	EWKinetics.drain_queue(ctx)
 
@@ -253,7 +257,7 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 		var eff_force := maxi(0, intent.force - weak_penalty)
 		var tiles: Array = prev["tiles"]
 
-		ctx.emit("ENEMY_ACT", {"body_id": enemy.id, "pos": enemy.pos, "tiles": tiles, "desc": intent.desc})
+		ctx.emit("ENEMY_ACT", {"body_id": enemy.id, "order": intent.order, "pos": enemy.pos, "tiles": tiles, "desc": intent.desc})
 
 		match intent.kind:
 			EWTypes.IntentKind.MELEE_LINE:
@@ -333,11 +337,30 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 					EWMatter.apply_thermal(ctx, tpos, +1)
 
 			EWTypes.IntentKind.CHANNEL_ARC:
-				EWMatter.apply_spark(ctx, enemy.pos)
+				# Discharge stored Beat-1 charge along conductive network (never self-overloads!)
+				enemy.spark = 0
+				ctx.emit("SPARK_CHARGE", {"pos": enemy.pos, "tiles": tiles, "text": "蓄雷放電！"})
 				for tpos in tiles:
+					var tc := state.cell_at(tpos)
+					if tc.surface != null and EWState.get_surface_traits(tc.surface).has("CONDUCTIVE"):
+						tc.surface.spark = 1
+					if tc.air != null and tc.air.kind == EWTypes.AirKind.VAPOR:
+						tc.air.spark = 1
 					var victim := state.body_at(tpos)
-					if victim != null and victim.id != enemy.id and eff_dmg > 0:
-						EWMatter.apply_damage(ctx, victim, eff_dmg, true, "CHANNEL_ARC")
+					if victim != null and victim.id != enemy.id:
+						if EWState.is_immune_spark(victim):
+							ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "絕緣免疫"})
+							continue
+						if EWState.has_relic_hook(victim, "ABSORB_OVERLOAD_TO_FLUX"):
+							ctx.award_reaction_flux("OVERLOAD", tpos, true)
+							ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "避雷鎧吸收！"})
+							continue
+						if victim.faction == EWTypes.Faction.ENEMY:
+							ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
+						if eff_dmg > 0:
+							EWMatter.apply_damage(ctx, victim, eff_dmg, true, "CHANNEL_ARC")
+						if victim.hp > 0 and EWState.get_body_traits(victim).has("CONDUCTIVE"):
+							victim.spark = 1
 
 			EWTypes.IntentKind.BOSS_MAGNET_SLAM:
 				var axial_metals: Array[EWState.BodyEntity] = []
@@ -432,9 +455,11 @@ static func end_of_round_cleanup(ctx: EWSimCtx) -> void:
 	for b: EWState.BodyEntity in state.bodies.values():
 		var c := state.cell_at(b.pos)
 		b.stunned = false
-		# Keep enemy.rooted alive into next Beat 1 so Wax Root truly enforces 0 MP movement!
+		# Keep enemy.rooted & enemy.chilled_rounds alive into next Beat 1; clear non-enemy!
 		if b.faction != EWTypes.Faction.ENEMY:
 			b.rooted = false
+			if b.chilled_rounds > 0:
+				b.chilled_rounds = maxi(0, b.chilled_rounds - 1)
 		if b.staggered:
 			b.staggered = false
 			b.stagger_immune_rounds = state.config.boss_stagger_immunity
