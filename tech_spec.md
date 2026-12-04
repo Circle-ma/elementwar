@@ -37,7 +37,7 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 - `Coating`: `NONE (0)` / `WET (1)` / `OILED (2)` —— 單槽互斥體表沾染。
 - `Verb`: `HEAT` / `FROST` / `SPARK` / `BLIGHT` —— 用於駐留 2 輪 `overwatch_traps` 延時符預埋。
 - `LawKind`: `CONDUCTIVE` / `BRITTLE` / `METALLIC` —— 用於序列 6 轉律（英雄 4 格範圍）。
-- `AmbientTemp`: `TEMPERATE`（冰 3 脈衝/燃料 2）、`FROST`（永冰/燃料 1）、`ARID`（冰 1 脈衝/燃料 +1）。
+- `AmbientTemp`: `TEMPERATE`（冰 3 脈衝/燃料 2）、`FROST`（永冰/燃料 -1/Beat 3 靜止積水結冰）、`ARID`（冰 1 脈衝/燃料 +1/Beat 3 非水源積水蒸發為水霧）。
 - `IntentKind`: 全 9 類（含 `BUILD_WALL` 與雙態王 `BOSS_VENT_ERUPTION`；`RANGED_SNIPE` 採嚴格四向射線）。
 - `SpawnTelegraph`: `pos`, `archetype`, `id`, `hp_override`, `rounds_until` —— 預告增援裂隙，於 `ADVANCE_ROUND` 結算堵門穿甲壓傷／燒橋墜淵／延時伏擊。
 - `BodyEntity` 關鍵欄位：
@@ -82,10 +82,10 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 - **高台墜撞**：`push_body` 從 `prev_elev` 進入嚴格更低非深淵格（`next.elevation < prev_elev`）時，立即承受 `config.drop_slam_damage`（計護甲）並在具有 `BRITTLE` 時引爆碎甲爆發，隨後繼續剩餘滑行/步數！
 - **拍水守恆**：`STRIKE` 拍擊空 `WATER(0)` 時將水面移至鄰格並**清空原格**（除非原格為 `is_water_source`），杜絕無限複製。
 
-### 3.5 時序不變性修正（Beat 3 → Beat 4 → Round Transition）
-- **Beat 3.4**：**只**結算 `blight` 毒傷、`GALVANIC_CHALICE` 潮濕自蝕與溫帶冰融化；**絕不遞減 `blight`、絕不清除 `temp = -1` / `chilled_rounds`！**
-- **Beat 4**：敵人完整受到 `blight > 0` 的 `-1` 攻擊／推力虛弱與 `rooted` 禁衝鋒；全部敵人結算後統一清除 `stunned`、`rooted`、解凍，並遞減 `blight`、`brittle_rounds`、`coating_rounds`、`burning_rounds`、`temp_metallic_rounds` 與過期 `overwatch_traps`。
-- **次輪 Beat 1 (`EWAI.generate_telegraphs`)**：敵人移動預算正確讀取 `chilled_rounds > 0`（`-2` 移動力），移動結束後才將 `chilled_rounds` 歸零。
+### 3.5 時序不變性修正（Beat 3 → Beat 4 → Round Transition → Next Beat 1）
+- **Beat 3.4**：結算縮放式 `blight * blight_pulse_damage` 毒傷、`GALVANIC_CHALICE` 潮濕自蝕、**活態氣候脈搏（FROST 積水結冰／ARID 積水蒸霧）**與溫帶／燥熱冰融化；**絕不遞減 `blight`、絕不清除 `temp = -1` / `chilled_rounds` / 敵方 `rooted`！**
+- **Beat 4**：敵人完整受到 `blight` 層數的 `-1..-2` 攻擊／推力虛弱與 `rooted` 禁衝鋒；全部敵人結算後統一清除 `stunned`、解凍與我方 `rooted`，保留敵方 `rooted` 與 `chilled_rounds` 至次輪 Beat 1，並遞減 `blight`、`brittle_rounds`、`coating_rounds`、`burning_rounds`、`temp_metallic_rounds` 與過期 `overwatch_traps`。
+- **次輪 Beat 1 (`EWAI.generate_telegraphs`)**：敵人移動預算正確讀取 `rooted`（`0` 移動力）與 `chilled_rounds > 0`（`-2` 移動力），沿途逐步檢查 `Overwatch` 延時符攔截；移動結束後僅清除移動前既有的 `rooted` / `chilled_rounds`（保留本拍剛觸發的新減益）。
 
 ---
 
@@ -100,7 +100,7 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 6. **有界資源**：`flux`, `armor`, `spark`, `blight`, `hp`, `catalysts_left` 皆在合法上下界內。
 7. **平地液體靜止**：全平地執行 `WORLD_PULSE` 後液體不偏移。
 8. **嚴格確定性與純函式性**：`simulate()` 不修改輸入 `state`，重複執行 Hash 100% 相同。
-9. **無永暈／永凍鎖**：Beat 4 結束後全場 `frozen == false && stunned == false && rooted == false`。
+9. **無永暈／永凍／永定鎖**：Beat 4 結束後全場 `frozen == false && stunned == false` 且英雄 `rooted == false`；敵方既有 `rooted` 必於次輪 Beat 1 後清除。
 10. **可終止性**：任何指令在 `MAX_CASCADE_DEPTH (16)` 與 `MAX_QUEUE_OPS (64)` 內終止。
 11. **合法 Beat FSM**：`state.beat` 恆為合法 4 拍之一。
 12. **單槽沾染互斥**：`coating` 為單一列舉值且與 `coating_rounds` 合法匹配。

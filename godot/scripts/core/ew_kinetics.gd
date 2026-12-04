@@ -78,8 +78,7 @@ static func apply_impulse(ctx: EWSimCtx, pos: Vector2i, dir: int, force: int, me
 				var is_oiled := EWState.get_effective_coating(b) == EWTypes.Coating.OILED
 				if is_light or is_oiled:
 					var pushed: Dictionary = {}
-					var gf := force if EWState.extra_push_distance(b) > 0 else 1
-					push_body(ctx, b, dir, gf, medium, pushed)
+					push_body(ctx, b, dir, force, medium, pushed)
 
 		EWTypes.ImpulseMedium.MAGNET:
 			var b := state.body_at(pos)
@@ -186,7 +185,10 @@ static func push_body(ctx: EWSimCtx, body: EWState.BodyEntity, dir: int, force: 
 
 	pushed_set[body.id] = true
 	var steps_left := (adj_force - 1) if (eff_w == EWTypes.WeightClass.HEAVY and not treat_light) else adj_force
-	var sliding := oiled_slip and not EWState.is_immune_slip(body)
+	if oiled_slip and not EWState.is_immune_slip(body):
+		steps_left += 1
+		ctx.major_tags["SLIDE"] = true
+	var sliding := (on_slip and not EWState.is_immune_slip(body)) or body.frozen
 	var origin := body.pos
 	var trail: Array[Vector2i] = [origin]
 	var max_iters := maxi(state.width, state.height)
@@ -250,7 +252,7 @@ static func push_body(ctx: EWSimCtx, body: EWState.BodyEntity, dir: int, force: 
 			sliding = false
 			steps_left = 0
 			ctx.emit("STATUS", {"pos": next_pos, "body_id": body.id, "text": "黏脂煞停"})
-		elif (s_traits.has("SLIPPERY") and not EWState.is_immune_slip(body)) or body.frozen or EWState.get_effective_coating(body) == EWTypes.Coating.OILED:
+		elif (s_traits.has("SLIPPERY") and not EWState.is_immune_slip(body)) or body.frozen:
 			sliding = true
 			ctx.major_tags["SLIDE"] = true
 		else:
@@ -260,7 +262,7 @@ static func push_body(ctx: EWSimCtx, body: EWState.BodyEntity, dir: int, force: 
 
 
 static func _resolve_drop_slam(ctx: EWSimCtx, body: EWState.BodyEntity, pos: Vector2i) -> void:
-	ctx.award_reaction_flux("DROP_SLAM", pos)
+	ctx.award_reaction_flux("DROP_SLAM", pos, body.faction == EWTypes.Faction.ENEMY)
 	ctx.emit("DROP_SLAM", {"pos": pos, "body_id": body.id, "text": "高台墜撞！"})
 	if ctx.state.config.drop_slam_damage > 0:
 		EWMatter.apply_damage(ctx, body, ctx.state.config.drop_slam_damage, false, "DROP_SLAM", false)
@@ -362,8 +364,12 @@ static func resolve_pit_fall(ctx: EWSimCtx, body: EWState.BodyEntity, safe_fallb
 			var rescue := _find_nearest_safe_tile(ctx.state, pit_pos, safe_fallback)
 			ctx.state.move_body_coord(body, rescue)
 	else:
-		ctx.award_reaction_flux("PIT_KILL", pit_pos)
-		ctx.emit("PIT_KILL", {"pos": pit_pos, "body_id": body.id, "text": "墜入深淵！"})
+		var is_enemy := body.faction == EWTypes.Faction.ENEMY
+		if is_enemy:
+			ctx.award_reaction_flux("PIT_KILL", pit_pos, true)
+			ctx.emit("PIT_KILL", {"pos": pit_pos, "body_id": body.id, "text": "墜入深淵！"})
+		else:
+			ctx.emit("DEATH", {"pos": pit_pos, "body_id": body.id, "name": body.display_name, "source": "PIT_FALL", "text": body.display_name + "墜淵！"})
 		body.hp = 0
 		ctx.state.remove_body(body.id)
 
@@ -428,7 +434,7 @@ static func check_overwatch_trigger(ctx: EWSimCtx, body: EWState.BodyEntity, pos
 	var verb := int(trap.get("verb", EWTypes.Verb.SPARK))
 	var caster_id: String = String(trap.get("caster_id", ""))
 	var caster: EWState.BodyEntity = ctx.state.bodies.get(caster_id, null)
-	ctx.award_reaction_flux("OVERWATCH_HIT", pos)
+	ctx.major_tags["OVERWATCH_HIT"] = true
 	ctx.emit("OVERWATCH_TRIGGER", {
 		"pos": pos, "body_id": body.id, "verb": verb,
 		"text": "延時符觸發[%s]！" % EWTypes.VERB_NAMES[verb]

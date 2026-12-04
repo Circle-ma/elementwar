@@ -44,7 +44,7 @@ static func trigger_brittle_burst(ctx: EWSimCtx, target: EWState.BodyEntity) -> 
 	target.brittle_rounds = 0
 	target.frozen = false
 	var bdmg := ctx.state.config.brittle_burst_damage
-	ctx.award_reaction_flux("BRITTLE_BURST", target.pos)
+	ctx.award_reaction_flux("BRITTLE_BURST", target.pos, target.faction == EWTypes.Faction.ENEMY)
 	ctx.emit("BRITTLE_BURST", {"pos": target.pos, "body_id": target.id, "text": "碎甲爆發 -%d！" % bdmg})
 	if bdmg > 0:
 		apply_damage(ctx, target, bdmg, true, "BRITTLE_BURST", false)
@@ -204,18 +204,18 @@ static func apply_thermal(ctx: EWSimCtx, pos: Vector2i, delta: int) -> void:
 					b.burning_rounds = 0
 					b.temp = 0
 					b.brittle_rounds = state.config.brittle_duration
-					ctx.award_reaction_flux("THERMAL_SHOCK", pos)
+					ctx.award_reaction_flux("THERMAL_SHOCK", pos, b.faction == EWTypes.Faction.ENEMY)
 					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "冷雨滅火·熱震易碎！"})
 				if a.blight == 1 and not EWState.is_immune_blight(b) and EWState.get_body_traits(b).has("ORGANIC"):
 					b.blight = mini(EWTypes.MAX_BLIGHT, b.blight + 1)
-					ctx.award_reaction_flux("CONDENSE_BLIGHT", pos)
+					ctx.award_reaction_flux("CONDENSE_BLIGHT", pos, b.faction == EWTypes.Faction.ENEMY)
 					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "毒雨侵蝕"})
 				elif a.blight == 0 and b.blight > 0:
 					b.blight -= 1
 					rain_blight = 1
 					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "淨雨沖洗蝕印"})
 			if a.spark == 1:
-				ctx.award_reaction_flux("CONDENSE_SPARK", pos)
+				ctx.major_tags["CONDENSE_SPARK"] = true
 				trigger_overload(ctx, pos, true)
 			var rain_surf := EWState.SurfaceLayer.new()
 			rain_surf.substance = EWTypes.Substance.WATER
@@ -312,7 +312,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 	var is_shock := (delta == +1 and is_cold) or (delta == -1 and is_hot)
 	if is_shock:
 		body.brittle_rounds = state.config.brittle_duration
-		ctx.award_reaction_flux("THERMAL_SHOCK", pos)
+		ctx.award_reaction_flux("THERMAL_SHOCK", pos, body.faction == EWTypes.Faction.ENEMY)
 		ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "熱震·易碎！"})
 		if delta == +1 and was_frozen:
 			body.frozen = false
@@ -323,6 +323,8 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 			_emit_smoke(ctx, pos)
 		body.temp = 0
 		body.chilled_rounds = 0
+		if delta == +1:
+			body.rooted = false
 		if not was_frozen and eff_coat == EWTypes.Coating.OILED and body.hp > 0:
 			if delta == +1:
 				set_body_coating(body, EWTypes.Coating.NONE, 0)
@@ -331,7 +333,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 					if state.config.oil_flare_damage > 0:
 						apply_damage(ctx, body, state.config.oil_flare_damage, true, "OIL_FLARE")
 				_emit_smoke(ctx, pos)
-				ctx.award_reaction_flux("OIL_FLARE", pos)
+				ctx.award_reaction_flux("OIL_FLARE", pos, body.faction == EWTypes.Faction.ENEMY)
 				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "熱震油爆！"})
 			elif delta == -1:
 				set_body_coating(body, EWTypes.Coating.NONE, 0)
@@ -340,7 +342,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 				wax_s.substance = EWTypes.Substance.OIL
 				wax_s.phase = -1
 				place_surface(ctx, pos, wax_s, EWTypes.Dir.NONE)
-				ctx.award_reaction_flux("WAX_ROOT", pos)
+				ctx.award_reaction_flux("WAX_ROOT", pos, body.faction == EWTypes.Faction.ENEMY)
 				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "熱震凝脂定身！"})
 		return
 
@@ -359,7 +361,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 				if state.config.oil_flare_damage > 0:
 					apply_damage(ctx, body, state.config.oil_flare_damage, true, "OIL_FLARE")
 			_emit_smoke(ctx, pos)
-			ctx.award_reaction_flux("OIL_FLARE", pos)
+			ctx.award_reaction_flux("OIL_FLARE", pos, body.faction == EWTypes.Faction.ENEMY)
 			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "油火爆燃！"})
 		else:
 			if b_traits.has("ORGANIC") and state.config.heat_direct_damage > 0:
@@ -376,13 +378,13 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 				body.brittle_rounds = state.config.brittle_duration
 				if body.stagger_immune_rounds <= 0:
 					body.staggered = true
-					ctx.award_reaction_flux("FREEZE", pos)
+					ctx.award_reaction_flux("FREEZE", pos, body.faction == EWTypes.Faction.ENEMY)
 					ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "首領踉蹌·易碎！"})
 				else:
 					ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "霸體抗踉蹌·易碎"})
 			else:
 				body.frozen = true
-				ctx.award_reaction_flux("FREEZE", pos)
+				ctx.award_reaction_flux("FREEZE", pos, body.faction == EWTypes.Faction.ENEMY)
 				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "活體冰雕凍結！"})
 		elif eff_coat == EWTypes.Coating.OILED:
 			set_body_coating(body, EWTypes.Coating.NONE, 0)
@@ -391,7 +393,7 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 			wax.substance = EWTypes.Substance.OIL
 			wax.phase = -1
 			place_surface(ctx, pos, wax, EWTypes.Dir.NONE)
-			ctx.award_reaction_flux("WAX_ROOT", pos)
+			ctx.award_reaction_flux("WAX_ROOT", pos, body.faction == EWTypes.Faction.ENEMY)
 			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "凝脂纏足定身！"})
 		else:
 			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "text": "霜寒(-2移)"})
@@ -408,7 +410,6 @@ static func _apply_thermal_to_surface(ctx: EWSimCtx, pos: Vector2i, cell: EWStat
 				s.spark = 0
 				ctx.emit("PHASE_SHIFT", {"pos": pos, "text": "融冰"})
 				if sealed_spark == 1:
-					ctx.award_reaction_flux("OVERLOAD", pos)
 					trigger_overload(ctx, pos, true)
 			elif s.phase == 0:
 				var sp := s.spark
@@ -453,11 +454,15 @@ static func trigger_flashover(ctx: EWSimCtx, origin: Vector2i) -> void:
 		return
 	ctx.cascade_depth += 1
 
+	var has_enemy := false
 	for p in smoke_net:
 		ctx.flashover_tiles["%d,%d" % [p.x, p.y]] = true
 		state.cell_at(p).air = null
+		var chk_b := state.body_at(p)
+		if chk_b != null and chk_b.faction == EWTypes.Faction.ENEMY and not EWState.has_relic_immunity(chk_b, "FLASHOVER"):
+			has_enemy = true
 
-	ctx.award_reaction_flux("FLASHOVER", origin)
+	ctx.award_reaction_flux("FLASHOVER", origin, has_enemy)
 	ctx.emit("FLASHOVER", {"pos": origin, "tiles": smoke_net, "text": "炭煙閃爆！"})
 
 	for p in smoke_net:
@@ -549,7 +554,7 @@ static func place_surface(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.Surfac
 		var b := state.body_at(pos)
 		if b != null and state.config.blaze_flare_damage > 0 and not EWState.has_relic_immunity(b, "BURN"):
 			apply_damage(ctx, b, state.config.blaze_flare_damage, true, "BLAZE_FLARE")
-		ctx.award_reaction_flux("OIL_FLARE", pos)
+		ctx.award_reaction_flux("OIL_FLARE", pos, b != null and b.faction == EWTypes.Faction.ENEMY)
 		ctx.emit("PHASE_SHIFT", {"pos": pos, "text": "油火爆燃！"})
 		return
 
@@ -588,7 +593,6 @@ static func place_air(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.AirLayer) 
 		existing.lifespan = state.config.vapor_lifespan
 		if existing.spark == 1 and incoming.spark == 1:
 			existing.spark = 0
-			ctx.award_reaction_flux("OVERLOAD", pos)
 			trigger_overload(ctx, pos, true)
 		else:
 			existing.spark = existing.spark | incoming.spark
@@ -618,7 +622,8 @@ static func apply_spark(ctx: EWSimCtx, origin: Vector2i) -> void:
 			var mover: EWState.BodyEntity = body if score_body <= score_partner else partner
 			var anchor: EWState.BodyEntity = partner if mover.id == body.id else body
 			var snap_dir := EWTypes.vec_to_dir(anchor.pos - mover.pos)
-			ctx.award_reaction_flux("MAGNET_SNAP", anchor.pos)
+			var involves_enemy := (body.faction == EWTypes.Faction.ENEMY or partner.faction == EWTypes.Faction.ENEMY)
+			ctx.award_reaction_flux("MAGNET_SNAP", anchor.pos, involves_enemy)
 			ctx.emit("MAGNET_SNAP", {"from": mover.pos, "to": anchor.pos, "body_id": mover.id, "text": "磁極相吸！"})
 			ctx.enqueue({
 				"op": "IMPULSE", "pos": mover.pos, "dir": snap_dir,
@@ -687,7 +692,14 @@ static func trigger_overload(ctx: EWSimCtx, origin: Vector2i, force_origin: bool
 	if force_origin and not network.has(origin):
 		network.push_front(origin)
 
-	ctx.award_reaction_flux("OVERLOAD", origin)
+	var has_enemy := false
+	for p in network:
+		var chk_b := state.body_at(p)
+		if chk_b != null and chk_b.faction == EWTypes.Faction.ENEMY and not EWState.is_immune_spark(chk_b):
+			has_enemy = true
+			break
+
+	ctx.award_reaction_flux("OVERLOAD", origin, has_enemy)
 	ctx.emit("OVERLOAD", {"pos": origin, "tiles": network, "text": "雷網過載！"})
 
 	for p in network:
@@ -711,10 +723,11 @@ static func trigger_overload(ctx: EWSimCtx, origin: Vector2i, force_origin: bool
 		if tb == null or EWState.is_immune_spark(tb):
 			continue
 		if EWState.has_relic_hook(tb, "ABSORB_OVERLOAD_TO_FLUX"):
-			if state.flux < state.config.max_flux:
-				state.flux += 1
-				ctx.flux_earned += 1
-			ctx.emit("STATUS", {"pos": p, "body_id": tb.id, "text": "避雷鎧吸收(+1靈能)"})
+			if has_enemy or state.beat == EWTypes.Beat.ENEMY_EXEC:
+				ctx.award_reaction_flux("OVERLOAD", p, true)
+				ctx.emit("STATUS", {"pos": p, "body_id": tb.id, "text": "避雷鎧吸收！"})
+			else:
+				ctx.emit("STATUS", {"pos": p, "body_id": tb.id, "text": "避雷鎧絕緣"})
 			continue
 		cancel_channeling(ctx, tb.id)
 		if state.config.overload_damage > 0:
@@ -776,8 +789,13 @@ static func apply_blight(ctx: EWSimCtx, pos: Vector2i, caster: EWState.BodyEntit
 			ctx.major_tags["CORRODE_BREAK"] = true
 			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "腐蝕易碎！"})
 		if tr.has("ORGANIC"):
+			var prev_bl := b.blight
 			b.blight = mini(EWTypes.MAX_BLIGHT, b.blight + 1)
-			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "蝕毒虛弱"})
+			if b.blight >= EWTypes.MAX_BLIGHT and prev_bl < EWTypes.MAX_BLIGHT:
+				ctx.award_reaction_flux("BLIGHT_OVERDOSE", pos, b.faction == EWTypes.Faction.ENEMY)
+				ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "劇毒蝕衰(層2)！"})
+			else:
+				ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "蝕毒虛弱(層%d)" % b.blight})
 		if EWState.has_relic_hook(caster, "GALVANIC_CORROSION") and tr.has("METALLIC"):
 			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "銹雷聖杯·原電池充雷！"})
 			apply_spark(ctx, pos)

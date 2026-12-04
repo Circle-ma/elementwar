@@ -15,9 +15,9 @@ const EMERGENCE_FLUX_TAGS: Dictionary = {
 	"OIL_FLARE": true,
 	"CONDENSE_SPARK": true,
 	"CONDENSE_BLIGHT": true,
+	"BLIGHT_OVERDOSE": true,
 	"PIT_KILL": true,
 	"FRIENDLY_FIRE": true,
-	"OVERWATCH_HIT": true,
 	"DROP_SLAM": true,
 	"SPAWN_BLOCK": true,
 }
@@ -48,9 +48,9 @@ func enqueue(op: Dictionary) -> void:
 		queue.append(op)
 
 
-func award_reaction_flux(tag: String, pos: Vector2i = Vector2i(-1, -1)) -> void:
+func award_reaction_flux(tag: String, pos: Vector2i = Vector2i(-1, -1), grant_flux: bool = true) -> void:
 	major_tags[tag] = true
-	if not EMERGENCE_FLUX_TAGS.has(tag):
+	if not grant_flux or not EMERGENCE_FLUX_TAGS.has(tag):
 		return
 	if not reaction_flux_awarded:
 		reaction_flux_awarded = true

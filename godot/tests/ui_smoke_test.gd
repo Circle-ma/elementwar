@@ -117,16 +117,26 @@ func _run_all() -> void:
 
 	main.call("_set_mode", "REWRITE_LAW")
 	_assert(not bv.valid_targets.is_empty(), "UI: Sequence 6 Law Rewrite highlights valid targets")
-	main.state.bodies["hero_kael"].relic_ids.append_array(["CHIME_WIND", "VOLT_CROWN", "CINDER_WICK"])
+	main.state.bodies["hero_kael"].relic_ids.append_array(["CONTRA_CHIME", "LIGHTNING_PLATE", "CINDER_WICK"])
 	main.call("_refresh_ui")
 	await process_frame
 	_assert_layout_fits(main, "seq6_3relics_chime", float(vw), float(vh))
 	main.call("_on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
 	_assert(main.state.law_rewrite_used, "UI: Law Rewrite executed cleanly")
 
-	# Test Drag-to-Aim signal flow + hover SURFACE preview on Water Flask
+	# Verify dynamic direction UX: un-empowered RIME_SNAP hides drag-aim; empowered VITRIOL_VIAL enables it!
 	main.state.bodies["hero_vela"].acted_this_turn = false
+	main.state.flux = 2
 	main.selected_hero_id = "hero_vela"
+	main.call("_set_mode", "SKILL", "RIME_SNAP")
+	_assert(not bv.drag_aim_enabled, "UI: Un-empowered 1-tile RIME_SNAP disables fake Drag-to-Aim")
+	main.call("_set_mode", "SKILL", "VITRIOL_VIAL")
+	main.set("empower_on", true)
+	main.board_view.drag_aim_enabled = EWQueries.skill_needs_dir("VITRIOL_VIAL", true)
+	_assert(bv.drag_aim_enabled, "UI: Empowered VITRIOL_VIAL enables directional splash Drag-to-Aim")
+	main.set("empower_on", false)
+
+	# Test Drag-to-Aim signal flow + hover SURFACE preview on 1-Flux Quick Catalyst Water Flask
 	main.call("_set_mode", "SKILL", "WATER_FLASK")
 	_assert(bv.drag_aim_enabled, "UI: Drag-to-Aim enabled for directional skill")
 	bv.hovered_tile = Vector2i(2, 5)
@@ -138,11 +148,13 @@ func _run_all() -> void:
 	_assert(has_wf_surface, "UI: WATER_FLASK hover preview surfaces splash tile visuals")
 	_assert(main.lbl_tile_info.text.contains("💡") or main.lbl_tile_info.text.contains("座標"),
 		"UI: Tile inspector populates clear contextual readout")
+	var flux_before_cat: int = main.state.flux
 	bv.tile_drag_aimed.emit(Vector2i(2, 5), EWTypes.Dir.S)
 	_assert(int(main.get("chosen_dir")) == EWTypes.Dir.S, "UI: Drag-to-Aim updated chosen_dir to S")
 	bv.tile_drag_released.emit(Vector2i(2, 5), EWTypes.Dir.S)
-	_assert(main.state.bodies["hero_vela"].catalyst_used_this_turn and not main.state.bodies["hero_vela"].acted_this_turn,
-		"UI: Drag release committed FREE-ACTION WATER_FLASK without consuming Main Action!")
+	var vela_after: EWState.BodyEntity = main.state.bodies["hero_vela"]
+	_assert(vela_after.catalyst_used_this_turn and not vela_after.acted_this_turn and main.state.flux == flux_before_cat - 1,
+		"UI: Drag release committed 1-Flux Quick WATER_FLASK without consuming Main Action!")
 
 	# Test End Turn Button Hover Preview (Combined Beat 3 + Beat 4)
 	main.set("end_turn_hovered", true)
@@ -155,16 +167,29 @@ func _run_all() -> void:
 	main.set("end_turn_hovered", false)
 	main.call("_update_hover_preview")
 
-	# Simulate Stage 1 Victory -> Relic Draft Modal -> Stage 2!
+	# Simulate Stage 1 Victory -> Relic Draft Modal -> Stage 2 (verify relic ACTUALLY equipped!)
 	main.state.game_status = "VICTORY"
 	main.call("_refresh_ui")
 	await process_frame
 	var camp_ov: PanelContainer = main.get("campaign_overlay") as PanelContainer
 	_assert(camp_ov.visible, "Expedition: Inter-stage Relic Draft modal opened on Victory")
+	var drafted_id: String = String(main.get("selected_draft_relic"))
 	main.call("_on_confirm_campaign_draft")
 	await process_frame
 	_assert(main.state.scenario_id == "oil_bridge_ambush" and main.state.sequence_rank == 8,
 		"Expedition: Advanced to Stage 2 oil_bridge_ambush at Sequence 8")
+	_assert(main.state.bodies["hero_kael"].relic_ids.has(drafted_id),
+		"Expedition: Drafted relic %s ACTUALLY equipped on hero_kael in Stage 2!" % drafted_id)
+
+	# Simulate Stage 2 Victory -> Rest & Reforge -> Stage 3 (+3 HP & +1 Starting Flux!)
+	main.state.bodies["hero_sol"].hp = 2
+	main.state.game_status = "VICTORY"
+	main.call("_refresh_ui")
+	await process_frame
+	main.call("_on_campaign_rest")
+	await process_frame
+	_assert(main.state.scenario_id == "gale_altar" and main.state.bodies["hero_sol"].hp == 5 and main.state.flux == 3,
+		"Expedition: Rest & Reforge healed Sol (2->5) & boosted Stage 3 Starting Flux to 3!")
 
 	# 5. Developer Sandbox [F2] + New Brushes + CINDER_WICK + Bench
 	var btn_sb: Button = main.get("btn_sandbox") as Button
@@ -240,10 +265,12 @@ func _run_all() -> void:
 		"Tutorial 6 UI: Overwatch halted charging knight & Graduation modal appeared!")
 	tut_ui.hide_complete()
 
-	# 7. Scenario Switch & Epoch Guard
+	# 7. Scenario Switch, Puzzle Hidden Hint & Epoch Guard
 	main.call("_exit_tutorial_mode")
 	main.call("_load_scenario", 4) # puzzle_thunder_ice
 	await process_frame
+	_assert(main.btn_hint_toggle.visible and not main.lbl_hint.visible,
+		"UI: Puzzle hides spoiler solution hint behind toggle button by default")
 	var prev_epoch: int = int(main.get("session_epoch"))
 	main.call("_on_end_turn")
 	await create_timer(0.1).timeout

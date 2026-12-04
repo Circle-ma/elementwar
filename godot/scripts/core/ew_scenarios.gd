@@ -196,7 +196,7 @@ static func _build_aqueduct_trial() -> EWState:
 	st.scenario_id = "aqueduct_trial"
 	st.scenario_title = "戰役 1：蓄水迴廊"
 	st.objective_text = "殲滅全波次敵軍（或堅守 5 回合），並保護水晶導管不被摧毀"
-	st.hint_text = "提示：觸媒瓶皆為免費準備技！可堵住紅色增援裂隙、燒斷裂隙木橋、或用 1 發雷電引爆蓄電獵犬！"
+	st.hint_text = "提示：速投觸媒 [C] 耗 1 靈能免主行動！先借地形或逆電反噬蓄電獵犬賺取靈能，肉身/推敵堵門更可延遲增援並回饋靈能！"
 	st.max_rounds = 5
 	st.require_objective_alive = true
 	st.sequence_rank = 8
@@ -261,8 +261,8 @@ static func _build_oil_bridge_ambush() -> EWState:
 	st.init_empty(8, 8)
 	st.scenario_id = "oil_bridge_ambush"
 	st.scenario_title = "戰役 2：煉油斷橋"
-	st.objective_text = "殲滅全部波次！善用【燥熱氣候(火燃更久)】、炭煙閃爆(力2震飛重甲)與燒橋墜敵"
-	st.hint_text = "提示：免費火油瓶＋熾熱湧可單輪點火生煙；對炭煙施熱或雷可觸發力2閃爆震飛重甲！燒斷木橋可讓橋上增援直接墜淵！"
+	st.objective_text = "殲滅全部波次！善用【燥熱氣候(水蒸成霧·火燃更久)】、炭煙閃爆(力2震飛重甲)與燒橋墜敵"
+	st.hint_text = "提示：燥熱氣候會於 Beat 3 將非水源積水蒸發為水霧！[C] 火油瓶(1靈免動)＋熾熱湧可單輪鋪場，對炭煙施熱/雷觸發力2閃爆！"
 	st.sequence_rank = 8
 	st.ambient_temp = EWTypes.AmbientTemp.ARID
 	st.wind = EWTypes.Dir.N
@@ -321,8 +321,10 @@ static func _build_gale_altar() -> EWState:
 	st.init_empty(8, 8)
 	st.scenario_id = "gale_altar"
 	st.scenario_title = "戰役 3：風嘯祭壇"
-	st.objective_text = "擊潰馭風祭司與祭壇守軍！【凜冬氣候】冰面永不融化，善用免費 [T] 延時符伏擊增援裂隙！"
-	st.hint_text = "提示：序列7 [T] 延時符僅耗1靈能、不佔主行動且駐留2輪！埋在敵方增援裂隙或衝鋒路徑可即時攔截！"
+	st.objective_text = "守護祭壇水晶 5 回合（或殲滅全波守軍）！【凜冬永冰】善用 [T] 延時符與凝脂定身控場！"
+	st.hint_text = "提示：凜冬氣候會於 Beat 3 將靜止積水自動凍成永冰！守護 (3,6) 水晶導管，並用 [T] 延時符封鎖空地與裂隙！"
+	st.max_rounds = 5
+	st.require_objective_alive = true
 	st.sequence_rank = 7
 	st.ambient_temp = EWTypes.AmbientTemp.FROST
 	st.wind = EWTypes.Dir.W
@@ -343,6 +345,7 @@ static func _build_gale_altar() -> EWState:
 	_put_oil(st, Vector2i(5, 3))
 	_put_oil(st, Vector2i(5, 5))
 
+	st.add_body(make_prop("CONDUIT", "altar_conduit", Vector2i(3, 6)))
 	st.add_body(make_prop("IRON_PILLAR", "pillar_w", Vector2i(3, 2)))
 	st.add_body(make_prop("OIL_BARREL", "barrel_altar", Vector2i(4, 2)))
 
@@ -379,7 +382,7 @@ static func _build_boss_furnace() -> EWState:
 	st.scenario_id = "boss_furnace"
 	st.scenario_title = "戰役 4：深淵磁爐守望者"
 	st.objective_text = "擊破雙態首領深淵磁爐守望者（HP 16, 甲 2, 霸體）與護衛波次！"
-	st.hint_text = "提示：首領奇數輪【磁吸重錘】、偶數輪【熔爐噴油＋四向烈焰】！活用 [L] 4格轉律、[T] 延時符與增援堵門反制！"
+	st.hint_text = "提示：燥熱氣候會蒸發積水成霧並延長烈焰！首領奇數輪【磁吸重錘】、偶數輪【噴油烈焰】；善用 [L] 轉律、[T] 伏擊與肉身堵門！"
 	st.sequence_rank = 6
 	st.ambient_temp = EWTypes.AmbientTemp.ARID
 	st.wind = EWTypes.Dir.N

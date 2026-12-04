@@ -21,6 +21,8 @@ static func generate_telegraphs(state: EWState, ctx: EWSimCtx = null) -> void:
 	for enemy in enemies:
 		if not state.bodies.has(enemy.id) or enemy.hp <= 0:
 			continue
+		var had_rooted := enemy.rooted
+		var had_chill := enemy.chilled_rounds > 0
 		var reach := EWQueries.get_reachable_tiles(state, enemy.id)
 		var best := _choose_move_and_intent(state, enemy, reach)
 		var dst: Vector2i = best["pos"]
@@ -29,26 +31,35 @@ static func generate_telegraphs(state: EWState, ctx: EWSimCtx = null) -> void:
 				var path: Array = reach[dst]
 				for step_pos: Vector2i in path:
 					state.move_body_coord(enemy, step_pos)
+					if EWKinetics.check_overwatch_trigger(ctx, enemy, step_pos):
+						EWKinetics.drain_queue(ctx)
+						if not state.bodies.has(enemy.id) or enemy.hp <= 0 or enemy.frozen or enemy.stunned or enemy.rooted or enemy.pos != step_pos:
+							break
 					EWKinetics.apply_step_on_tile(ctx, enemy, step_pos)
 					EWKinetics.drain_queue(ctx)
-					if enemy.hp <= 0:
+					if not state.bodies.has(enemy.id) or enemy.hp <= 0 or enemy.frozen or enemy.stunned or enemy.rooted or enemy.pos != step_pos:
 						break
 			else:
 				state.move_body_coord(enemy, dst)
 
-		# Chill (-2 MP) has now taken effect during Beat 1 movement; clear it cleanly
+		# Clear only pre-existing Beat 1 Chill/Root (preserve fresh debuffs applied by Beat 1 Overwatch!)
 		if state.bodies.has(enemy.id) and enemy.hp > 0:
-			if enemy.chilled_rounds > 0:
+			if had_rooted:
+				enemy.rooted = false
+			if had_chill and enemy.chilled_rounds > 0:
 				enemy.chilled_rounds = maxi(0, enemy.chilled_rounds - 1)
 				if enemy.chilled_rounds == 0 and enemy.temp == -1:
 					enemy.temp = 0
 			var intent: EWState.EnemyIntent = best["intent"]
+			if enemy.pos != dst:
+				var re_best := _choose_move_and_intent(state, enemy, {})
+				intent = re_best["intent"]
 			if intent != null:
 				intent.order = order_idx
 				order_idx += 1
 				state.intents.append(intent)
 				# Storm Hound actively charges itself when locking CHANNEL_ARC (hijackable by 1 Spark!)
-				if intent.kind == EWTypes.IntentKind.CHANNEL_ARC and not EWState.is_immune_spark(enemy):
+				if intent.kind == EWTypes.IntentKind.CHANNEL_ARC and not EWState.is_immune_spark(enemy) and not enemy.frozen and not enemy.stunned:
 					enemy.spark = 1
 
 
@@ -124,18 +135,30 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 			var np := pos + EWTypes.dir_vec(d)
 			if state.in_bounds(np) and state.cell_at(np).terrain.kind == EWTypes.TerrainKind.PIT:
-				score -= 9
+				var pit_pen := 3 if (enemy.archetype == "SNIPER" and c.terrain.elevation >= 2) else 9
+				score -= pit_pen
 
 	var min_d := 99
+	var obj_d := 99
+	var axis_aligned := false
 	for t in targets:
-		min_d = mini(min_d, EWTypes.manhattan(pos, t.pos))
+		var md := EWTypes.manhattan(pos, t.pos)
+		min_d = mini(min_d, md)
+		if t.is_objective:
+			obj_d = mini(obj_d, md)
+		if (pos.x == t.pos.x or pos.y == t.pos.y) and EWQueries.has_los(state, pos, t.pos, false):
+			axis_aligned = true
 	if enemy.archetype == "SNIPER":
 		if c.terrain.elevation >= 2:
-			score += 14
+			score += 6
+		if axis_aligned:
+			score += 10
 		if min_d >= 3 and min_d <= 5:
-			score += 12
+			score += 8
 		elif min_d <= 1:
 			score -= 15
+		if obj_d < 99:
+			score -= obj_d * 2
 	elif enemy.archetype == "GALE_PRIEST":
 		if c.terrain.elevation >= 2:
 			score += 8
@@ -143,6 +166,8 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 			score += 10
 	else:
 		score -= min_d * 5
+		if obj_d < 99:
+			score -= obj_d * 3
 	return score
 
 
@@ -313,6 +338,8 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 						if nc.terrain.kind == EWTypes.TerrainKind.PIT:
 							score -= 35
 					var nb := state.body_at(np)
+					if is_light_or_oil and tb_here.faction == EWTypes.Faction.HERO and nb != null:
+						score += 16
 					if nb != null and (nb.faction == EWTypes.Faction.HERO or nb.is_objective):
 						var pc := state.cell_at(p)
 						if (pc.surface != null and pc.surface.substance == EWTypes.Substance.OIL and pc.surface.phase == 1) or pc.air != null:
@@ -328,6 +355,43 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 								score += 16
 							elif ab.faction == EWTypes.Faction.ENEMY and ab.id != enemy.id and ab.archetype != "SNIPER":
 								score -= 12
+
+	# Directional tie-breaker: prevent blind Dir.N void shots & backwards Knight charges!
+	var nearest_t: EWState.BodyEntity = null
+	var nearest_d := 999
+	var sum_to_t := Vector2i.ZERO
+	for b in state.bodies.values():
+		if (b.faction == EWTypes.Faction.HERO or b.is_objective) and b.hp > 0:
+			sum_to_t += (b.pos - cand_pos)
+			var md := EWTypes.manhattan(cand_pos, b.pos)
+			if md < nearest_d:
+				nearest_d = md
+				nearest_t = b
+	if nearest_t != null and intent.dir != EWTypes.Dir.NONE:
+		var dv := EWTypes.dir_vec(intent.dir)
+		var to_t := nearest_t.pos - cand_pos
+		var dot := to_t.x * dv.x + to_t.y * dv.y
+		var grp_dot := sum_to_t.x * dv.x + sum_to_t.y * dv.y
+		if intent.kind == EWTypes.IntentKind.CHARGE:
+			var c_tiles: Array = prev["tiles"]
+			if c_tiles.is_empty():
+				score -= 25
+			else:
+				var end_p: Vector2i = c_tiles[c_tiles.size() - 1]
+				if state.cell_at(end_p).terrain.kind == EWTypes.TerrainKind.PIT:
+					score -= 65
+				elif score <= 0:
+					score += (nearest_d - EWTypes.manhattan(end_p, nearest_t.pos)) * 4
+		elif intent.kind == EWTypes.IntentKind.RANGED_SNIPE:
+			var s_tiles: Array = prev["tiles"]
+			if s_tiles.is_empty():
+				score -= 20
+			elif score <= 0:
+				score += (4 if grp_dot > 0 else (-4 if grp_dot < 0 else 0)) + mini(2, s_tiles.size())
+		elif intent.kind == EWTypes.IntentKind.MELEE_LINE and score <= 0:
+			score += 3 if dot > 0 else -3
+		elif intent.kind == EWTypes.IntentKind.WIND_SHIFT and score == 0:
+			score += 2 if grp_dot > 0 else -1
 
 	if swapped:
 		state.move_body_coord(enemy, orig_pos)

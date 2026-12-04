@@ -50,6 +50,7 @@ func _init() -> void:
 	_test_surface_displacement_and_water_blaze()
 	_test_intuition_and_edge_hardening()
 	_test_v5_first_principles_upgrades()
+	_test_adversarial_exploit_regressions()
 	_end_section()
 
 	_begin_section("TIER 3: 六大招牌湧現劇本")
@@ -389,15 +390,15 @@ func _test_oiled_coating_triad() -> void:
 	_assert(st2.bodies["k_wax"].rooted and not EWQueries.compute_intent_preview(st2, st2.intents[0])["active"],
 		"Oiled Triad: FROST triggered Wax Root & cancelled CHARGE intent!")
 
-	# 3. OILED Heavy unit slides on Force 1 Shove!
+	# 3. OILED Heavy unit ignores weight & skids +1 tile on Force 1 Shove (without infinite dry-stone slide!)
 	var st3 := EWState.new(); st3.init_empty(7, 5)
 	var k3 := EWScenarios._make_knight("k_slp", Vector2i(3, 2), 7)
 	k3.coating = EWTypes.Coating.OILED; k3.coating_rounds = 2
 	st3.add_body(k3)
 	st3.add_body(EWScenarios._make_sol(Vector2i(2, 2)))
 	st3 = EWSim.simulate(st3, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 2)})["state"]
-	_assert(st3.bodies["k_slp"].pos == Vector2i(6, 2) and st3.bodies["k_slp"].hp == 7,
-		"Oiled Triad: OILED Heavy Knight ignored weight & slid on Force 1 push to wall (6,2)!")
+	_assert(st3.bodies["k_slp"].pos == Vector2i(5, 2) and st3.bodies["k_slp"].hp == 7,
+		"Oiled Triad: OILED Heavy Knight ignored weight & skidded 1+1=2 tiles to (5,2) without infinite dry-stone slide!")
 
 
 func _test_elevation_ledge_drop_and_range() -> void:
@@ -663,6 +664,7 @@ func _test_intuition_and_edge_hardening() -> void:
 	var p_bl := EWQueries.compute_intent_preview(st_bl, it_bl)
 	_assert(bool(p_bl["weakened"]) and int(p_bl["eff_damage"]) == 2 and int(p_bl["eff_force"]) == 1,
 		"UI/Preview: Blight reports weakened=true, eff_damage=2, eff_force=1")
+	st_bl.flux = 1
 	var r_wf := EWSim.simulate(st_bl, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "WATER_FLASK", "target": Vector2i(2, 3), "dir": EWTypes.Dir.E})
 	var surf_ev := 0
 	for ev: Dictionary in r_wf["events"]:
@@ -769,7 +771,7 @@ func _test_flat_ground_liquid_invariance() -> void:
 
 
 func _test_surface_displacement_and_water_blaze() -> void:
-	var st := EWState.new(); st.init_empty(6, 6)
+	var st := EWState.new(); st.init_empty(6, 6); st.flux = 1
 	st.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
 	EWScenarios._put_oil(st, Vector2i(2, 2))
 	var cmd := {"type": "SKILL", "body_id": "hero_vela", "skill_id": "WATER_FLASK", "target": Vector2i(2, 2), "dir": EWTypes.Dir.E}
@@ -779,20 +781,24 @@ func _test_surface_displacement_and_water_blaze() -> void:
 
 
 func _test_v5_first_principles_upgrades() -> void:
-	# 1. Free-Action Catalyst self-combo (0 Action, 0 Flux, max 1/turn per hero!)
+	# 1. Unified 1-Flux Quick-Prep Catalyst self-combo (0 Action, 1 Flux, max 1/turn per hero!)
 	var st := EWState.new(); st.init_empty(6, 6); st.flux = 0
 	st.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
 	st.add_body(EWScenarios._make_knight("k_cat", Vector2i(3, 2), 7))
+	var r_cat_no_flux := EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "OIL_CASK", "target": Vector2i(3, 2), "dir": EWTypes.Dir.E})
+	_assert(not r_cat_no_flux["valid"], "Unified Flux: Rejects Quick Catalyst at 0 Flux!")
+	st.flux = 1
 	var r_cat := EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "OIL_CASK", "target": Vector2i(3, 2), "dir": EWTypes.Dir.E})
 	var sol_c: EWState.BodyEntity = r_cat["state"].bodies["hero_sol"]
-	_assert(r_cat["valid"] and not sol_c.acted_this_turn and sol_c.catalyst_used_this_turn,
-		"v5(Free Catalyst): OIL_CASK cost 0 Action and 0 Flux!")
-	var r_cat2 := EWSim.simulate(r_cat["state"], {"type": "SKILL", "body_id": "hero_sol", "skill_id": "OIL_CASK", "target": Vector2i(3, 2), "dir": EWTypes.Dir.E})
+	_assert(r_cat["valid"] and not sol_c.acted_this_turn and sol_c.catalyst_used_this_turn and r_cat["state"].flux == 0,
+		"Unified Flux: OIL_CASK cost 0 Action and 1 Flux (1->0)!")
+	var st_cat2: EWState = r_cat["state"].clone(); st_cat2.flux = 1
+	var r_cat2 := EWSim.simulate(st_cat2, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "OIL_CASK", "target": Vector2i(3, 2), "dir": EWTypes.Dir.E})
 	_assert(not r_cat2["valid"],
-		"v5(Free Catalyst): Rejects second catalyst by same hero in same turn")
+		"Unified Flux: Rejects second catalyst by same hero in same turn")
 	var r_ign := EWSim.simulate(r_cat["state"], {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 2)})
-	_assert(r_ign["valid"] and r_ign["state"].bodies["k_cat"].hp == 5,
-		"v5(Free Catalyst): Sol self-comboed OIL_CASK -> CINDER_SURGE Oil Flare in ONE turn!")
+	_assert(r_ign["valid"] and r_ign["state"].bodies["k_cat"].hp == 5 and r_ign["state"].flux == 1,
+		"Unified Flux: Sol self-comboed OIL_CASK -> CINDER_SURGE Oil Flare in ONE turn and earned Flux back (0->1)!")
 
 	# 2. Empowered ARC_LANCE No-Self-Overload + 6-tile extended reach
 	var st2 := EWState.new(); st2.init_empty(8, 5); st2.sequence_rank = 8; st2.flux = 1
@@ -815,7 +821,7 @@ func _test_v5_first_principles_upgrades() -> void:
 		"v5(Composable Shock): Chilled+OILED+HEAT triggered BOTH Brittle AND 2-pierce Oil Flare!")
 
 	# 4. Cardinal Sniper Ray: Iron Spike shield + Push Sniper redirects friendly fire!
-	var st4 := EWState.new(); st4.init_empty(7, 5)
+	var st4 := EWState.new(); st4.init_empty(7, 5); st4.flux = 1
 	st4.add_body(EWScenarios._make_kael(Vector2i(1, 2)))
 	st4.add_body(EWScenarios._make_sniper("sn_ray", Vector2i(5, 2), 4))
 	var it_sn := EWState.EnemyIntent.new()
@@ -861,18 +867,24 @@ func _test_v5_first_principles_upgrades() -> void:
 	_assert(st5_r2.bodies.has("sp_ow") and st5_r2.bodies["sp_ow"].frozen,
 		"v5(Overwatch Portal Ambush): Persistent Frost Overwatch froze emerging wet enemy on arrival!")
 
-	# 6. Ambient Biomes (FROST eternal ice vs ARID fast melt & fuel+1)
+	# 6. Active Ambient Biomes (FROST freezes water & eternal ice; ARID evaporates water, melts ice in 1 pulse & fuel+1)
 	var st_fr := EWState.new(); st_fr.init_empty(5, 5); st_fr.ambient_temp = EWTypes.AmbientTemp.FROST
 	EWScenarios._put_ice(st_fr, Vector2i(2, 2))
+	EWScenarios._put_water(st_fr, Vector2i(1, 2))
 	for _i in range(4):
 		st_fr = EWSim.simulate(st_fr, {"type": "WORLD_PULSE"})["state"]
 		st_fr.beat = EWTypes.Beat.PLAYER
-	_assert(EWState.is_sealed_surface(st_fr.cell_at(Vector2i(2, 2)).surface), "v5(Biome FROST): Ice never melts naturally in FROST!")
+	_assert(EWState.is_sealed_surface(st_fr.cell_at(Vector2i(2, 2)).surface), "Biome FROST: Ice never melts naturally!")
+	_assert(EWState.is_sealed_surface(st_fr.cell_at(Vector2i(1, 2)).surface), "Biome FROST: Standing liquid water froze into Ice on Beat 3!")
 	var st_ar := EWState.new(); st_ar.init_empty(5, 5); st_ar.ambient_temp = EWTypes.AmbientTemp.ARID
 	EWScenarios._put_ice(st_ar, Vector2i(2, 2))
+	EWScenarios._put_water(st_ar, Vector2i(1, 2))
 	st_ar = EWSim.simulate(st_ar, {"type": "WORLD_PULSE"})["state"]
-	_assert(st_ar.cell_at(Vector2i(2, 2)).surface.phase == 0, "v5(Biome ARID): Ice melts in 1 pulse in ARID!")
-	_assert(EWState.get_effective_blaze_fuel(st_ar) == st_ar.config.blaze_fuel + 1, "v5(Biome ARID): Blaze fuel boosted +1!")
+	_assert(st_ar.cell_at(Vector2i(2, 2)).surface.phase == 0, "Biome ARID: Ice melts to liquid water in 1 pulse!")
+	var ar_c := st_ar.cell_at(Vector2i(1, 2))
+	_assert(ar_c.surface == null and ar_c.air != null and ar_c.air.kind == EWTypes.AirKind.VAPOR,
+		"Biome ARID: Standing non-spring liquid water evaporated into Vapor on Beat 3!")
+	_assert(EWState.get_effective_blaze_fuel(st_ar) == st_ar.config.blaze_fuel + 1, "Biome ARID: Blaze fuel boosted +1!")
 
 	# 7. 2-Phase Boss Furnace (Odd=Magnet Slam, Even=Vent Eruption) + Relic Move Deltas & Galvanic Shove + South-drag Rime
 	var st_b := EWScenarios.build("boss_furnace")
@@ -939,6 +951,165 @@ func _test_v5_first_principles_upgrades() -> void:
 	var smoke := EWAgentTools.run_smoke_check()
 	_assert(bool(smoke.get("ok", false)) and int(smoke.get("checked", 0)) >= 11,
 		"v5(AgentTools): run_smoke_check ok")
+
+
+func _test_adversarial_exploit_regressions() -> void:
+	# 1. WAX ROOT truly enforces 0 MP in next round Beat 1, then clears cleanly!
+	var s1 := EWState.new(); s1.init_empty(7, 5)
+	s1.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	var e1 := EWScenarios._make_arsonist("e_root", Vector2i(4, 2), 4)
+	e1.coating = EWTypes.Coating.OILED; e1.coating_rounds = 2
+	s1.add_body(e1)
+	s1 = EWSim.simulate(s1, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(4, 2)})["state"]
+	_assert(s1.bodies["e_root"].rooted, "Adv1(Wax Root): Rooted applied in Beat 2")
+	s1 = EWSim.simulate(s1, {"type": "END_TURN"})["state"]
+	_assert(s1.bodies["e_root"].pos == Vector2i(4, 2) and not s1.bodies["e_root"].rooted,
+		"Adv1(Wax Root): Rooted enemy moved 0 tiles in next Beat 1 & un-rooted cleanly!")
+
+	# 2A. OVERWATCH rejects direct-drop onto occupied enemy tile!
+	var s2 := EWState.new(); s2.init_empty(7, 5); s2.sequence_rank = 7; s2.flux = 2
+	s2.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	s2.add_body(EWScenarios._make_knight("e_ow", Vector2i(3, 2), 7))
+	var r_ow_bad := EWSim.simulate(s2, {"type": "OVERWATCH", "body_id": "hero_vela", "target": Vector2i(3, 2)})
+	_assert(not r_ow_bad["valid"], "Adv2A(Overwatch): Rejects dropping trap directly under occupied enemy!")
+
+	# 2B. OVERWATCH intercepts Beat 1 enemy walk-through & preserves fresh Chill/Root!
+	var s2b := EWState.new(); s2b.init_empty(7, 5); s2b.sequence_rank = 7; s2b.flux = 2
+	s2b.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	var kw := EWScenarios._make_knight("e_walk", Vector2i(4, 2), 7)
+	kw.coating = EWTypes.Coating.OILED; kw.coating_rounds = 2
+	s2b.add_body(kw)
+	for x in range(7):
+		EWScenarios._set_wall(s2b, Vector2i(x, 1))
+		EWScenarios._set_wall(s2b, Vector2i(x, 3))
+	s2b = EWSim.simulate(s2b, {"type": "OVERWATCH", "body_id": "hero_vela", "target": Vector2i(3, 2)})["state"]
+	s2b = EWSim.simulate(s2b, {"type": "END_TURN"})["state"]
+	_assert(not s2b.overwatch_traps.has(Vector2i(3, 2)) and s2b.bodies["e_walk"].rooted and s2b.bodies["e_walk"].chilled_rounds == 1,
+		"Adv2B(Overwatch Beat 1): Persistent Overwatch triggered on (3,2) & preserved fresh Root + Chill!")
+
+	# 3. IRON_SPIKE spawn-block costs 1 Flux and prints 0 Flux (no free flux printer!)
+	var s3 := EWState.new(); s3.init_empty(6, 5); s3.flux = 1
+	s3.add_body(EWScenarios._make_kael(Vector2i(1, 2)))
+	s3.add_body(EWScenarios._make_knight("e_keep", Vector2i(5, 4), 7))
+	EWScenarios._add_spawn_portal(s3, Vector2i(3, 2), "ARSONIST", "sp_ch", 1, 4)
+	s3 = EWSim.simulate(s3, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "IRON_SPIKE", "target": Vector2i(3, 2)})["state"]
+	_assert(s3.flux == 0, "Adv3(Spike Block): IRON_SPIKE cost 1 Flux")
+	s3 = EWSim.simulate(s3, {"type": "END_TURN"})["state"]
+	_assert(s3.flux == 0 and s3.find_pending_spawn_at(Vector2i(3, 2)) != null,
+		"Adv3(Spike Block): Prop block delayed spawn cleanly WITHOUT printing free Flux!")
+
+	# 4. Zero-Enemy Friendly Flux Farming Blocked (Self-Overload, Friendly Drop Slam, Barrel Pit Kill)
+	var s4 := EWState.new(); s4.init_empty(7, 5); s4.flux = 0
+	s4.add_body(EWScenarios._make_kael(Vector2i(2, 2), true, 1))
+	s4.add_body(EWScenarios._make_knight("e_far", Vector2i(6, 4), 7))
+	var r4a := EWSim.simulate(s4, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(2, 2)})
+	_assert(r4a["state"].flux == 0, "Adv4A(Anti-Cheese): Self-overload with 0 enemies grants 0 Flux!")
+
+	var s4b := EWState.new(); s4b.init_empty(7, 5); s4b.flux = 0
+	EWScenarios._set_high(s4b, Vector2i(2, 2))
+	EWScenarios._put_oil(s4b, Vector2i(2, 2))
+	s4b.add_body(EWScenarios._make_kael(Vector2i(2, 2), false))
+	s4b.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	s4b.add_body(EWScenarios._make_knight("e_far", Vector2i(6, 4), 7))
+	var r4b := EWSim.simulate(s4b, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})
+	_assert(r4b["state"].flux == 0, "Adv4B(Anti-Cheese): Shoving ally off ledge grants 0 Flux!")
+
+	var s4c := EWState.new(); s4c.init_empty(7, 5); s4c.flux = 0
+	EWScenarios._set_pit(s4c, Vector2i(3, 2))
+	s4c.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	s4c.add_body(EWScenarios.make_prop("OIL_BARREL", "b_pit", Vector2i(2, 2)))
+	s4c.add_body(EWScenarios._make_knight("e_far", Vector2i(6, 4), 7))
+	var r4c := EWSim.simulate(s4c, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})
+	_assert(r4c["state"].flux == 0, "Adv4C(Anti-Cheese): Shoving prop barrel into pit grants 0 Flux!")
+
+	# 5. Empowered GALE_SHIFT pushes 2 tiles!
+	var s5 := EWState.new(); s5.init_empty(7, 5); s5.sequence_rank = 8; s5.flux = 2
+	s5.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	s5.add_body(EWScenarios._make_arsonist("e_gale", Vector2i(2, 2), 4))
+	var r5 := EWSim.simulate(s5, {
+		"type": "SKILL", "body_id": "hero_sol", "skill_id": "GALE_SHIFT",
+		"target": Vector2i(2, 2), "dir": EWTypes.Dir.E, "empowered": true
+	})
+	_assert(r5["state"].bodies["e_gale"].pos == Vector2i(4, 2),
+		"Adv5(Gale Empower): Empowered GALE_SHIFT pushed light enemy 2 tiles (2,2 -> 4,2)!")
+
+	# 6. CHARGE respects height-2 cliffs & sticky wax!
+	var s6 := EWState.new(); s6.init_empty(6, 5)
+	EWScenarios._set_high(s6, Vector2i(3, 2))
+	s6.add_body(EWScenarios._make_kael(Vector2i(4, 2)))
+	s6.add_body(EWScenarios._make_knight("k_cliff", Vector2i(2, 2), 7))
+	var it6 := EWState.EnemyIntent.new()
+	it6.order = 1; it6.enemy_id = "k_cliff"; it6.kind = EWTypes.IntentKind.CHARGE
+	it6.dir = EWTypes.Dir.E; it6.damage = 3; it6.force = 2; it6.range_tiles = 2
+	s6.intents.append(it6)
+	var r6 := EWSim.simulate(s6, {"type": "WORLD_PULSE"})
+	r6 = EWSim.simulate(r6["state"], {"type": "ENEMY_EXEC"})
+	_assert(r6["state"].bodies["k_cliff"].pos == Vector2i(2, 2) and r6["state"].bodies["hero_kael"].hp == 7,
+		"Adv6(Charge Cliff): Charging Knight blocked by height-2 cliff, cannot teleport up!")
+
+	# 7. Pure Blight 2-stack scaling (2 DoT in Beat 3 + -2 Weaken in Beat 4 + Overdose Flux!)
+	var s7 := EWState.new(); s7.init_empty(6, 5); s7.flux = 0
+	s7.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	s7.add_body(EWScenarios._make_sol(Vector2i(3, 3)))
+	var ar7 := EWScenarios._make_arsonist("a_bl2", Vector2i(3, 2), 4)
+	ar7.blight = 1
+	s7.add_body(ar7)
+	var it7 := EWState.EnemyIntent.new()
+	it7.order = 1; it7.enemy_id = "a_bl2"; it7.kind = EWTypes.IntentKind.MELEE_LINE
+	it7.dir = EWTypes.Dir.S; it7.damage = 2; it7.range_tiles = 1
+	s7.intents.append(it7)
+	var r7a := EWSim.simulate(s7, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "VITRIOL_VIAL", "target": Vector2i(3, 2)})
+	_assert(r7a["state"].bodies["a_bl2"].pos == Vector2i(3, 2) and r7a["state"].bodies["a_bl2"].blight == 2 and r7a["state"].flux == 1,
+		"Adv7(Pure Blight): Stack-2 Blight stayed pure (no push), reached blight=2 & earned +1 Flux!")
+	var r7b := EWSim.simulate(r7a["state"], {"type": "WORLD_PULSE"})
+	_assert(r7b["state"].bodies["a_bl2"].hp == 2, "Adv7(Pure Blight): Stack-2 Blight dealt 2 pierce DoT in Beat 3 (4->2)!")
+	var r7c := EWSim.simulate(r7b["state"], {"type": "ENEMY_EXEC"})
+	_assert(r7c["state"].bodies["hero_sol"].hp == 6, "Adv7(Pure Blight): Stack-2 Blight weakened 2-dmg attack to 0 dmg!")
+
+	# 8. Expedition Rest & Reforge Macro Loop Branch
+	var camp_r := EWCampaign.new()
+	var cs1 := camp_r.start_new(0)
+	cs1.bodies["hero_kael"].hp = 3
+	var cs2 := camp_r.advance_after_victory(cs1, "", "")
+	_assert(cs2.bodies["hero_kael"].hp == 6 and cs2.flux == 2 and cs2.bodies["hero_kael"].relic_ids.is_empty(),
+		"Adv8(Expedition Rest): Skipping relic healed +3 HP (3->6) & granted +1 Starting Flux (1->2)!")
+
+	# 9. Stage 2 Knight never charges backwards away from heroes on R1!
+	var st_o2 := EWScenarios.build("oil_bridge_ambush")
+	for it_o2 in st_o2.intents:
+		if it_o2.enemy_id == "k_bridge":
+			_assert(it_o2.dir != EWTypes.Dir.N, "Adv9(Smart AI): Stage 2 k_bridge does NOT charge backwards North!")
+
+	# 10. HEAT on Rooted+Chilled enemy melts Rooted cleanly during Thermal Shock!
+	var s10 := EWState.new(); s10.init_empty(6, 5)
+	s10.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	s10.add_body(EWScenarios._make_sol(Vector2i(1, 3)))
+	var k10 := EWScenarios._make_knight("k10", Vector2i(3, 2), 7)
+	k10.coating = EWTypes.Coating.OILED; k10.coating_rounds = 2
+	s10.add_body(k10)
+	s10 = EWSim.simulate(s10, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 2)})["state"]
+	s10 = EWSim.simulate(s10, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 2)})["state"]
+	_assert(not s10.bodies["k10"].rooted and s10.bodies["k10"].brittle_rounds > 0,
+		"Adv10(Heat Melts Root): HEAT during Thermal Shock cleared rooted=false while still applying Brittle!")
+
+	# 11. preview_end_turn warns accurately about lethal Spawn-Block damage on 1-HP hero!
+	var s11 := EWState.new(); s11.init_empty(6, 5)
+	var k11 := EWScenarios._make_kael(Vector2i(3, 2)); k11.hp = 1
+	s11.add_body(k11); s11.add_body(EWScenarios._make_knight("e11", Vector2i(5, 4), 7))
+	EWScenarios._add_spawn_portal(s11, Vector2i(3, 2), "ARSONIST", "sp11", 1, 4)
+	var pv11 := EWSim.preview_end_turn(s11)
+	_assert(not pv11["state"].bodies.has("hero_kael") and pv11["state"].game_status == "DEFEAT",
+		"Adv11(Preview Parity): preview_end_turn accurately predicts lethal Spawn-Block death!")
+
+	# 12. Anti-AFK-Kite Check: Survival stages (aqueduct_trial & gale_altar) CANNOT be won by AFK end-turn spam!
+	for surv_id in ["aqueduct_trial", "gale_altar"]:
+		var st_afk := EWScenarios.build(surv_id)
+		for _r in range(6):
+			if st_afk.game_status != "PLAYING":
+				break
+			st_afk = EWSim.simulate(st_afk, {"type": "END_TURN"})["state"]
+		_assert(st_afk.game_status == "DEFEAT",
+			"Adv12(Anti-AFK): Survival stage %s defeats passive AFK play (%s)!" % [surv_id, st_afk.status_reason])
 
 
 # ==============================================================================
@@ -1179,7 +1350,12 @@ func _test_fuzz_15_invariants(steps: int) -> void:
 					var re := EWSim.simulate(rp["state"], {"type": "ENEMY_EXEC"})
 					if re["valid"]:
 						for b: EWState.BodyEntity in re["state"].bodies.values():
-							_assert(not b.frozen and not b.stunned and not b.rooted,
-								"Fuzz#%d: Inv9 Frozen/Stunned/Rooted leaked past Beat 4 ENEMY_EXEC!" % i)
+							var root_leak := b.rooted and b.faction != EWTypes.Faction.ENEMY
+							_assert(not b.frozen and not b.stunned and not root_leak,
+								"Fuzz#%d: Inv9 Frozen/Stunned/Hero-Rooted leaked past Beat 4 ENEMY_EXEC!" % i)
 			st = res1["state"]
+			if cmd["type"] == "END_TURN" and st.game_status == "PLAYING":
+				for b2: EWState.BodyEntity in st.bodies.values():
+					var leaked := b2.rooted and not (b2.faction == EWTypes.Faction.ENEMY and b2.chilled_rounds > 0)
+					_assert(not leaked, "Fuzz#%d: Inv9 Stale Rooted leaked past Beat 1!" % i)
 			_check_invariants(st, "Fuzz#%d" % i)

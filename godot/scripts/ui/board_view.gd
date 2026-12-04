@@ -77,17 +77,26 @@ func _process(delta: float) -> void:
 			visual_offsets[bid] = off
 
 	for i in range(floaters.size() - 1, -1, -1):
+		if float(floaters[i].get("delay", 0.0)) > 0.0:
+			floaters[i]["delay"] = maxf(0.0, float(floaters[i]["delay"]) - delta)
+			continue
 		floaters[i]["life"] -= delta
 		floaters[i]["pos_px"] += Vector2(0, -28.0 * delta)
 		if floaters[i]["life"] <= 0.0:
 			floaters.remove_at(i)
 
 	for i in range(fx_bolts.size() - 1, -1, -1):
+		if float(fx_bolts[i].get("delay", 0.0)) > 0.0:
+			fx_bolts[i]["delay"] = maxf(0.0, float(fx_bolts[i]["delay"]) - delta)
+			continue
 		fx_bolts[i]["life"] -= delta
 		if fx_bolts[i]["life"] <= 0.0:
 			fx_bolts.remove_at(i)
 
 	for i in range(fx_rings.size() - 1, -1, -1):
+		if float(fx_rings[i].get("delay", 0.0)) > 0.0:
+			fx_rings[i]["delay"] = maxf(0.0, float(fx_rings[i]["delay"]) - delta)
+			continue
 		fx_rings[i]["life"] -= delta
 		if fx_rings[i]["life"] <= 0.0:
 			fx_rings.remove_at(i)
@@ -149,6 +158,7 @@ func trigger_shake(strength: float = 6.0, duration: float = 0.22) -> void:
 func spawn_event_fx(events: Array) -> void:
 	if state == null:
 		return
+	var cascade_delay := 0.0
 	for ev in events:
 		var et: String = ev.get("type", "")
 		match et:
@@ -159,99 +169,111 @@ func spawn_event_fx(events: Array) -> void:
 				if bid != "" and state.in_bounds(fp) and state.in_bounds(tp) and fp != tp:
 					visual_offsets[bid] = _tile_center(fp) - _tile_center(tp)
 				if et == "MAGNET_SNAP":
-					_add_bolt(fp, tp, Color(0.42, 0.85, 1.0), 4.0, 0.55)
-					_add_floater(tp, "磁極相吸!", Color(0.55, 0.92, 1.0))
+					_add_bolt(fp, tp, Color(0.42, 0.85, 1.0), 4.0, 0.55, cascade_delay)
+					_add_floater(tp, "磁極相吸!", Color(0.55, 0.92, 1.0), cascade_delay)
 					trigger_shake(9.0, 0.28)
+					cascade_delay = minf(0.54, cascade_delay + 0.09)
 			"DAMAGE":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(p):
 					var col := Color(1.0, 0.9, 0.25) if ev.get("pierce", false) else Color(1.0, 0.42, 0.36)
-					_add_floater(p, ev.get("text", ""), col)
+					_add_floater(p, ev.get("text", ""), col, cascade_delay)
 			"OVERLOAD":
 				var tiles: Array = ev.get("tiles", [])
 				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				for t in tiles:
 					if t is Vector2i and t != org:
-						_add_bolt(org, t, Color(1.0, 0.92, 0.3), 3.5, 0.55)
-				_add_ring(org, Color(1.0, 0.92, 0.3), tile_size * 1.4, 0.45)
-				_add_floater(org, "⚡ 過載震爆!", Color(1.0, 0.94, 0.35))
+						_add_bolt(org, t, Color(1.0, 0.92, 0.3), 3.5, 0.55, cascade_delay)
+				_add_ring(org, Color(1.0, 0.92, 0.3), tile_size * 1.4, 0.45, cascade_delay)
+				_add_floater(org, "⚡ 過載震爆!", Color(1.0, 0.94, 0.35), cascade_delay)
 				trigger_shake(8.0, 0.26)
+				cascade_delay = minf(0.54, cascade_delay + 0.10)
 			"FLASHOVER":
 				var tiles: Array = ev.get("tiles", [])
 				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				for t in tiles:
 					if t is Vector2i:
-						_add_ring(t, Color(1.0, 0.48, 0.14), tile_size * 1.2, 0.48)
-				_add_floater(org, "💥 炭煙閃爆!", Color(1.0, 0.62, 0.22))
+						_add_ring(t, Color(1.0, 0.48, 0.14), tile_size * 1.2, 0.48, cascade_delay)
+				_add_floater(org, "💥 炭煙閃爆!", Color(1.0, 0.62, 0.22), cascade_delay)
 				trigger_shake(9.5, 0.30)
+				cascade_delay = minf(0.54, cascade_delay + 0.10)
 			"SPARK_CHARGE":
 				var tiles: Array = ev.get("tiles", [])
 				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				for t in tiles:
 					if t is Vector2i and t != org:
-						_add_bolt(org, t, Color(0.45, 0.88, 1.0), 2.2, 0.38)
+						_add_bolt(org, t, Color(0.45, 0.88, 1.0), 2.2, 0.38, cascade_delay)
 			"SHARD_WAVE":
-				_add_bolt(ev.get("from", Vector2i.ZERO), ev.get("to", Vector2i.ZERO), Color(0.68, 0.95, 1.0), 4.0, 0.48)
-				_add_floater(ev.get("to", Vector2i.ZERO), "冰晶飛濺!", Color(0.7, 0.96, 1.0))
+				_add_bolt(ev.get("from", Vector2i.ZERO), ev.get("to", Vector2i.ZERO), Color(0.68, 0.95, 1.0), 4.0, 0.48, cascade_delay)
+				_add_floater(ev.get("to", Vector2i.ZERO), "冰晶飛濺!", Color(0.7, 0.96, 1.0), cascade_delay)
 				trigger_shake(6.0, 0.2)
+				cascade_delay = minf(0.54, cascade_delay + 0.09)
 			"BRITTLE_BURST":
-				_add_ring(ev.get("pos", Vector2i.ZERO), Color(1.0, 0.48, 0.72), tile_size * 0.9, 0.36)
-				_add_floater(ev.get("pos", Vector2i.ZERO), "碎甲爆發!", Color(1.0, 0.48, 0.72))
+				_add_ring(ev.get("pos", Vector2i.ZERO), Color(1.0, 0.48, 0.72), tile_size * 0.9, 0.36, cascade_delay)
+				_add_floater(ev.get("pos", Vector2i.ZERO), "碎甲爆發!", Color(1.0, 0.48, 0.72), cascade_delay)
 				trigger_shake(7.0, 0.22)
+				cascade_delay = minf(0.54, cascade_delay + 0.09)
 			"DROP_SLAM":
-				_add_ring(ev.get("pos", Vector2i.ZERO), Color(0.95, 0.72, 0.35), tile_size * 0.9, 0.36)
-				_add_floater(ev.get("pos", Vector2i.ZERO), "高台墜撞!", Color(0.98, 0.78, 0.38))
+				_add_ring(ev.get("pos", Vector2i.ZERO), Color(0.95, 0.72, 0.35), tile_size * 0.9, 0.36, cascade_delay)
+				_add_floater(ev.get("pos", Vector2i.ZERO), "高台墜撞!", Color(0.98, 0.78, 0.38), cascade_delay)
 				trigger_shake(6.5, 0.22)
+				cascade_delay = minf(0.54, cascade_delay + 0.08)
 			"PIT_KILL":
-				_add_floater(ev.get("pos", Vector2i.ZERO), "墜淵秒殺!", Color(1.0, 0.32, 0.38))
+				_add_floater(ev.get("pos", Vector2i.ZERO), "墜淵秒殺!", Color(1.0, 0.32, 0.38), cascade_delay)
 				trigger_shake(7.0, 0.22)
+				cascade_delay = minf(0.54, cascade_delay + 0.09)
 			"OVERWATCH_TRIGGER":
-				_add_ring(ev.get("pos", Vector2i.ZERO), Color(1.0, 0.88, 0.35), tile_size * 1.1, 0.45)
-				_add_floater(ev.get("pos", Vector2i.ZERO), ev.get("text", "延時觸發!"), Color(1.0, 0.92, 0.42))
+				_add_ring(ev.get("pos", Vector2i.ZERO), Color(1.0, 0.88, 0.35), tile_size * 1.1, 0.45, cascade_delay)
+				_add_floater(ev.get("pos", Vector2i.ZERO), ev.get("text", "延時觸發!"), Color(1.0, 0.92, 0.42), cascade_delay)
 				trigger_shake(6.0, 0.2)
+				cascade_delay = minf(0.54, cascade_delay + 0.09)
 			"SPAWN_BLOCK", "SPAWN", "SPAWN_TELEGRAPH":
 				var sp_p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(sp_p):
 					var scol := Color(1.0, 0.86, 0.32) if et == "SPAWN_BLOCK" else Color(0.95, 0.32, 0.58)
-					_add_ring(sp_p, scol, tile_size * 1.05, 0.45)
-					_add_floater(sp_p, String(ev.get("text", "")), scol)
+					_add_ring(sp_p, scol, tile_size * 1.05, 0.45, cascade_delay)
+					_add_floater(sp_p, String(ev.get("text", "")), scol, cascade_delay)
 					if et == "SPAWN_BLOCK":
 						trigger_shake(5.5, 0.18)
+						cascade_delay = minf(0.54, cascade_delay + 0.08)
 			"PHASE_SHIFT", "STATUS", "FIRE_SPREAD", "FLUX_GAIN", "INTENT_CANCEL", "OVERWATCH_SET", "LAW_REWRITE":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				var txt: String = ev.get("text", "")
 				if txt != "" and state.in_bounds(p):
 					var col := Color(0.95, 0.82, 0.4) if et == "FLUX_GAIN" else Color(0.82, 0.94, 1.0)
-					_add_floater(p, txt, col)
+					_add_floater(p, txt, col, cascade_delay)
 
 
-func _add_floater(coord: Vector2i, text: String, col: Color) -> void:
+func _add_floater(coord: Vector2i, text: String, col: Color, delay: float = 0.0) -> void:
 	var jitter := Vector2(randf_range(-10, 10), randf_range(-14, -4))
 	floaters.append({
 		"pos_px": _tile_center(coord) + jitter,
 		"text": text,
 		"color": col,
+		"delay": delay,
 		"life": 1.15,
 		"max_life": 1.15,
 	})
 
 
-func _add_bolt(from_c: Vector2i, to_c: Vector2i, col: Color, w: float, dur: float) -> void:
+func _add_bolt(from_c: Vector2i, to_c: Vector2i, col: Color, w: float, dur: float, delay: float = 0.0) -> void:
 	fx_bolts.append({
 		"from_px": _tile_center(from_c),
 		"to_px": _tile_center(to_c),
 		"color": col,
 		"width": w,
+		"delay": delay,
 		"life": dur,
 		"max_life": dur,
 	})
 
 
-func _add_ring(coord: Vector2i, col: Color, max_r: float, dur: float) -> void:
+func _add_ring(coord: Vector2i, col: Color, max_r: float, dur: float, delay: float = 0.0) -> void:
 	fx_rings.append({
 		"center_px": _tile_center(coord),
 		"color": col,
 		"max_r": max_r,
+		"delay": delay,
 		"life": dur,
 		"max_life": dur,
 	})
@@ -1019,6 +1041,8 @@ func _draw_tutorial_guides() -> void:
 
 func _draw_fx_overlays() -> void:
 	for ring in fx_rings:
+		if float(ring.get("delay", 0.0)) > 0.0:
+			continue
 		var k: float = clampf(ring["life"] / ring["max_life"], 0.0, 1.0)
 		var col: Color = ring["color"]
 		col.a = k
@@ -1026,6 +1050,8 @@ func _draw_fx_overlays() -> void:
 		draw_arc(ring["center_px"], rad, 0, TAU, 28, col, 3.0 * k + 1.0)
 
 	for bolt in fx_bolts:
+		if float(bolt.get("delay", 0.0)) > 0.0:
+			continue
 		var k: float = clampf(bolt["life"] / bolt["max_life"], 0.0, 1.0)
 		var col: Color = bolt["color"]
 		col.a = k
@@ -1037,6 +1063,8 @@ func _draw_fx_overlays() -> void:
 
 	var fnt := _get_font()
 	for fl in floaters:
+		if float(fl.get("delay", 0.0)) > 0.0:
+			continue
 		var k: float = clampf(fl["life"] / fl["max_life"], 0.0, 1.0)
 		var col: Color = fl["color"]
 		col.a = k

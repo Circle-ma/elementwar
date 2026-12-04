@@ -47,6 +47,30 @@ func _init() -> void:
 	print("  [CAMPAIGN DIVERSITY] 活躍反應軸數: %d/6 (門檻>=5) | 分佈: %s | 最高佔比(%s): %.1f%% (嚴格門檻 <=55%%)" % [
 		campaign_families.size(), str(campaign_families), max_fam, camp_dom
 	])
+
+	# Also benchmark a REAL 4-Stage Expedition Progression (starts Seq 9, 0 Relics -> drafts relics across stages!)
+	print("\n>>> REAL EXPEDITION PROGRESSION (Seq 9 -> 8 -> 7 -> 6, Honest Drafting) <<<")
+	var camp := EWCampaign.new()
+	var exp_st := camp.start_new(0)
+	var exp_drafts := [
+		["LIGHTNING_PLATE", "hero_kael"],
+		["CINDER_WICK", "hero_sol"],
+		["GALVANIC_CHALICE", "hero_vela"],
+	]
+	var exp_wins := 0
+	for s_idx in range(EWCampaign.STAGES.size()):
+		var em := EWBot.run_match(exp_st, "SYSTEMIC", 10)
+		if em["status"] == "VICTORY":
+			exp_wins += 1
+		print("  Stage %d (%s, Seq %d): %-8s | %dR | HP %d | Flux %d | Fams %s" % [
+			s_idx + 1, exp_st.scenario_id, exp_st.sequence_rank, em["status"],
+			em["rounds"], em["hero_hp_left"], em["flux_earned"], str(em["reaction_families"])
+		])
+		if s_idx < exp_drafts.size():
+			exp_st = camp.advance_after_victory(exp_st, exp_drafts[s_idx][0], exp_drafts[s_idx][1])
+	print("  [EXPEDITION VERDICT] Real Seq 9->6 Progression Wins: %d/4" % exp_wins)
+	if exp_wins < 4:
+		all_pass = false
 	print("===================================================================")
 	quit(0 if all_pass else 1)
 

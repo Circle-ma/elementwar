@@ -157,8 +157,8 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 		ctx.emit("FLOW", {"from": fp, "to": tp})
 	EWKinetics.drain_queue(ctx)
 
-	# --- 3.4 BLIGHT PULSE DOT, CHALICE CURSE & TEMPERATE ICE MELT ---
-	# NOTE: Blight, Brittle, Coating, and Chill are NOT decremented here so Beat 4 & Beat 1 feel full impact!
+	# --- 3.4 BLIGHT PULSE DOT, CHALICE CURSE & ACTIVE BIOME PULSE ---
+	# NOTE: Blight, Brittle, Coating, Chill & Enemy Root are preserved for Beat 4 / next Beat 1!
 	bkeys = state.bodies.keys()
 	bkeys.sort()
 	for k in bkeys:
@@ -166,12 +166,42 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 			continue
 		var b: EWState.BodyEntity = state.bodies[k]
 		if b.blight > 0 and EWState.get_body_traits(b).has("ORGANIC"):
-			if state.config.blight_pulse_damage > 0:
-				EWMatter.apply_damage(ctx, b, state.config.blight_pulse_damage, true, "BLIGHT_DOT")
+			var bl_dmg := b.blight * state.config.blight_pulse_damage
+			if bl_dmg > 0:
+				EWMatter.apply_damage(ctx, b, bl_dmg, true, "BLIGHT_DOT")
 		if b.hp <= 0:
 			continue
 		if EWState.has_relic_hook(b, "WET_SELF_CORRODE") and EWState.get_effective_coating(b) == EWTypes.Coating.WET:
 			EWMatter.apply_damage(ctx, b, 1, true, "CHALICE_CURSE")
+
+	# Active Biome Pulse (Snapshot existing liquid water BEFORE melting ice!)
+	var standing_water: Array[Vector2i] = []
+	if state.ambient_temp == EWTypes.AmbientTemp.FROST or state.ambient_temp == EWTypes.AmbientTemp.ARID:
+		for y in range(state.height):
+			for x in range(state.width):
+				var wp := Vector2i(x, y)
+				var wc := state.cell_at(wp)
+				if wc.surface != null and wc.surface.substance == EWTypes.Substance.WATER and wc.surface.phase == 0 and wc.terrain.burning_fuel == 0:
+					standing_water.append(wp)
+
+	if state.ambient_temp == EWTypes.AmbientTemp.FROST:
+		for wp in standing_water:
+			var ws := state.cell_at(wp).surface
+			if ws != null and ws.substance == EWTypes.Substance.WATER and ws.phase == 0:
+				ws.phase = -1
+				ws.ice_decay_pulses = EWState.get_effective_ice_decay(state)
+				ctx.emit("PHASE_SHIFT", {"pos": wp, "text": "寒潮結冰"})
+	elif state.ambient_temp == EWTypes.AmbientTemp.ARID:
+		for wp in standing_water:
+			var wc := state.cell_at(wp)
+			if wc.terrain.is_water_source:
+				continue
+			if wc.surface != null and wc.surface.substance == EWTypes.Substance.WATER and wc.surface.phase == 0:
+				var sp_w := wc.surface.spark
+				var bl_w := wc.surface.blight
+				wc.surface = null
+				EWMatter._emit_vapor(ctx, wp, sp_w, bl_w)
+				ctx.emit("PHASE_SHIFT", {"pos": wp, "text": "燥熱蒸發成霧"})
 
 	if state.ambient_temp != EWTypes.AmbientTemp.FROST:
 		var melt_step := 2 if state.ambient_temp == EWTypes.AmbientTemp.ARID else 1
@@ -216,7 +246,7 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 			continue
 
 		var enemy: EWState.BodyEntity = state.bodies[intent.enemy_id]
-		var weak_penalty := 1 if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
+		var weak_penalty := enemy.blight if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
 		if weak_penalty > 0 and intent.damage > 0:
 			ctx.major_tags["BLIGHT_WEAKEN"] = true
 		var eff_dmg := maxi(0, intent.damage - weak_penalty)
@@ -240,8 +270,11 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 			EWTypes.IntentKind.CHARGE:
 				var dv := EWTypes.dir_vec(intent.dir)
 				for _step in range(intent.range_tiles):
+					var cur_elev := state.cell_at(enemy.pos).terrain.elevation
 					var nxt := enemy.pos + dv
 					if not state.in_bounds(nxt) or state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.WALL:
+						break
+					if state.cell_at(nxt).terrain.elevation > cur_elev:
 						break
 					var victim := state.body_at(nxt)
 					if victim != null:
@@ -256,6 +289,10 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 					if state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.PIT:
 						EWKinetics.resolve_pit_fall(ctx, enemy, nxt - dv)
 						break
+					if state.cell_at(nxt).terrain.elevation < cur_elev:
+						EWKinetics._resolve_drop_slam(ctx, enemy, nxt)
+						if enemy.hp <= 0:
+							break
 					if EWKinetics.check_overwatch_trigger(ctx, enemy, nxt):
 						EWKinetics.drain_queue(ctx)
 						if not state.bodies.has(enemy.id) or enemy.hp <= 0 or enemy.frozen or enemy.rooted or enemy.stunned or enemy.pos != nxt:
@@ -263,7 +300,11 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 					EWKinetics.apply_step_on_tile(ctx, enemy, nxt)
 					if enemy.hp <= 0:
 						break
-					var is_slip := EWState.get_surface_traits(state.cell_at(nxt).surface).has("SLIPPERY")
+					var n_traits := EWState.get_surface_traits(state.cell_at(nxt).surface)
+					if n_traits.has("STICKY"):
+						ctx.emit("STATUS", {"pos": nxt, "body_id": enemy.id, "text": "黏脂煞停"})
+						break
+					var is_slip := n_traits.has("SLIPPERY")
 					var is_oiled := EWState.get_effective_coating(enemy) == EWTypes.Coating.OILED
 					if is_slip or is_oiled:
 						var pset: Dictionary = {}
@@ -299,16 +340,24 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 						EWMatter.apply_damage(ctx, victim, eff_dmg, true, "CHANNEL_ARC")
 
 			EWTypes.IntentKind.BOSS_MAGNET_SLAM:
-				var bkeys := state.bodies.keys()
-				bkeys.sort()
-				for k in bkeys:
-					if not state.bodies.has(k) or k == enemy.id:
+				var axial_metals: Array[EWState.BodyEntity] = []
+				for k in state.bodies.keys():
+					if k == enemy.id:
 						continue
 					var mb: EWState.BodyEntity = state.bodies[k]
 					if EWState.get_body_traits(mb).has("METALLIC") and (mb.pos.x == enemy.pos.x or mb.pos.y == enemy.pos.y):
-						var pull_d := EWTypes.vec_to_dir(enemy.pos - mb.pos)
-						var pset: Dictionary = {}
-						EWKinetics.push_body(ctx, mb, pull_d, 2, EWTypes.ImpulseMedium.MAGNET, pset)
+						axial_metals.append(mb)
+				axial_metals.sort_custom(func(a: EWState.BodyEntity, b: EWState.BodyEntity) -> bool:
+					var da := EWTypes.manhattan(enemy.pos, a.pos)
+					var db := EWTypes.manhattan(enemy.pos, b.pos)
+					return da < db if da != db else a.id < b.id
+				)
+				for mb in axial_metals:
+					if not state.bodies.has(mb.id) or mb.hp <= 0:
+						continue
+					var pull_d := EWTypes.vec_to_dir(enemy.pos - mb.pos)
+					var pset: Dictionary = {}
+					EWKinetics.push_body(ctx, mb, pull_d, 2, EWTypes.ImpulseMedium.MAGNET, pset)
 				if enemy.staggered:
 					ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：重錘破招！"})
 				else:
@@ -321,6 +370,8 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 								continue
 							var v := state.body_at(p)
 							if v != null and eff_dmg > 0:
+								if v.faction == EWTypes.Faction.ENEMY:
+									ctx.award_reaction_flux("FRIENDLY_FIRE", p)
 								EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_SLAM")
 
 			EWTypes.IntentKind.BOSS_VENT_ERUPTION:
@@ -380,7 +431,9 @@ static func end_of_round_cleanup(ctx: EWSimCtx) -> void:
 	for b: EWState.BodyEntity in state.bodies.values():
 		var c := state.cell_at(b.pos)
 		b.stunned = false
-		b.rooted = false
+		# Keep enemy.rooted alive into next Beat 1 so Wax Root truly enforces 0 MP movement!
+		if b.faction != EWTypes.Faction.ENEMY:
+			b.rooted = false
 		if b.staggered:
 			b.staggered = false
 			b.stagger_immune_rounds = state.config.boss_stagger_immunity
@@ -469,7 +522,7 @@ static func resolve_pending_spawns(ctx: EWSimCtx) -> void:
 			var d_sp := sp.clone()
 			d_sp.rounds_until = 1
 			remaining.append(d_sp)
-			ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos)
+			ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos, false)
 			ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "text": "牆垣封堵增援！"})
 			continue
 		var blocker := state.body_at(sp.pos)
@@ -477,8 +530,9 @@ static func resolve_pending_spawns(ctx: EWSimCtx) -> void:
 			var b_sp := sp.clone()
 			b_sp.rounds_until = 1
 			remaining.append(b_sp)
-			ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos)
-			ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "body_id": blocker.id, "text": "堵門鎮壓！"})
+			var living_block := blocker.faction == EWTypes.Faction.HERO or blocker.faction == EWTypes.Faction.ENEMY
+			ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos, living_block)
+			ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "body_id": blocker.id, "text": "堵門鎮壓！" if living_block else "物件堵門(無靈能)"})
 			if EWState.is_shatterable_prop(blocker):
 				EWKinetics.shatter_prop(ctx, blocker, EWTypes.Dir.NONE)
 			else:

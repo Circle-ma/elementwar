@@ -62,6 +62,8 @@ var sandbox_panel: SandboxPanel
 
 var lbl_objective: Label
 var lbl_hint: Label
+var btn_hint_toggle: Button
+var puzzle_hint_revealed: bool = false
 var hero_cards_box: VBoxContainer
 var intent_list_box: VBoxContainer
 
@@ -336,6 +338,15 @@ func _build_ui() -> void:
 	lbl_hint.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 	left_v.add_child(lbl_hint)
 
+	btn_hint_toggle = Button.new()
+	btn_hint_toggle.text = "💡 顯示解謎提示"
+	btn_hint_toggle.visible = false
+	btn_hint_toggle.pressed.connect(func() -> void:
+		puzzle_hint_revealed = not puzzle_hint_revealed
+		_refresh_ui()
+	)
+	left_v.add_child(btn_hint_toggle)
+
 	left_v.add_child(HSeparator.new())
 	left_v.add_child(EWTheme.make_section_label("三人小隊 (快捷鍵 1 / 2 / 3)"))
 
@@ -606,12 +617,12 @@ func _build_campaign_overlay(parent_ctrl: Control) -> void:
 	lbl_rec.text = "配戴封印物英雄："
 	rec_h.add_child(lbl_rec)
 	camp_hero_opt = OptionButton.new()
-	EWTheme.configure_bounded_option(camp_hero_opt, 180.0)
+	EWTheme.configure_bounded_option(camp_hero_opt, 240.0)
 	var h_idx := 0
-	for hid: String in EWTypes.HEROES.keys():
-		var hdef: Dictionary = EWTypes.HEROES[hid]
+	for arch_key: String in EWTypes.HEROES.keys():
+		var hdef: Dictionary = EWTypes.HEROES[arch_key]
 		camp_hero_opt.add_item(String(hdef["display_name"]))
-		camp_hero_opt.set_item_metadata(h_idx, hid)
+		camp_hero_opt.set_item_metadata(h_idx, String(hdef["id"]))
 		h_idx += 1
 	rec_h.add_child(camp_hero_opt)
 
@@ -620,11 +631,24 @@ func _build_campaign_overlay(parent_ctrl: Control) -> void:
 	camp_relics_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(camp_relics_box)
 
+	var draft_btns := HBoxContainer.new()
+	draft_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	draft_btns.add_theme_constant_override("separation", 10)
+	v.add_child(draft_btns)
+
 	var btn_confirm := Button.new()
-	btn_confirm.text = "裝備封印物並進軍下一關 →"
+	btn_confirm.text = "收容封印物並進軍 (+1 HP) →"
+	btn_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_confirm.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
 	btn_confirm.pressed.connect(_on_confirm_campaign_draft)
-	v.add_child(btn_confirm)
+	draft_btns.add_child(btn_confirm)
+
+	var btn_rest := Button.new()
+	btn_rest.text = "✦ 放棄封印物・休整淨化 (全隊+3HP / 下關+1靈能)"
+	btn_rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_rest.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	btn_rest.pressed.connect(_on_campaign_rest)
+	draft_btns.add_child(btn_rest)
 
 
 func start_expedition() -> void:
@@ -764,7 +788,20 @@ func _open_campaign_draft() -> void:
 	if nxt_r == 8: unlock_hint += "：全技能靈能增幅"
 	elif nxt_r == 7: unlock_hint += "：[T] 延時符 (Overwatch)"
 	elif nxt_r == 6: unlock_hint += "：[L] 物質轉律 (Rewrite Law)"
-	lbl_camp_sub.text = "小隊已恢復 +2 HP（陣亡者 2 HP 復活）。%s。請選擇 1 件雙刃封印物：" % unlock_hint
+	lbl_camp_sub.text = "%s。抉擇：【收容雙刃封印物 (+1 HP)】或【放棄封印物並休整淨化 (+3 HP & 下關起手 +1 靈能)】：" % unlock_hint
+
+	camp_hero_opt.clear()
+	var h_idx := 0
+	for arch_key: String in EWTypes.HEROES.keys():
+		var hdef: Dictionary = EWTypes.HEROES[arch_key]
+		var hid: String = String(hdef["id"])
+		var cur_hp := int(state.bodies[hid].hp) if state.bodies.has(hid) else 0
+		var max_hp := int(hdef["hp"])
+		var owned_cnt: int = (campaign.hero_relics.get(hid, []) as Array).size()
+		camp_hero_opt.add_item("%s (HP %d/%d · 封印%d)" % [String(hdef["display_name"]), cur_hp, max_hp, owned_cnt])
+		camp_hero_opt.set_item_metadata(h_idx, hid)
+		h_idx += 1
+	camp_hero_opt.select(0)
 
 	for ch in camp_relics_box.get_children():
 		ch.queue_free()
@@ -800,6 +837,13 @@ func _highlight_draft_selection() -> void:
 func _on_confirm_campaign_draft() -> void:
 	var hid := String(camp_hero_opt.get_item_metadata(maxi(0, camp_hero_opt.selected)))
 	var next_st := campaign.advance_after_victory(state, selected_draft_relic, hid)
+	_set_campaign_visible(false)
+	scenario_opt.select(campaign.stage_index)
+	_apply_loaded_state(next_st)
+
+
+func _on_campaign_rest() -> void:
+	var next_st := campaign.advance_after_victory(state, "", "")
 	_set_campaign_visible(false)
 	scenario_opt.select(campaign.stage_index)
 	_apply_loaded_state(next_st)
@@ -842,6 +886,7 @@ func _apply_loaded_state(new_st: EWState) -> void:
 	session_epoch += 1
 	is_animating = false
 	state = new_st
+	puzzle_hint_revealed = false
 	undo_stack.clear()
 	round_start_state = state.clone()
 	editor_snapshot = state.clone() if sandbox_open else null
@@ -913,9 +958,7 @@ func _set_mode(mode: String, skill_id: String = "") -> void:
 		empower_on = false
 	board_view.active_mode = active_mode
 	board_view.active_skill_id = active_skill_id
-	board_view.drag_aim_enabled = (
-		mode == "SKILL" and EWTypes.SKILLS.has(skill_id) and bool(EWTypes.SKILLS[skill_id]["needs_dir"])
-	)
+	board_view.drag_aim_enabled = (mode == "SKILL" and EWQueries.skill_needs_dir(skill_id, empower_on))
 	board_view.hovered_aim_dir = chosen_dir
 	board_view.preview_result = {}
 	board_view.preview_cmd = {}
@@ -992,10 +1035,18 @@ func _refresh_ui() -> void:
 	var chime_holder := _find_chime_hero()
 	btn_flip_wind.visible = chime_holder != null
 	if chime_holder != null:
-		btn_flip_wind.disabled = chime_holder.free_wind_used or is_animating
+		btn_flip_wind.disabled = chime_holder.free_wind_used or chime_holder.stunned or chime_holder.frozen or is_animating
 
 	lbl_objective.text = "目標：" + state.objective_text
-	lbl_hint.text = state.hint_text
+	var is_puzzle := state.scenario_id.begins_with("puzzle_") and not tutorial_active
+	btn_hint_toggle.visible = is_puzzle
+	if is_puzzle:
+		btn_hint_toggle.text = "🙈 隱藏解謎提示" if puzzle_hint_revealed else "💡 顯示解謎提示"
+		lbl_hint.visible = puzzle_hint_revealed
+		lbl_hint.text = state.hint_text
+	else:
+		lbl_hint.visible = state.hint_text != ""
+		lbl_hint.text = state.hint_text
 
 	for ch in hero_cards_box.get_children():
 		ch.queue_free()
@@ -1135,12 +1186,12 @@ func _refresh_action_bar() -> void:
 		var hk: String = hotkeys[i] if i < hotkeys.size() else ""
 		var label := "[%s] %s (%s)" % [hk, sk["name"], sk["verb"]]
 		if is_cat:
-			label = "[%s] %s ×%d (免費)" % [hk, sk["name"].replace(" [免費準備]", ""), h.catalysts_left]
+			label = "[%s] %s ×%d (1靈·免動)" % [hk, sk["name"].replace(" [速投·1靈]", ""), h.catalysts_left]
 		btn.text = label
 		btn.tooltip_text = "%s\n%s" % [sk["desc"], sk["empower_desc"]]
 		var can_use := not is_animating and state.game_status == "PLAYING"
 		if is_cat:
-			can_use = can_use and h.catalysts_left > 0 and (not h.catalyst_used_this_turn)
+			can_use = can_use and h.catalysts_left > 0 and (not h.catalyst_used_this_turn) and state.flux >= 1
 		else:
 			can_use = can_use and (not h.acted_this_turn)
 		btn.disabled = not can_use
@@ -1210,7 +1261,8 @@ func _refresh_action_bar() -> void:
 				_apply_tut_btn_glow(btn_empower, true)
 			btn_empower.toggled.connect(func(on: bool) -> void:
 				empower_on = on
-				_apply_tut_btn_glow(btn_empower, tut_act == "SKILL_EMP:" + active_skill_id and not empower_on)
+				board_view.drag_aim_enabled = EWQueries.skill_needs_dir(active_skill_id, empower_on)
+				_refresh_action_bar()
 				_update_hover_preview()
 			)
 			dir_bar.add_child(btn_empower)
@@ -1225,7 +1277,7 @@ func _refresh_action_bar() -> void:
 				_update_hover_preview()
 			)
 			dir_bar.add_child(btn_mp)
-		elif sk["needs_dir"]:
+		elif EWQueries.skill_needs_dir(active_skill_id, empower_on):
 			board_view.hovered_aim_dir = chosen_dir
 			var lbl_d := Label.new()
 			lbl_d.text = "方向 [按住拖曳/右鍵]："
@@ -1331,6 +1383,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_SHIFT:
 			if active_mode == "SKILL" and state.sequence_rank <= 8 and state.flux >= 1:
 				empower_on = not empower_on
+				board_view.drag_aim_enabled = EWQueries.skill_needs_dir(active_skill_id, empower_on)
 				_refresh_action_bar()
 				_update_hover_preview()
 		KEY_P:
@@ -1362,7 +1415,7 @@ func _select_skill_by_hotkey(kc: int) -> void:
 		KEY_E:
 			if not h.acted_this_turn: _set_mode("SKILL", "SHOVE")
 		KEY_C:
-			if cat_id != "" and h.catalysts_left > 0 and not h.catalyst_used_this_turn:
+			if cat_id != "" and h.catalysts_left > 0 and not h.catalyst_used_this_turn and state.flux >= 1:
 				_set_mode("SKILL", cat_id)
 
 
@@ -1422,36 +1475,8 @@ func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
 
 
 func _compute_end_turn_preview() -> Dictionary:
-	var rp := EWSim.simulate(state, {"type": "WORLD_PULSE"})
-	if not bool(rp["valid"]):
-		return {}
-	var st_after_pulse: EWState = rp["state"]
-	var combined_events: Array = (rp["events"] as Array).duplicate()
-	var final_state := st_after_pulse
-	var total_flux := int(rp["flux_earned"])
-	var tags: Dictionary = (rp["major_tags"] as Dictionary).duplicate()
-	if st_after_pulse.game_status == "PLAYING":
-		var re := EWSim.simulate(st_after_pulse, {"type": "ENEMY_EXEC"})
-		if bool(re["valid"]):
-			final_state = re["state"]
-			combined_events.append_array(re["events"] as Array)
-			total_flux += int(re["flux_earned"])
-			for tk in (re["major_tags"] as Dictionary).keys():
-				tags[tk] = true
-			for sp in final_state.pending_spawns:
-				if sp.rounds_until <= 1 and final_state.in_bounds(sp.pos):
-					if final_state.cell_at(sp.pos).terrain.kind == EWTypes.TerrainKind.PIT:
-						combined_events.append({"type": "PIT_KILL", "pos": sp.pos, "text": "增援將直接墜入深淵！"})
-					elif final_state.body_at(sp.pos) != null:
-						combined_events.append({"type": "SPAWN_BLOCK", "pos": sp.pos, "text": "裂隙被堵門鎮壓 (+1靈能)！"})
-					else:
-						var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
-						combined_events.append({"type": "SPAWN", "pos": sp.pos, "text": "下輪增援現身：" + String(edef.get("display_name", sp.archetype))})
-	return {
-		"state": final_state, "events": combined_events,
-		"flux_earned": total_flux, "chain_name": EWSim._detect_chain_name(tags),
-		"major_tags": tags, "valid": true, "error": "",
-	}
+	var res := EWSim.preview_end_turn(state)
+	return res if bool(res.get("valid", false)) else {}
 
 
 func _update_hover_preview() -> void:
@@ -1527,7 +1552,7 @@ func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
 			magnet_push_mode = not magnet_push_mode
 			_refresh_action_bar()
 			_update_hover_preview()
-		elif active_mode == "SKILL" and EWTypes.SKILLS.has(active_skill_id) and EWTypes.SKILLS[active_skill_id]["needs_dir"]:
+		elif active_mode == "SKILL" and EWQueries.skill_needs_dir(active_skill_id, empower_on):
 			chosen_dir = (chosen_dir + 1) % 4
 			_refresh_action_bar()
 			_update_hover_preview()

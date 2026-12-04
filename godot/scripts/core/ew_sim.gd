@@ -96,6 +96,31 @@ static func _make_result(ctx: EWSimCtx, valid: bool, error: String) -> Dictionar
 	}
 
 
+static func preview_end_turn(orig_state: EWState) -> Dictionary:
+	## Pure deterministic preview of Beat 3 World Pulse + Beat 4 Enemy Exec + Spawn Portal Resolution
+	## (without advancing into next round's Beat 1 AI movement so board positions stay readable).
+	var ctx := EWSimCtx.new()
+	ctx.state = orig_state.clone()
+	if ctx.state.game_status != "PLAYING" or ctx.state.beat != EWTypes.Beat.PLAYER:
+		return _make_result(ctx, false, "非 Beat 2 狀態")
+	EWTurn.exec_world_pulse(ctx)
+	_refresh_intent_cancellations(ctx.state)
+	_check_victory_defeat(ctx)
+	if ctx.state.game_status == "PLAYING":
+		EWTurn.exec_enemy_intents(ctx)
+		_refresh_intent_cancellations(ctx.state)
+		_check_victory_defeat(ctx)
+	if ctx.state.game_status == "PLAYING":
+		ctx.state.round += 1
+		if ctx.state.max_rounds > 0 and ctx.state.round > ctx.state.max_rounds:
+			ctx.state.game_status = "VICTORY"
+			ctx.state.status_reason = "成功堅守 %d 回合！" % ctx.state.max_rounds
+		else:
+			EWTurn.resolve_pending_spawns(ctx)
+			_check_victory_defeat(ctx)
+	return _make_result(ctx, true, "")
+
+
 static func _detect_chain_name(tags: Dictionary) -> String:
 	if tags.has("SHARD_UNSEAL_SPARK") or (tags.has("SHATTER") and tags.has("OVERLOAD")):
 		return "封雷碎晶！"
@@ -141,6 +166,8 @@ static func _detect_chain_name(tags: Dictionary) -> String:
 		return "碎甲爆發！"
 	if tags.has("THERMAL_SHOCK"):
 		return "急冷熱震！"
+	if tags.has("BLIGHT_OVERDOSE"):
+		return "劇毒蝕衰！"
 	if tags.has("DROP_SLAM"):
 		return "高台墜撞！"
 	return ""
@@ -201,6 +228,12 @@ static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -
 	state.flux -= 1
 	var origin := b.pos
 	state.move_body_coord(b, target)
+	if EWState.has_relic_hook(b, "FREEZE_VACATED_WATER"):
+		var prev_cell := state.cell_at(origin)
+		if prev_cell.surface != null and prev_cell.surface.substance == EWTypes.Substance.WATER and prev_cell.surface.phase == 0:
+			prev_cell.surface.phase = -1
+			prev_cell.surface.ice_decay_pulses = EWState.get_effective_ice_decay(state)
+			ctx.emit("PHASE_SHIFT", {"pos": origin, "text": "晶靴結冰"})
 	EWKinetics.apply_step_on_tile(ctx, b, target)
 	EWKinetics.drain_queue(ctx)
 	ctx.emit("MOVE", {"body_id": b.id, "from": origin, "to": b.pos, "text": "靈步"})
@@ -314,9 +347,11 @@ static func _exec_skill(
 	var is_cat: bool = sk["is_catalyst"]
 	if is_cat:
 		if b.catalysts_left <= 0:
-			return [false, "免費準備觸媒已用盡"]
+			return [false, "速投觸媒已用盡"]
 		if b.catalyst_used_this_turn:
-			return [false, "該英雄本輪已使用過免費準備觸媒"]
+			return [false, "該英雄本輪已使用過速投觸媒"]
+		if state.flux < 1:
+			return [false, "速投觸媒需要 1 靈能（透過環境湧現賺取靈能！）"]
 	else:
 		if b.acted_this_turn:
 			return [false, "本輪已行動過"]
@@ -331,6 +366,7 @@ static func _exec_skill(
 		return [false, "目標格不合法"]
 
 	if is_cat:
+		state.flux -= 1
 		b.catalysts_left -= 1
 		b.catalyst_used_this_turn = true
 	else:
@@ -403,17 +439,11 @@ static func _exec_skill(
 
 		"VITRIOL_VIAL":
 			EWMatter.apply_blight(ctx, target, b)
-			EWKinetics.drain_queue(ctx)
-			var push_tgt := state.body_at(target)
-			if push_tgt != null:
-				var away := EWTypes.vec_to_dir(target - b.pos)
-				if away != EWTypes.Dir.NONE:
-					var pset: Dictionary = {}
-					EWKinetics.push_body(ctx, push_tgt, away, 1, EWTypes.ImpulseMedium.STRIKE, pset)
 			if empowered:
 				var sp_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
 				var p2 := target + EWTypes.dir_vec(sp_dir)
 				if state.in_bounds(p2):
+					EWKinetics.drain_queue(ctx)
 					EWMatter.apply_blight(ctx, p2, b)
 
 		"WATER_FLASK":

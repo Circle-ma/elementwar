@@ -23,6 +23,7 @@ const RELIC_POOL_ORDER: Array[String] = [
 var active: bool = false
 var stage_index: int = 0
 var run_counter: int = 0
+var bonus_starting_flux: int = 0
 var hero_hp: Dictionary = {} # hero_id -> int
 var hero_relics: Dictionary = {} # hero_id -> Array[String]
 
@@ -30,6 +31,7 @@ var hero_relics: Dictionary = {} # hero_id -> Array[String]
 func start_new(seed_offset: int = -1) -> EWState:
 	active = true
 	stage_index = 0
+	bonus_starting_flux = 0
 	if seed_offset >= 0:
 		run_counter = seed_offset
 	else:
@@ -72,6 +74,8 @@ func build_current_stage_state() -> EWState:
 	var sc_id: String = STAGES[clampi(stage_index, 0, STAGES.size() - 1)]
 	var st := EWScenarios.build(sc_id)
 	st.sequence_rank = get_current_rank()
+	if bonus_starting_flux > 0:
+		st.flux = mini(st.config.max_flux, st.flux + bonus_starting_flux)
 
 	for h in st.get_heroes():
 		# Reset scenario default relics to player's drafted expedition build!
@@ -90,18 +94,26 @@ func build_current_stage_state() -> EWState:
 
 
 func advance_after_victory(won_state: EWState, chosen_relic_id: String, recipient_hero_id: String) -> EWState:
-	# Meaningful HP carry-over (+2 post-battle recovery; fallen heroes revive at 2 HP)
+	# Expedition Risk-Reward Dilemma:
+	# - Claim a Double-Edged Relic: +1 HP recovery (fallen revive at 2 HP), equip chosen relic
+	# - Rest & Reforge (chosen_relic_id == ""): skip relic curse -> +3 HP recovery (fallen revive at 3 HP) & +1 Starting Flux next stage!
+	var claiming_relic := chosen_relic_id != "" and EWTypes.RELICS.has(chosen_relic_id) and hero_relics.has(recipient_hero_id)
+	var heal_amt := 1 if claiming_relic else 3
+	var revive_hp := 2 if claiming_relic else 3
 	for hid in ["hero_kael", "hero_vela", "hero_sol"]:
 		if won_state.bodies.has(hid):
 			var hb: EWState.BodyEntity = won_state.bodies[hid]
-			hero_hp[hid] = mini(hb.max_hp, maxi(2, hb.hp + 2))
+			hero_hp[hid] = mini(hb.max_hp, maxi(revive_hp, hb.hp + heal_amt))
 		else:
-			hero_hp[hid] = 2
+			hero_hp[hid] = revive_hp
 
-	if chosen_relic_id != "" and EWTypes.RELICS.has(chosen_relic_id) and hero_relics.has(recipient_hero_id):
+	if claiming_relic:
+		bonus_starting_flux = 0
 		var arr: Array = hero_relics[recipient_hero_id]
 		if not arr.has(chosen_relic_id):
 			arr.append(chosen_relic_id)
+	else:
+		bonus_starting_flux = 1
 
 	if not is_final_stage():
 		stage_index += 1

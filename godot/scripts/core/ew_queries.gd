@@ -149,6 +149,15 @@ static func get_skill_valid_targets(state: EWState, body_id: String, skill_id: S
 	return res
 
 
+static func skill_needs_dir(skill_id: String, empowered: bool) -> bool:
+	if not EWTypes.SKILLS.has(skill_id):
+		return false
+	var sk: Dictionary = EWTypes.SKILLS[skill_id]
+	if bool(sk.get("needs_dir", false)):
+		return true
+	return empowered and bool(sk.get("needs_dir_empowered", false))
+
+
 static func get_overwatch_valid_targets(state: EWState, body_id: String) -> Array[Vector2i]:
 	var res: Array[Vector2i] = []
 	if not state.bodies.has(body_id) or state.sequence_rank > 7:
@@ -163,6 +172,8 @@ static func get_overwatch_valid_targets(state: EWState, body_id: String) -> Arra
 				continue
 			var cell := state.cell_at(p)
 			if cell.terrain.kind == EWTypes.TerrainKind.WALL or cell.terrain.kind == EWTypes.TerrainKind.PIT:
+				continue
+			if cell.body_id != "":
 				continue
 			if not state.overwatch_traps.has(p):
 				res.append(p)
@@ -278,7 +289,7 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) 
 	if not state.bodies.has(intent.enemy_id):
 		return _inactive_intent_preview("已陣亡", Vector2i(-1, -1), intent, intent.damage, intent.force, false)
 	var enemy: EWState.BodyEntity = state.bodies[intent.enemy_id]
-	var weak_penalty := 1 if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
+	var weak_penalty := enemy.blight if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
 	var eff_dmg := maxi(0, intent.damage - weak_penalty)
 	var eff_force := maxi(0, intent.force - weak_penalty)
 	var is_weak := weak_penalty > 0
@@ -304,12 +315,19 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent) 
 				tiles.append(p)
 		EWTypes.IntentKind.CHARGE:
 			var dv := EWTypes.dir_vec(intent.dir)
+			var prev_elev := state.cell_at(enemy.pos).terrain.elevation
 			for i in range(1, intent.range_tiles + 1):
 				var p := enemy.pos + dv * i
 				if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
 					break
+				var next_elev := state.cell_at(p).terrain.elevation
+				if next_elev > prev_elev:
+					break
 				tiles.append(p)
+				prev_elev = next_elev
 				if state.cell_at(p).terrain.kind == EWTypes.TerrainKind.PIT or state.body_at(p) != null:
+					break
+				if EWState.get_surface_traits(state.cell_at(p).surface).has("STICKY"):
 					break
 		EWTypes.IntentKind.RANGED_SNIPE:
 			# v5 Cardinal Ray Sniper: pushing sniper shifts beam; pushing bodies/spikes into ray intercepts!

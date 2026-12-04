@@ -40,6 +40,7 @@ const REACTION_TO_FAMILY: Dictionary = {
 	"CONDENSE_BLIGHT": "BLIGHT_CORRODE",
 	"CORRODE_BREAK": "BLIGHT_CORRODE",
 	"BLIGHT_WEAKEN": "BLIGHT_CORRODE",
+	"BLIGHT_OVERDOSE": "BLIGHT_CORRODE",
 	"FRIENDLY_FIRE": "HIJACK_CONTROL",
 	"OVERWATCH_HIT": "HIJACK_CONTROL",
 	"SPAWN_BLOCK": "HIJACK_CONTROL",
@@ -179,9 +180,9 @@ static func _run_systemic_free_prep(st: EWState, metrics: Dictionary) -> EWState
 			if st.law_rewrite_used:
 				break
 
-	# 2. Free-Action Catalysts (0 Action, 0 Flux: block Spawn Portals with Iron Spike, oil/wet enemies!)
+	# 2. Quick-Prep Catalysts (0 Action, 1 Flux: only spend Flux when creating strong immediate tactical leverage!)
 	for h in st.get_heroes():
-		if st.game_status != "PLAYING" or not st.bodies.has(h.id):
+		if st.game_status != "PLAYING" or st.flux < 1 or not st.bodies.has(h.id):
 			continue
 		var hb: EWState.BodyEntity = st.bodies[h.id]
 		if hb.catalysts_left <= 0 or hb.catalyst_used_this_turn or hb.frozen or hb.stunned:
@@ -194,26 +195,23 @@ static func _run_systemic_free_prep(st: EWState, metrics: Dictionary) -> EWState
 		if cat_id == "":
 			continue
 		var best_cmd: Dictionary = {}
-		var best_sc := 12.0
+		var best_sc := 18.0
 		var tgts := EWQueries.get_skill_valid_targets(st, hb.id, cat_id)
 		for tp in tgts:
 			var tb := st.body_at(tp)
 			var is_sp := st.find_pending_spawn_at(tp) != null
 			if cat_id == "IRON_SPIKE":
-				if is_sp and tb == null:
+				if is_sp and tb == null and st.flux >= 2:
 					best_cmd = {"type": "SKILL", "body_id": hb.id, "skill_id": cat_id, "target": tp, "dir": EWTypes.Dir.E}
-					best_sc = 50.0
+					best_sc = 32.0
 					break
 				continue
 			if tb == null or tb.faction != EWTypes.Faction.ENEMY:
-				if not is_sp:
-					continue
+				continue
 			var cmd := {"type": "SKILL", "body_id": hb.id, "skill_id": cat_id, "target": tp, "dir": EWTypes.Dir.E}
 			var r := EWSim.simulate(st, cmd)
 			if r["valid"]:
 				var sc := _evaluate_tactical_delta(st, r["state"], r)
-				if is_sp:
-					sc += 14.0
 				if sc > best_sc:
 					best_sc = sc
 					best_cmd = cmd
@@ -327,7 +325,11 @@ static func pick_hero_turn(st: EWState, hero_id: String, policy: String) -> Dict
 					for d in dirs:
 						act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": d, "empowered": false})
 						if sk["can_empower"] and st_m.sequence_rank <= 8 and st_m.flux >= 1:
-							act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": d, "empowered": true})
+							if sid in ["VITRIOL_VIAL", "CINDER_SURGE", "RIME_SNAP"]:
+								for ed in [EWTypes.Dir.N, EWTypes.Dir.E]:
+									act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": ed, "empowered": true})
+							else:
+								act_cands.append({"type": "SKILL", "body_id": hero_id, "skill_id": sid, "target": tp, "dir": d, "empowered": true})
 
 		for ac in act_cands:
 			var after_st := st_m
@@ -398,14 +400,9 @@ static func _evaluate_tactical_delta(before: EWState, after: EWState, res: Dicti
 					elif tb.faction == EWTypes.Faction.HERO: score -= 22.0
 					elif tb.faction == EWTypes.Faction.ENEMY: score += 35.0
 
-	score += float(res.get("flux_earned", 0)) * 18.0
-	var tags: Dictionary = res.get("major_tags", {})
-	if tags.has("FLASHOVER"): score += 28.0
-	if tags.has("DROP_SLAM"): score += 20.0
-	if tags.has("WAX_ROOT"): score += 18.0
-	if tags.has("OIL_FLARE"): score += 16.0
+	score += float(res.get("flux_earned", 0)) * 16.0
 	if res.get("chain_name", "") != "":
-		score += 18.0
+		score += 12.0
 
 	for sp in after.pending_spawns:
 		if after.in_bounds(sp.pos):
@@ -453,13 +450,13 @@ static func _record_events(metrics: Dictionary, before: EWState, res: Dictionary
 					metrics["env_dmg"] += amt
 				else:
 					metrics["raw_dmg"] += amt
+				if src == "PULSE_BURN":
+					fams["FLASHOVER_FIRE"] = int(fams.get("FLASHOVER_FIRE", 0)) + 1
+				elif src == "BLIGHT_DOT":
+					fams["BLIGHT_CORRODE"] = int(fams.get("BLIGHT_CORRODE", 0)) + 1
 		elif et == "PIT_KILL":
 			metrics["pit_kills"] += 1
 			metrics["env_dmg"] += 5
-		elif et == "PULSE_BURN":
-			fams["FLASHOVER_FIRE"] = int(fams.get("FLASHOVER_FIRE", 0)) + 1
-		elif et == "DAMAGE" and String(ev.get("source", "")) == "BLIGHT_DOT":
-			fams["BLIGHT_CORRODE"] = int(fams.get("BLIGHT_CORRODE", 0)) + 1
 
 	var after: EWState = res["state"]
 	for it in before.intents:

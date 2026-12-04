@@ -93,7 +93,7 @@ static func list_legal_actions(st: EWState) -> Dictionary:
 			pool.append(s)
 		for sid in pool:
 			var is_cat: bool = bool(EWTypes.SKILLS[sid]["is_catalyst"])
-			if (is_cat and (h.catalysts_left <= 0 or h.catalyst_used_this_turn)) or (not is_cat and h.acted_this_turn):
+			if (is_cat and (h.catalysts_left <= 0 or h.catalyst_used_this_turn or st.flux < 1)) or (not is_cat and h.acted_this_turn):
 				continue
 			var pts: Array = []
 			for tp in EWQueries.get_skill_valid_targets(st, h.id, sid):
