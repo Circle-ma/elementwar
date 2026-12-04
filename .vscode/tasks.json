@@ -2,13 +2,20 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "EW: Full Check (Lint + Boot + Tests + Bench)",
+      "label": "EW: Full Check (Audit + Lint + Boot + Tests + Bench)",
       "type": "shell",
       "command": "${workspaceFolder}/tools/ew_dev.sh check",
       "group": {
         "kind": "build",
         "isDefault": true
       },
+      "problemMatcher": []
+    },
+    {
+      "label": "EW: Fast AI Check (Audit + Lint + Boot + Smoke)",
+      "type": "shell",
+      "command": "${workspaceFolder}/tools/ew_dev.sh quick",
+      "group": "test",
       "problemMatcher": []
     },
     {

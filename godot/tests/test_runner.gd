@@ -15,7 +15,7 @@ var section_failed: int = 0
 
 func _init() -> void:
 	print("==============================================================")
-	print("  ELEMENT WARS v5 — 4-TIER VERIFICATION & 17-INVARIANT SUITE")
+	print("  ELEMENT WARS v5 — 4-TIER VERIFICATION & 18-INVARIANT SUITE")
 	print("==============================================================")
 
 	_begin_section("TIER 1: FSM 狀態機契約、負向拒絕與序列化")
@@ -66,8 +66,12 @@ func _init() -> void:
 	_test_tutorial_all_6_lessons_and_recovery()
 	_end_section()
 
-	_begin_section("TIER 4: 2,000 步全關卡確定性 Fuzz 與 15 條不變量壓測")
-	_test_fuzz_15_invariants(2000)
+	_begin_section("TIER 3.6: AI 工具鏈、純 JSON 契約與 UI 檢視格式化驗證")
+	_test_ai_toolchain_and_formatters()
+	_end_section()
+
+	_begin_section("TIER 4: 2,000 步全關卡確定性 Fuzz 與 18 條不變量壓測")
+	_test_fuzz_18_invariants(2000)
 	_end_section()
 
 	print("\n==============================================================")
@@ -1394,10 +1398,46 @@ func _test_tutorial_all_6_lessons_and_recovery() -> void:
 
 
 # ==============================================================================
-# TIER 4: 2,000-STEP MULTI-SCENARIO FUZZ + 15 INVARIANTS
+# TIER 3.6: AI TOOLCHAIN & PURE UI FORMATTER VERIFICATION
 # ==============================================================================
 
-func _test_fuzz_15_invariants(steps: int) -> void:
+func _test_ai_toolchain_and_formatters() -> void:
+	var sch := EWAgentTools.get_schema()
+	_assert(bool(sch.get("ok", false)) and int(sch.get("schema_version", 0)) == 5,
+		"Toolchain: EWAgentTools.get_schema() returns v5 schema")
+	var lst := EWAgentTools.list_levels()
+	_assert(bool(lst.get("ok", false)) and (lst["tutorials"] as Array).size() == 6,
+		"Toolchain: list_levels() exposes builtin scenarios, custom levels & 6 tutorials")
+	var bad_load := EWAgentTools.load_level("nonexistent_scenario_xyz")
+	_assert(not bool(bad_load.get("ok", true)),
+		"Toolchain: load_level() rejects unknown scenario ID instead of silent fallback")
+	var insp := EWAgentTools.inspect_level("boss_furnace")
+	_assert(bool(insp.get("ok", false)), "Toolchain: inspect_level(boss_furnace) succeeds")
+	var legal: Dictionary = insp["legal_actions"]
+	_assert(legal.has("law_rewrite_targets") and not (legal["law_rewrite_targets"] as Dictionary).is_empty(),
+		"Toolchain: list_legal_actions exposes Seq 6 law_rewrite_targets")
+	var kael_act: Dictionary = legal["heroes"]["hero_kael"]
+	_assert(kael_act.has("flux_shift_targets") and kael_act.has("empowerable_skills"),
+		"Toolchain: list_legal_actions exposes flux_shift_targets and empowerable_skills")
+	var smk := EWAgentTools.run_smoke_check()
+	_assert(bool(smk.get("ok", false)) and int(smk.get("checked", 0)) >= 16,
+		"Toolchain: run_smoke_check() verifies scenarios + tutorials + custom JSONs")
+
+	var st_fmt := EWScenarios.build("boss_furnace")
+	var tile_bb: String = EWInspectorFormatter.format_tile_inspector(st_fmt, Vector2i(3, 3))
+	_assert(tile_bb.contains("地形") and tile_bb.contains("表面"),
+		"UI Formatter: format_tile_inspector emits structured 4-layer BBCode")
+	var et_prev := EWSim.preview_end_turn(st_fmt)
+	var et_bb: String = EWInspectorFormatter.format_end_turn_preview(et_prev)
+	_assert(et_bb.contains("結束回合預演"),
+		"UI Formatter: format_end_turn_preview emits end-turn BBCode summary")
+
+
+# ==============================================================================
+# TIER 4: 2,000-STEP MULTI-SCENARIO FUZZ + 18 INVARIANTS
+# ==============================================================================
+
+func _test_fuzz_18_invariants(steps: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261204
 	var scenarios: Array[String] = []

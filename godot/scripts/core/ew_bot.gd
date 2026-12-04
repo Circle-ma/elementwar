@@ -69,6 +69,10 @@ static func compare_policies(initial_state: EWState, max_rounds: int = 10) -> Di
 
 
 static func run_match(initial_state: EWState, policy: String = "SYSTEMIC", max_rounds: int = 10) -> Dictionary:
+	return run_match_detailed(initial_state, policy, max_rounds)["metrics"]
+
+
+static func run_match_detailed(initial_state: EWState, policy: String = "SYSTEMIC", max_rounds: int = 10) -> Dictionary:
 	var st := initial_state.clone()
 	if st.intents.is_empty() and not st.get_enemies().is_empty():
 		EWAI.generate_telegraphs(st)
@@ -161,7 +165,7 @@ static func run_match(initial_state: EWState, policy: String = "SYSTEMIC", max_r
 	metrics["distinct_families"] = fam_counts.size()
 	metrics["dominant_family"] = dom_name
 	metrics["dominant_pct"] = snappedf((100.0 * float(dom_cnt) / float(fam_total)) if fam_total > 0 else 0.0, 0.1)
-	return metrics
+	return {"metrics": metrics, "final_state": st}
 
 
 static func _run_systemic_free_prep(st: EWState, metrics: Dictionary) -> EWState:

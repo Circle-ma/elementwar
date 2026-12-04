@@ -1,0 +1,196 @@
+class_name EWInspectorFormatter
+extends RefCounted
+
+## Pure BBCode formatting helpers for the 4-layer Tile Inspector & Deterministic Action/End-Turn Previews.
+
+
+static func format_tile_inspector(state: EWState, coord: Vector2i) -> String:
+	if state == null or not state.in_bounds(coord):
+		return "[color=#7b889c]滑鼠移上棋盤格查看四層物質狀態。[/color]"
+	var c := state.cell_at(coord)
+	var lines: PackedStringArray = ["[b]座標 (%d, %d)[/b]" % [coord.x, coord.y]]
+
+	var t_names := ["深淵(墜落致死)", "地板", "木橋(毀轉深淵)", "實心牆(擋風/視野)"]
+	var m_names := ["石", "木(可燃)", "金屬(導電)"]
+	var t_line := "[color=#9ab2cc]地形：[/color]%s · 高度%d · %s" % [
+		t_names[c.terrain.kind], c.terrain.elevation, m_names[c.terrain.material]
+	]
+	if c.terrain.burning_fuel > 0:
+		t_line += " [color=#ff7733]燃燒(%d)[/color]" % c.terrain.burning_fuel
+	if c.terrain.temp_conductive_rounds > 0:
+		t_line += " [color=#45e0ff]轉律導電[/color]"
+	if c.terrain.temp_brittle_rounds > 0:
+		t_line += " [color=#ff66b2]轉律易碎[/color]"
+	if c.terrain.is_water_source:
+		t_line += " [color=#45c8ff]水源閥[/color]"
+	lines.append(t_line)
+
+	lines.append(_format_surface_line(c.surface))
+	lines.append(_format_air_line(c.air))
+
+	if state.overwatch_traps.has(coord):
+		var trap: Dictionary = state.overwatch_traps[coord]
+		lines.append("[color=#ffe45c]延時符：[/color]預埋[%s] (剩餘 %d 輪)" % [
+			EWTypes.VERB_NAMES[int(trap.get("verb", 0))], int(trap.get("ttl", 1))
+		])
+
+	var sp := state.find_pending_spawn_at(coord)
+	if sp != null:
+		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
+		lines.append("[color=#ff72aa]增援裂隙：[/color]%s 將於 %d 輪後現身（站人/推敵/釘鐵楔可堵門延遲+1靈能，或燒橋墜淵！）" % [
+			String(edef.get("display_name", sp.archetype)), sp.rounds_until
+		])
+
+	var b := state.body_at(coord)
+	_append_body_lines(lines, state, b)
+
+	var tips := build_tile_intuition_tips(c, b)
+	if tips != "":
+		lines.append("[color=#ffe484]💡 %s[/color]" % tips)
+
+	return "\n".join(lines)
+
+
+static func _format_surface_line(s: EWState.SurfaceLayer) -> String:
+	if s == null:
+		return "[color=#5c687a]表面：無[/color]"
+	var s_name := ""
+	if s.substance == EWTypes.Substance.WATER:
+		s_name = "積水(導電/潮濕)" if s.phase == 0 else "冰面(滑面/易碎/封存)"
+	else:
+		s_name = "油面(可燃/滑面/覆油)" if s.phase == 0 else ("凝脂(黏滯/可燃)" if s.phase == -1 else "烈焰(燃料%d)" % s.fuel)
+	var imp := ""
+	if s.spark == 1:
+		imp += " [color=#ffe44d]%s[/color]" % ("封存雷印" if EWState.is_sealed_surface(s) else "雷印1(帶電)")
+	if s.blight == 1:
+		imp += " [color=#72f05c]%s[/color]" % ("封存蝕印" if EWState.is_sealed_surface(s) else "蝕印1(劇毒)")
+	return "[color=#66c2ff]表面：[/color]%s%s" % [s_name, imp]
+
+
+static func _format_air_line(a: EWState.AirLayer) -> String:
+	if a == null:
+		return "[color=#5c687a]空域：晴朗[/color]"
+	var a_name := "炭煙(遮蔽/可燃閃爆!)" if a.kind == EWTypes.AirKind.SMOKE else "水霧(導電/遮蔽)"
+	var aimp := ""
+	if a.spark == 1:
+		aimp += " [color=#ffe44d]帶雷[/color]"
+	if a.blight == 1:
+		aimp += " [color=#72f05c]帶蝕[/color]"
+	return "[color=#b4d8f5]空域：[/color]%s 壽命%d%s" % [a_name, a.lifespan, aimp]
+
+
+static func _append_body_lines(lines: PackedStringArray, state: EWState, b: EWState.BodyEntity) -> void:
+	if b == null:
+		lines.append("[color=#5c687a]佔位：空[/color]")
+		return
+	var w_names := ["輕型", "重型", "錨定"]
+	var coat_names := ["無", "潮濕(導電/遇霜凍)", "覆油(可燃滑面/遇火閃燃/遇霜定身)"]
+	var eff_coat := EWState.get_effective_coating(b)
+	var tr_keys := EWState.get_body_traits(b).keys()
+	lines.append("[color=#ffd27a]佔位：[/color][b]%s[/b] HP %d/%d 甲%d (%s)" % [
+		b.display_name, b.hp, b.max_hp, b.armor, w_names[EWState.get_effective_weight(b)]
+	])
+	lines.append("  沾染：%s · 標籤：%s" % [coat_names[eff_coat], ", ".join(tr_keys)])
+	for rid in b.relic_ids:
+		if EWTypes.RELICS.has(rid):
+			lines.append("  [color=#e5b869]%s[/color]" % EWTypes.RELICS[rid]["name"])
+	for it in state.intents:
+		if it.enemy_id == b.id:
+			var p_int := EWQueries.compute_intent_preview(state, it)
+			if p_int["active"]:
+				var weak_note := " (蝕毒-1後實傷%d)" % int(p_int.get("eff_damage", it.damage)) if bool(p_int.get("weakened", false)) else ""
+				lines.append("  [color=#ff8a8a]預告 #%d：%s%s[/color]" % [it.order, it.desc, weak_note])
+			else:
+				lines.append("  [color=#5ce68a]預告 #%d：✓ %s[/color]" % [it.order, String(p_int["reason"])])
+
+
+static func build_tile_intuition_tips(c: EWState.Cell, b: EWState.BodyEntity) -> String:
+	var hints: PackedStringArray = []
+	if c.air != null and c.air.kind == EWTypes.AirKind.SMOKE:
+		hints.append("炭煙：阻視線；遇熱/雷引爆 4 格閃爆震飛！")
+	elif c.air != null and c.air.kind == EWTypes.AirKind.VAPOR:
+		hints.append("水霧：阻狙擊視線並導電；遇霜凝結降雨")
+	if c.surface != null:
+		if EWState.is_sealed_surface(c.surface):
+			hints.append("冰面：滑行不計輕重；空推可射 2 格碎晶")
+		elif c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 0:
+			hints.append("油面：滑面；遇熱生烈焰、遇霜結黏脂")
+	if b != null:
+		var ec := EWState.get_effective_coating(b)
+		if b.frozen:
+			hints.append("活體冰雕：本輪無法行動，任意撞傷＋2 穿甲碎爆！")
+		elif ec == EWTypes.Coating.WET:
+			hints.append("潮濕：可導電；遇霜凍成活體冰雕")
+		elif ec == EWTypes.Coating.OILED:
+			hints.append("覆油：遇火 2 穿甲爆燃；遇霜定身；被推必滑行")
+	return " ｜ ".join(hints)
+
+
+static func format_end_turn_preview(et_res: Dictionary) -> String:
+	var et_lines: PackedStringArray = ["[color=#ffe45c][b]⏳ 結束回合預演 (Beat 3 脈搏 → Beat 4 敵勢)[/b][/color]"]
+	var chain_name: String = String(et_res.get("chain_name", ""))
+	if chain_name != "":
+		et_lines.append("[color=#ffda55]✦ 連鎖：%s[/color]" % chain_name)
+	for ev in et_res.get("events", []):
+		var txt: String = String(ev.get("text", ""))
+		if txt != "":
+			et_lines.append("• " + txt)
+	return "\n".join(et_lines)
+
+
+static func format_action_preview(state: EWState, res: Dictionary) -> String:
+	if not bool(res.get("valid", false)):
+		return "[color=#ef6060]不可執行：%s[/color]" % String(res.get("error", ""))
+	var lines: PackedStringArray = []
+	var chain_name: String = String(res.get("chain_name", ""))
+	if chain_name != "":
+		lines.append("[color=#ffe45c][b]✦ 觸發連鎖：%s[/b][/color]" % chain_name)
+	var flux_earned: int = int(res.get("flux_earned", 0))
+	if flux_earned > 0:
+		lines.append("[color=#ffda55]+%d 共鳴靈能回饋！[/color]" % flux_earned)
+	for ev in res.get("events", []):
+		var txt: String = String(ev.get("text", ""))
+		if txt != "":
+			lines.append("• " + txt)
+	var next_st: EWState = res["state"]
+	for it in state.intents:
+		var before := EWQueries.compute_intent_preview(state, it)
+		var after := EWQueries.compute_intent_preview(next_st, it)
+		if before["active"] and not after["active"]:
+			lines.append("[color=#5ce68a]✓ 化解敵方 #%d (%s)[/color]" % [it.order, String(after["reason"])])
+	if lines.is_empty():
+		lines.append("[color=#99b8d8]預演：無直接傷害，執行純位移/佈局。[/color]")
+	return "\n".join(lines)
+
+
+static func format_hero_card(slot_num: int, h: EWState.BodyEntity) -> Dictionary:
+	var act_str := "移%s 動%s" % ["●" if not h.moved_this_turn else "○", "●" if not h.acted_this_turn else "○"]
+	var rel_tags: PackedStringArray = []
+	var rel_tips: PackedStringArray = []
+	for rid in h.relic_ids:
+		if EWTypes.RELICS.has(rid):
+			var rdef: Dictionary = EWTypes.RELICS[rid]
+			rel_tags.append("[%s]" % String(rdef["short"]))
+			rel_tips.append("%s：%s（代價：%s）" % [String(rdef["name"]), String(rdef["blessing"]), String(rdef["curse"])])
+	var rel_line := (" · " + " ".join(rel_tags)) if not rel_tags.is_empty() else ""
+	var text := "[%d] %s  HP %d/%d 甲%d\n%s%s" % [slot_num, h.display_name, h.hp, h.max_hp, h.armor, act_str, rel_line]
+	var tooltip := "%s (HP %d/%d, 護甲 %d)%s" % [
+		h.display_name, h.hp, h.max_hp, h.armor,
+		("\n" + "\n".join(rel_tips)) if not rel_tips.is_empty() else ""
+	]
+	return {"text": text, "tooltip": tooltip}
+
+
+static func format_intent_row(state: EWState, it: EWState.EnemyIntent) -> Dictionary:
+	var prev := EWQueries.compute_intent_preview(state, it)
+	var ename: String = state.bodies[it.enemy_id].display_name if state.bodies.has(it.enemy_id) else "已擊破"
+	if bool(prev["active"]):
+		var weak_tag := " [蝕-1]" if bool(prev.get("weakened", false)) else ""
+		return {
+			"text": "#%d %s：%s%s" % [it.order, ename, it.desc, weak_tag],
+			"color": Color(1.0, 0.68, 0.68),
+		}
+	return {
+		"text": "#%d %s：✓ %s" % [it.order, ename, String(prev["reason"])],
+		"color": Color(0.45, 0.92, 0.58),
+	}

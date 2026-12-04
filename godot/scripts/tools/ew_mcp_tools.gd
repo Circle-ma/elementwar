@@ -16,17 +16,7 @@ func ew_get_schema() -> Dictionary:
 ## List all built-in Element Wars scenarios, custom JSON levels in res://levels/, and EWConfig parameters.
 ## @mcp_tool safety=read_only
 func ew_list_levels() -> Dictionary:
-	var builtin: Array = []
-	for sc in EWScenarios.get_scenario_list():
-		builtin.append(sc)
-	var custom: Array = []
-	for cl in EWSerializer.list_custom_levels():
-		custom.append(cl)
-	return {
-		"builtin": builtin,
-		"custom": custom,
-		"config_params": EWConfig.PARAM_SPECS,
-	}
+	return EWAgentTools.list_levels()
 
 
 ## Inspect any built-in scenario ID or res://levels/*.json file (ASCII board + JSON state + legal actions).

@@ -86,12 +86,9 @@ var lbl_result_title: Label
 var lbl_result_desc: Label
 
 # Expedition Inter-Stage Relic Draft Modal
-var campaign_backdrop: ColorRect
+var campaign_draft_ui: CampaignDraftUI = CampaignDraftUI.new()
 var campaign_overlay: PanelContainer
-var lbl_camp_title: Label
 var lbl_camp_sub: Label
-var camp_hero_opt: OptionButton
-var camp_relics_box: HBoxContainer
 var selected_draft_relic: String = ""
 var _syncing_chrome: bool = false
 
@@ -134,10 +131,7 @@ func _set_result_visible(vis: bool) -> void:
 
 
 func _set_campaign_visible(vis: bool) -> void:
-	if campaign_backdrop != null:
-		campaign_backdrop.visible = vis
-	if campaign_overlay != null:
-		campaign_overlay.visible = vis
+	campaign_draft_ui.set_visible(vis)
 
 
 func _build_ui() -> void:
@@ -164,7 +158,22 @@ func _build_ui() -> void:
 	root_vbox.add_theme_constant_override("separation", 6)
 	root_margin.add_child(root_vbox)
 
-	# --- TOP ROW 1: NAVIGATION & UTILITY CHROME ---
+	_build_top_chrome(root_vbox)
+
+	var mid_h := HBoxContainer.new()
+	mid_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_h.add_theme_constant_override("separation", 8)
+	root_vbox.add_child(mid_h)
+
+	_build_left_sidebar(mid_h)
+	var coach_slot := _build_center_board(mid_h)
+	_build_right_sidebar(mid_h)
+	_build_bottom_deck(root_vbox)
+	_wire_tutorial_ui(coach_slot)
+
+
+func _build_top_chrome(root_vbox: VBoxContainer) -> void:
 	var top_panel := PanelContainer.new()
 	top_panel.theme_type_variation = &"PanelStrip"
 	root_vbox.add_child(top_panel)
@@ -178,19 +187,13 @@ func _build_ui() -> void:
 	lbl_logo.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
 	top_h.add_child(lbl_logo)
 
-	btn_tutorial = Button.new()
-	btn_tutorial.text = "📖 新手學院"
-	btn_tutorial.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
-	btn_tutorial.pressed.connect(func() -> void:
-		tutorial_ui.show_lesson_picker(tutorial_completed_map)
+	btn_tutorial = _add_bar_btn(
+		top_h, "📖 新手學院", "", false, true, EWTheme.COLOR_ACCENT_SUCCESS, false,
+		func() -> void: tutorial_ui.show_lesson_picker(tutorial_completed_map)
 	)
-	top_h.add_child(btn_tutorial)
-
-	btn_expedition = Button.new()
-	btn_expedition.text = "⚔ 遠征(4關)"
-	btn_expedition.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
-	btn_expedition.pressed.connect(start_expedition)
-	top_h.add_child(btn_expedition)
+	btn_expedition = _add_bar_btn(
+		top_h, "⚔ 遠征(4關)", "", false, true, EWTheme.COLOR_ACCENT_GOLD, false, start_expedition
+	)
 
 	scenario_opt = OptionButton.new()
 	EWTheme.configure_bounded_option(scenario_opt, 180.0)
@@ -204,17 +207,13 @@ func _build_ui() -> void:
 	)
 	top_h.add_child(scenario_opt)
 
-	var btn_restart := Button.new()
-	btn_restart.text = "重開本關"
-	btn_restart.pressed.connect(func() -> void:
-		if tutorial_active:
-			start_tutorial_lesson(tutorial_lesson_id)
-		elif campaign.active:
-			_apply_loaded_state(campaign.build_current_stage_state())
-		else:
-			_load_scenario(current_scenario_idx)
+	_add_bar_btn(
+		top_h, "重開本關", "", false, false, Color.WHITE, false,
+		func() -> void:
+			if tutorial_active: start_tutorial_lesson(tutorial_lesson_id)
+			elif campaign.active: _apply_loaded_state(campaign.build_current_stage_state())
+			else: _load_scenario(current_scenario_idx)
 	)
-	top_h.add_child(btn_restart)
 
 	var spacer1 := Control.new()
 	spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -234,11 +233,10 @@ func _build_ui() -> void:
 	)
 	top_h.add_child(btn_pulse_preview)
 
-	btn_codex = Button.new()
-	btn_codex.text = "[H] 圖鑑"
-	btn_codex.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
-	btn_codex.pressed.connect(func() -> void: tutorial_ui.toggle_codex())
-	top_h.add_child(btn_codex)
+	btn_codex = _add_bar_btn(
+		top_h, "[H] 圖鑑", "", false, true, EWTheme.COLOR_ACCENT_CYAN, false,
+		func() -> void: tutorial_ui.toggle_codex()
+	)
 
 	btn_sandbox = Button.new()
 	btn_sandbox.text = "[F2] 沙盒"
@@ -252,25 +250,18 @@ func _build_ui() -> void:
 	btn_mute.tooltip_text = "開關程序合成音效"
 	btn_mute.toggle_mode = true
 	btn_mute.toggled.connect(func(off: bool) -> void:
-		if _syncing_chrome:
-			return
+		if _syncing_chrome: return
 		settings.audio_muted = off
 		settings.save_to_disk()
 		_on_settings_changed()
 	)
 	top_h.add_child(btn_mute)
 
-	btn_fullscreen = Button.new()
-	btn_fullscreen.text = "⛶"
-	btn_fullscreen.tooltip_text = "切換全螢幕 [F11]"
-	btn_fullscreen.pressed.connect(_toggle_fullscreen)
-	top_h.add_child(btn_fullscreen)
-
-	btn_settings = Button.new()
-	btn_settings.text = "⚙"
-	btn_settings.tooltip_text = "顯示比例、介面縮放、音效與節奏設定"
-	btn_settings.pressed.connect(func() -> void: settings.toggle_modal())
-	top_h.add_child(btn_settings)
+	btn_fullscreen = _add_bar_btn(top_h, "⛶", "切換全螢幕 [F11]", false, false, Color.WHITE, false, _toggle_fullscreen)
+	btn_settings = _add_bar_btn(
+		top_h, "⚙", "顯示比例、介面縮放、音效與節奏設定", false, false, Color.WHITE, false,
+		func() -> void: settings.toggle_modal()
+	)
 
 	# --- TOP ROW 2: TACTICAL TELEMETRY STRIP ---
 	var status_panel := PanelContainer.new()
@@ -309,13 +300,8 @@ func _build_ui() -> void:
 	lbl_flux.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
 	status_h.add_child(lbl_flux)
 
-	# --- MIDDLE 3-COLUMN AREA ---
-	var mid_h := HBoxContainer.new()
-	mid_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mid_h.add_theme_constant_override("separation", 8)
-	root_vbox.add_child(mid_h)
 
+func _build_left_sidebar(mid_h: HBoxContainer) -> void:
 	var left_panel := PanelContainer.new()
 	left_panel.custom_minimum_size = Vector2(276, 0)
 	left_panel.clip_contents = true
@@ -367,7 +353,8 @@ func _build_ui() -> void:
 	intent_list_box.add_theme_constant_override("separation", 4)
 	int_scroll.add_child(intent_list_box)
 
-	# CENTER COLUMN (Docked Coach Panel + Board Canvas)
+
+func _build_center_board(mid_h: HBoxContainer) -> VBoxContainer:
 	var center_v := VBoxContainer.new()
 	center_v.custom_minimum_size = Vector2(360, 0)
 	center_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -436,29 +423,34 @@ func _build_ui() -> void:
 	ro_btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	ro_btns.add_theme_constant_override("separation", 12)
 	ro_v.add_child(ro_btns)
-	var btn_retry := Button.new()
-	btn_retry.text = "再戰本關"
-	btn_retry.pressed.connect(func() -> void:
-		if campaign.active:
-			_apply_loaded_state(campaign.build_current_stage_state())
-		else:
-			_load_scenario(current_scenario_idx)
+	_add_bar_btn(
+		ro_btns, "再戰本關", "", false, false, Color.WHITE, false,
+		func() -> void:
+			if campaign.active: _apply_loaded_state(campaign.build_current_stage_state())
+			else: _load_scenario(current_scenario_idx)
 	)
-	ro_btns.add_child(btn_retry)
-	var btn_next := Button.new()
-	btn_next.text = "下一個關卡 →"
-	btn_next.pressed.connect(func() -> void:
-		campaign.active = false
-		var nxt := (current_scenario_idx + 1) % maxi(1, scenario_entries.size())
-		scenario_opt.select(nxt)
-		_load_scenario(nxt)
+	_add_bar_btn(
+		ro_btns, "下一個關卡 →", "", false, false, Color.WHITE, false,
+		func() -> void:
+			campaign.active = false
+			var nxt := (current_scenario_idx + 1) % maxi(1, scenario_entries.size())
+			scenario_opt.select(nxt)
+			_load_scenario(nxt)
 	)
-	ro_btns.add_child(btn_next)
 
 	# Expedition Inter-Stage Relic Draft & Sequence Promotion Modal
-	_build_campaign_overlay(board_holder)
+	campaign_draft_ui.build_into(board_holder)
+	campaign_overlay = campaign_draft_ui.overlay
+	lbl_camp_sub = campaign_draft_ui.lbl_sub
+	campaign_draft_ui.draft_confirmed.connect(func(rid: String, _hid: String) -> void:
+		selected_draft_relic = rid
+		_on_confirm_campaign_draft()
+	)
+	campaign_draft_ui.rest_chosen.connect(_on_campaign_rest)
+	return coach_slot
 
-	# RIGHT PANEL (Proportional scrollable sections, never overflows vertically)
+
+func _build_right_sidebar(mid_h: HBoxContainer) -> void:
 	right_panel = PanelContainer.new()
 	right_panel.custom_minimum_size = Vector2(304, 0)
 	right_panel.clip_contents = true
@@ -498,7 +490,8 @@ func _build_ui() -> void:
 	sandbox_panel.request_log.connect(_append_log)
 	mid_h.add_child(sandbox_panel)
 
-	# --- BOTTOM ACTION DECK (HFlowContainer wraps cleanly, zero horizontal blowout) ---
+
+func _build_bottom_deck(root_vbox: VBoxContainer) -> void:
 	var bot_panel := PanelContainer.new()
 	bot_panel.custom_minimum_size = Vector2(0, 84)
 	root_vbox.add_child(bot_panel)
@@ -530,17 +523,11 @@ func _build_ui() -> void:
 	undo_h.add_theme_constant_override("separation", 6)
 	ctrl_v.add_child(undo_h)
 
-	btn_undo = Button.new()
-	btn_undo.text = "[Z] 悔棋"
+	btn_undo = _add_bar_btn(undo_h, "[Z] 悔棋", "", false, false, Color.WHITE, false, _on_undo)
 	btn_undo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_undo.pressed.connect(_on_undo)
-	undo_h.add_child(btn_undo)
 
-	btn_reset_turn = Button.new()
-	btn_reset_turn.text = "[R] 重置本輪"
+	btn_reset_turn = _add_bar_btn(undo_h, "[R] 重置本輪", "", false, false, Color.WHITE, false, _on_reset_turn)
 	btn_reset_turn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_reset_turn.pressed.connect(_on_reset_turn)
-	undo_h.add_child(btn_reset_turn)
 
 	btn_end_turn = Button.new()
 	btn_end_turn.text = "[Space] 結束回合 → 世界脈搏"
@@ -558,7 +545,8 @@ func _build_ui() -> void:
 	)
 	ctrl_v.add_child(btn_end_turn)
 
-	# Build Tutorial UI Suite (Welcome Launcher, Coach Bar, Picker, Complete & Codex)
+
+func _wire_tutorial_ui(coach_slot: VBoxContainer) -> void:
 	tutorial_ui.build_into(self, coach_slot)
 	tutorial_ui.start_lesson_requested.connect(start_tutorial_lesson)
 	tutorial_ui.start_expedition_requested.connect(start_expedition)
@@ -589,66 +577,6 @@ func _build_ui() -> void:
 		_exit_tutorial_mode()
 		_refresh_ui()
 	)
-
-
-func _build_campaign_overlay(parent_ctrl: Control) -> void:
-	var m := EWTheme.create_modal(parent_ctrl, Vector2(680, 350), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
-	campaign_backdrop = m["backdrop"]
-	campaign_overlay = m["panel"]
-	campaign_overlay.visible = false
-	var v: VBoxContainer = m["body"]
-
-	lbl_camp_title = Label.new()
-	lbl_camp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_camp_title.theme_type_variation = &"LabelSubheading"
-	v.add_child(lbl_camp_title)
-
-	lbl_camp_sub = Label.new()
-	lbl_camp_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	EWTheme.configure_wrapped_label(lbl_camp_sub)
-	lbl_camp_sub.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	v.add_child(lbl_camp_sub)
-
-	var rec_h := HBoxContainer.new()
-	rec_h.alignment = BoxContainer.ALIGNMENT_CENTER
-	rec_h.add_theme_constant_override("separation", 8)
-	v.add_child(rec_h)
-	var lbl_rec := Label.new()
-	lbl_rec.text = "配戴封印物英雄："
-	rec_h.add_child(lbl_rec)
-	camp_hero_opt = OptionButton.new()
-	EWTheme.configure_bounded_option(camp_hero_opt, 240.0)
-	var h_idx := 0
-	for arch_key: String in EWTypes.HEROES.keys():
-		var hdef: Dictionary = EWTypes.HEROES[arch_key]
-		camp_hero_opt.add_item(String(hdef["display_name"]))
-		camp_hero_opt.set_item_metadata(h_idx, String(hdef["id"]))
-		h_idx += 1
-	rec_h.add_child(camp_hero_opt)
-
-	camp_relics_box = HBoxContainer.new()
-	camp_relics_box.add_theme_constant_override("separation", 8)
-	camp_relics_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(camp_relics_box)
-
-	var draft_btns := HBoxContainer.new()
-	draft_btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	draft_btns.add_theme_constant_override("separation", 10)
-	v.add_child(draft_btns)
-
-	var btn_confirm := Button.new()
-	btn_confirm.text = "收容封印物並進軍 (+1 HP) →"
-	btn_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_confirm.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
-	btn_confirm.pressed.connect(_on_confirm_campaign_draft)
-	draft_btns.add_child(btn_confirm)
-
-	var btn_rest := Button.new()
-	btn_rest.text = "✦ 放棄封印物・休整淨化 (全隊+3HP / 下關+1靈能)"
-	btn_rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_rest.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
-	btn_rest.pressed.connect(_on_campaign_rest)
-	draft_btns.add_child(btn_rest)
 
 
 func start_expedition() -> void:
@@ -781,71 +709,14 @@ func _sync_tutorial_board_and_controls() -> void:
 
 
 func _open_campaign_draft() -> void:
-	var cur_r := campaign.get_current_rank()
-	var nxt_r := campaign.get_next_rank()
-	lbl_camp_title.text = "✦ 第 %d 戰域克復 · 序列晉升 %d → %d ✦" % [campaign.stage_index + 1, cur_r, nxt_r]
-	var unlock_hint := "解鎖《序列 %d》" % nxt_r
-	if nxt_r == 8: unlock_hint += "：全技能靈能增幅"
-	elif nxt_r == 7: unlock_hint += "：[T] 延時符 (Overwatch)"
-	elif nxt_r == 6: unlock_hint += "：[L] 物質轉律 (Rewrite Law)"
-	var sub_lines: Array[String] = [
-		"%s。抉擇：【收容雙刃封印物 (+1 HP)】或【放棄並休整淨化 (+3 HP & 下關起手 +1 靈能)】： " % unlock_hint
-	]
-	var nxt_info := campaign.get_next_stage_preview()
-	if not nxt_info.is_empty():
-		sub_lines.append("下關情報：%s〔%s〕｜目標：%s" % [
-			String(nxt_info.get("title", "")),
-			String(nxt_info.get("biome_name", "")),
-			String(nxt_info.get("objective", ""))
-		])
-	lbl_camp_sub.text = "\n".join(sub_lines)
-
-	camp_hero_opt.clear()
-	var h_idx := 0
-	for arch_key: String in EWTypes.HEROES.keys():
-		var hdef: Dictionary = EWTypes.HEROES[arch_key]
-		var hid: String = String(hdef["id"])
-		var cur_hp := int(state.bodies[hid].hp) if state.bodies.has(hid) else 0
-		var max_hp := int(hdef["hp"])
-		var owned_cnt: int = (campaign.hero_relics.get(hid, []) as Array).size()
-		camp_hero_opt.add_item("%s (HP %d/%d · 封印%d)" % [String(hdef["display_name"]), cur_hp, max_hp, owned_cnt])
-		camp_hero_opt.set_item_metadata(h_idx, hid)
-		h_idx += 1
-	camp_hero_opt.select(0)
-
-	_clear_container(camp_relics_box)
-	var offer := campaign.get_relic_offer()
-	selected_draft_relic = offer[0] if not offer.is_empty() else ""
-	for rid in offer:
-		var rdef: Dictionary = EWTypes.RELICS[rid]
-		var btn := Button.new()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.text = "%s\n✦ 權能：%s\n⚠ 代價：%s" % [rdef["name"], rdef["blessing"], rdef["curse"]]
-		if rid == selected_draft_relic:
-			btn.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
-		btn.pressed.connect(func() -> void:
-			selected_draft_relic = rid
-			_highlight_draft_selection()
-		)
-		btn.set_meta("relic_id", rid)
-		camp_relics_box.add_child(btn)
-	_set_campaign_visible(true)
-
-
-func _highlight_draft_selection() -> void:
-	for ch in camp_relics_box.get_children():
-		if ch is Button:
-			var rid := String(ch.get_meta("relic_id"))
-			if rid == selected_draft_relic:
-				ch.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
-			else:
-				ch.remove_theme_color_override("font_color")
+	campaign_draft_ui.open(campaign, state)
+	selected_draft_relic = campaign_draft_ui.selected_relic_id
 
 
 func _on_confirm_campaign_draft() -> void:
-	var hid := String(camp_hero_opt.get_item_metadata(maxi(0, camp_hero_opt.selected)))
-	var next_st := campaign.advance_after_victory(state, selected_draft_relic, hid)
+	var rid := selected_draft_relic if selected_draft_relic != "" else campaign_draft_ui.selected_relic_id
+	var hid := campaign_draft_ui.get_selected_hero_id()
+	var next_st := campaign.advance_after_victory(state, rid, hid)
 	_set_campaign_visible(false)
 	scenario_opt.select(campaign.stage_index)
 	_apply_loaded_state(next_st)
@@ -1061,51 +932,31 @@ func _refresh_ui() -> void:
 	var heroes := state.get_heroes()
 	for i in range(heroes.size()):
 		var h: EWState.BodyEntity = heroes[i]
-		var btn := Button.new()
+		var card := EWInspectorFormatter.format_hero_card(i + 1, h)
+		var btn := _add_bar_btn(
+			hero_cards_box, String(card["text"]), String(card["tooltip"]), false,
+			h.id == selected_hero_id, EWTheme.COLOR_ACCENT_GOLD,
+			need_hero_switch and h.id == tut_hero,
+			func() -> void:
+				selected_hero_id = h.id
+				_set_mode("MOVE" if not h.moved_this_turn else "IDLE")
+				_refresh_ui()
+		)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var act_str := "移%s 動%s" % ["●" if not h.moved_this_turn else "○", "●" if not h.acted_this_turn else "○"]
-		var rel_tags: PackedStringArray = []
-		var rel_tips: PackedStringArray = []
-		for rid in h.relic_ids:
-			if EWTypes.RELICS.has(rid):
-				var rdef: Dictionary = EWTypes.RELICS[rid]
-				rel_tags.append("[%s]" % String(rdef["short"]))
-				rel_tips.append("%s：%s（代價：%s）" % [String(rdef["name"]), String(rdef["blessing"]), String(rdef["curse"])])
-		var rel_line := (" · " + " ".join(rel_tags)) if not rel_tags.is_empty() else ""
-		btn.text = "[%d] %s  HP %d/%d 甲%d\n%s%s" % [i + 1, h.display_name, h.hp, h.max_hp, h.armor, act_str, rel_line]
-		btn.tooltip_text = "%s (HP %d/%d, 護甲 %d)%s" % [
-			h.display_name, h.hp, h.max_hp, h.armor,
-			("\n" + "\n".join(rel_tips)) if not rel_tips.is_empty() else ""
-		]
 		if h.id == selected_hero_id:
 			btn.theme_type_variation = &"ButtonActive"
-			btn.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
-		if need_hero_switch and h.id == tut_hero:
-			_apply_tut_btn_glow(btn, true)
-		btn.pressed.connect(func() -> void:
-			selected_hero_id = h.id
-			_set_mode("MOVE" if not h.moved_this_turn else "IDLE")
-			_refresh_ui()
-		)
-		hero_cards_box.add_child(btn)
 
 	_clear_container(intent_list_box)
 	for it in state.intents:
-		var prev := EWQueries.compute_intent_preview(state, it)
+		var row := EWInspectorFormatter.format_intent_row(state, it)
 		var lb := Label.new()
 		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lb.add_theme_font_size_override("font_size", 12)
-		var ename: String = state.bodies[it.enemy_id].display_name if state.bodies.has(it.enemy_id) else "已擊破"
-		if prev["active"]:
-			var weak_tag := " [蝕-1]" if bool(prev.get("weakened", false)) else ""
-			lb.text = "#%d %s：%s%s" % [it.order, ename, it.desc, weak_tag]
-			lb.add_theme_color_override("font_color", Color(1.0, 0.68, 0.68))
-		else:
-			lb.text = "#%d %s：✓ %s" % [it.order, ename, prev["reason"]]
-			lb.add_theme_color_override("font_color", Color(0.45, 0.92, 0.58))
+		lb.text = String(row["text"])
+		lb.add_theme_color_override("font_color", row["color"])
 		intent_list_box.add_child(lb)
 
 	btn_undo.disabled = undo_stack.is_empty() or is_animating
@@ -1141,6 +992,24 @@ func _refresh_ui() -> void:
 			lbl_result_desc.text = state.status_reason
 
 
+func _add_bar_btn(
+	parent: Node, label: String, tip: String, is_disabled: bool,
+	is_active: bool, active_col: Color, glow: bool, on_press: Callable
+) -> Button:
+	var btn := Button.new()
+	btn.text = label
+	if tip != "":
+		btn.tooltip_text = tip
+	btn.disabled = is_disabled
+	if is_active:
+		btn.add_theme_color_override("font_color", active_col)
+	if glow:
+		_apply_tut_btn_glow(btn, true)
+	btn.pressed.connect(on_press)
+	parent.add_child(btn)
+	return btn
+
+
 func _refresh_action_bar() -> void:
 	_clear_container(action_bar)
 	_clear_container(dir_bar)
@@ -1152,26 +1021,18 @@ func _refresh_action_bar() -> void:
 	var tut_hero: String = String(tut_step.get("hint_hero", ""))
 	var tut_act: String = String(tut_step.get("hint_action", ""))
 	var hero_ok := (tut_hero == "" or tut_hero == selected_hero_id)
+	var locked := is_animating or state.game_status != "PLAYING"
 
-	var btn_mv := Button.new()
-	btn_mv.text = "[M] 移動 (%d格)" % EWQueries.get_body_move_budget(h)
-	btn_mv.disabled = h.moved_this_turn or is_animating or state.game_status != "PLAYING"
-	if active_mode == "MOVE":
-		btn_mv.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0))
-	if hero_ok and tut_act == "MOVE" and active_mode != "MOVE":
-		_apply_tut_btn_glow(btn_mv, true)
-	btn_mv.pressed.connect(func() -> void: _set_mode("MOVE"))
-	action_bar.add_child(btn_mv)
-
-	var btn_sh := Button.new()
-	btn_sh.text = "[F] 靈步 (1靈)"
-	btn_sh.disabled = state.flux < 1 or is_animating or state.game_status != "PLAYING"
-	if active_mode == "FLUX_SHIFT":
-		btn_sh.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
-	if hero_ok and tut_act == "FLUX_SHIFT" and active_mode != "FLUX_SHIFT":
-		_apply_tut_btn_glow(btn_sh, true)
-	btn_sh.pressed.connect(func() -> void: _set_mode("FLUX_SHIFT"))
-	action_bar.add_child(btn_sh)
+	_add_bar_btn(
+		action_bar, "[M] 移動 (%d格)" % EWQueries.get_body_move_budget(h), "",
+		locked or h.moved_this_turn, active_mode == "MOVE", Color(0.45, 0.92, 1.0),
+		hero_ok and tut_act == "MOVE" and active_mode != "MOVE", func() -> void: _set_mode("MOVE")
+	)
+	_add_bar_btn(
+		action_bar, "[F] 靈步 (1靈)", "",
+		locked or state.flux < 1, active_mode == "FLUX_SHIFT", Color(1.0, 0.88, 0.35),
+		hero_ok and tut_act == "FLUX_SHIFT" and active_mode != "FLUX_SHIFT", func() -> void: _set_mode("FLUX_SHIFT")
+	)
 
 	var skill_order: Array[String] = []
 	for s in h.skills:
@@ -1183,76 +1044,62 @@ func _refresh_action_bar() -> void:
 			skill_order.append(s)
 
 	var hotkeys: Array[String] = ["Q", "W", "E", "C"]
+	var want_sid := tut_act.substr(6) if tut_act.begins_with("SKILL:") else (tut_act.substr(10) if tut_act.begins_with("SKILL_EMP:") else "")
 	for i in range(skill_order.size()):
 		var sid := skill_order[i]
 		var sk: Dictionary = EWTypes.SKILLS[sid]
 		var is_cat: bool = sk["is_catalyst"]
-		var btn := Button.new()
 		var hk: String = hotkeys[i] if i < hotkeys.size() else ""
-		var label := "[%s] %s (%s)" % [hk, sk["name"], sk["verb"]]
-		if is_cat:
-			label = "[%s] %s ×%d (1靈·免動)" % [hk, sk["name"].replace(" [速投·1靈]", ""), h.catalysts_left]
-		btn.text = label
-		btn.tooltip_text = "%s\n%s" % [sk["desc"], sk["empower_desc"]]
-		var can_use := not is_animating and state.game_status == "PLAYING"
-		if is_cat:
-			can_use = can_use and h.catalysts_left > 0 and (not h.catalyst_used_this_turn) and state.flux >= 1
-		else:
-			can_use = can_use and (not h.acted_this_turn)
-		btn.disabled = not can_use
-		if active_mode == "SKILL" and active_skill_id == sid:
-			btn.add_theme_color_override("font_color", sk["color"])
-		var want_sid := tut_act.substr(6) if tut_act.begins_with("SKILL:") else (tut_act.substr(10) if tut_act.begins_with("SKILL_EMP:") else "")
-		if hero_ok and want_sid == sid and not (active_mode == "SKILL" and active_skill_id == sid):
-			_apply_tut_btn_glow(btn, true)
-		btn.pressed.connect(func() -> void:
-			_set_mode("SKILL", sid)
+		var label := (
+			"[%s] %s ×%d (1靈·免動)" % [hk, sk["name"].replace(" [速投·1靈]", ""), h.catalysts_left]
+			if is_cat else "[%s] %s (%s)" % [hk, sk["name"], sk["verb"]]
 		)
-		action_bar.add_child(btn)
+		var can_use := not locked and (
+			h.catalysts_left > 0 and not h.catalyst_used_this_turn and state.flux >= 1
+			if is_cat else not h.acted_this_turn
+		)
+		var is_sel := active_mode == "SKILL" and active_skill_id == sid
+		_add_bar_btn(
+			action_bar, label, "%s\n%s" % [sk["desc"], sk["empower_desc"]], not can_use,
+			is_sel, sk["color"], hero_ok and want_sid == sid and not is_sel,
+			func() -> void: _set_mode("SKILL", sid)
+		)
 
 	if state.sequence_rank <= 7:
 		var ow_verb: int = int(EWTypes.HERO_OVERWATCH_VERB.get(h.archetype, EWTypes.Verb.SPARK))
-		var btn_ow := Button.new()
-		btn_ow.text = "[T] 延時符·%s (1靈·免動)" % EWTypes.VERB_NAMES[ow_verb]
-		btn_ow.tooltip_text = "序列7：消耗1靈能（不佔主行動、駐留2輪！），於指定格預埋[%s]符陣，敵方踏入、推入、增援現身或出手時即時攔截！" % EWTypes.VERB_NAMES[ow_verb]
-		btn_ow.disabled = state.overwatch_used_this_turn or state.flux < 1 or is_animating or state.game_status != "PLAYING"
-		if active_mode == "OVERWATCH":
-			btn_ow.add_theme_color_override("font_color", Color(1.0, 0.88, 0.35))
-		if hero_ok and tut_act == "OVERWATCH" and active_mode != "OVERWATCH":
-			_apply_tut_btn_glow(btn_ow, true)
-		btn_ow.pressed.connect(func() -> void: _set_mode("OVERWATCH"))
-		action_bar.add_child(btn_ow)
-
+		_add_bar_btn(
+			action_bar, "[T] 延時符·%s (1靈·免動)" % EWTypes.VERB_NAMES[ow_verb],
+			"序列7：消耗1靈能（不佔主行動、駐留2輪！），於指定格預埋[%s]符陣，敵方踏入、推入、增援現身或出手時即時攔截！" % EWTypes.VERB_NAMES[ow_verb],
+			locked or state.overwatch_used_this_turn or state.flux < 1,
+			active_mode == "OVERWATCH", Color(1.0, 0.88, 0.35),
+			hero_ok and tut_act == "OVERWATCH" and active_mode != "OVERWATCH",
+			func() -> void: _set_mode("OVERWATCH")
+		)
 	if state.sequence_rank <= 6:
-		var btn_lw := Button.new()
-		btn_lw.text = "[L] 轉律 (1靈·4格)"
-		btn_lw.tooltip_text = "序列6：每輪1次免主行動，耗1靈能於英雄4格內臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！"
-		btn_lw.disabled = state.law_rewrite_used or state.flux < 1 or is_animating or state.game_status != "PLAYING"
-		if active_mode == "REWRITE_LAW":
-			btn_lw.add_theme_color_override("font_color", Color(0.86, 0.56, 1.0))
-		if tut_act == "REWRITE_LAW" and active_mode != "REWRITE_LAW":
-			_apply_tut_btn_glow(btn_lw, true)
-		btn_lw.pressed.connect(func() -> void: _set_mode("REWRITE_LAW"))
-		action_bar.add_child(btn_lw)
+		_add_bar_btn(
+			action_bar, "[L] 轉律 (1靈·4格)",
+			"序列6：每輪1次免主行動，耗1靈能於英雄4格內臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！",
+			locked or state.law_rewrite_used or state.flux < 1,
+			active_mode == "REWRITE_LAW", Color(0.86, 0.56, 1.0),
+			tut_act == "REWRITE_LAW" and active_mode != "REWRITE_LAW",
+			func() -> void: _set_mode("REWRITE_LAW")
+		)
+	_refresh_sub_bar(tut_act)
 
-	# Sub-bar
+
+func _refresh_sub_bar(tut_act: String) -> void:
 	if active_mode == "REWRITE_LAW":
 		var lbl_lw := Label.new()
 		lbl_lw.text = "選擇轉律法則："
 		lbl_lw.add_theme_font_size_override("font_size", 12)
 		dir_bar.add_child(lbl_lw)
 		for lk in [EWTypes.LawKind.CONDUCTIVE, EWTypes.LawKind.BRITTLE, EWTypes.LawKind.METALLIC]:
-			var lb := Button.new()
-			lb.text = EWTypes.LAW_NAMES[lk]
-			if chosen_law_kind == lk:
-				lb.add_theme_color_override("font_color", Color(0.9, 0.65, 1.0))
-			lb.pressed.connect(func() -> void:
-				chosen_law_kind = lk
-				_recompute_highlights()
-				_refresh_action_bar()
-				_update_hover_preview()
+			_add_bar_btn(
+				dir_bar, EWTypes.LAW_NAMES[lk], "", false,
+				chosen_law_kind == lk, Color(0.9, 0.65, 1.0), false,
+				func() -> void:
+					chosen_law_kind = lk; _recompute_highlights(); _refresh_action_bar(); _update_hover_preview()
 			)
-			dir_bar.add_child(lb)
 	elif active_mode == "SKILL" and EWTypes.SKILLS.has(active_skill_id):
 		var sk: Dictionary = EWTypes.SKILLS[active_skill_id]
 		if sk["can_empower"]:
@@ -1498,14 +1345,7 @@ func _update_hover_preview() -> void:
 				board_view.preview_result = et_res
 				board_view.preview_cmd = {"type": "END_TURN"}
 				board_view.queue_redraw()
-				var et_lines: PackedStringArray = ["[color=#ffe45c][b]⏳ 結束回合預演 (Beat 3 脈搏 → Beat 4 敵勢)[/b][/color]"]
-				if et_res["chain_name"] != "":
-					et_lines.append("[color=#ffda55]✦ 連鎖：%s[/color]" % et_res["chain_name"])
-				for ev in et_res["events"]:
-					var txt: String = ev.get("text", "")
-					if txt != "":
-						et_lines.append("• " + txt)
-				lbl_preview_info.text = "\n".join(et_lines)
+				lbl_preview_info.text = EWInspectorFormatter.format_end_turn_preview(et_res)
 				return
 		board_view.preview_result = {}
 		board_view.preview_cmd = {}
@@ -1517,32 +1357,7 @@ func _update_hover_preview() -> void:
 	board_view.preview_result = res
 	board_view.preview_cmd = cmd
 	board_view.queue_redraw()
-
-	if not res["valid"]:
-		lbl_preview_info.text = "[color=#ef6060]不可執行：%s[/color]" % res["error"]
-		return
-
-	var lines: PackedStringArray = []
-	if res["chain_name"] != "":
-		lines.append("[color=#ffe45c][b]✦ 觸發連鎖：%s[/b][/color]" % res["chain_name"])
-	if res["flux_earned"] > 0:
-		lines.append("[color=#ffda55]+%d 共鳴靈能回饋！[/color]" % res["flux_earned"])
-
-	for ev in res["events"]:
-		var txt: String = ev.get("text", "")
-		if txt != "":
-			lines.append("• " + txt)
-
-	var next_st: EWState = res["state"]
-	for it in state.intents:
-		var before := EWQueries.compute_intent_preview(state, it)
-		var after := EWQueries.compute_intent_preview(next_st, it)
-		if before["active"] and not after["active"]:
-			lines.append("[color=#5ce68a]✓ 化解敵方 #%d (%s)[/color]" % [it.order, after["reason"]])
-
-	if lines.is_empty():
-		lines.append("[color=#99b8d8]預演：無直接傷害，執行純位移/佈局。[/color]")
-	lbl_preview_info.text = "\n".join(lines)
+	lbl_preview_info.text = EWInspectorFormatter.format_action_preview(state, res)
 
 
 func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
@@ -1751,113 +1566,7 @@ func _show_chain_banner(title: String) -> void:
 
 
 func _update_tile_inspector(coord: Vector2i) -> void:
-	if state == null or not state.in_bounds(coord):
-		lbl_tile_info.text = "[color=#7b889c]滑鼠移上棋盤格查看四層物質狀態。[/color]"
-		return
-	var c := state.cell_at(coord)
-	var lines: PackedStringArray = ["[b]座標 (%d, %d)[/b]" % [coord.x, coord.y]]
-
-	var t_names := ["深淵(墜落致死)", "地板", "木橋(毀轉深淵)", "實心牆(擋風/視野)"]
-	var m_names := ["石", "木(可燃)", "金屬(導電)"]
-	var t_line := "[color=#9ab2cc]地形：[/color]%s · 高度%d · %s" % [t_names[c.terrain.kind], c.terrain.elevation, m_names[c.terrain.material]]
-	if c.terrain.burning_fuel > 0:
-		t_line += " [color=#ff7733]燃燒(%d)[/color]" % c.terrain.burning_fuel
-	if c.terrain.temp_conductive_rounds > 0:
-		t_line += " [color=#45e0ff]轉律導電[/color]"
-	if c.terrain.temp_brittle_rounds > 0:
-		t_line += " [color=#ff66b2]轉律易碎[/color]"
-	if c.terrain.is_water_source:
-		t_line += " [color=#45c8ff]水源閥[/color]"
-	lines.append(t_line)
-
-	if c.surface != null:
-		var s := c.surface
-		var s_name := ""
-		if s.substance == EWTypes.Substance.WATER:
-			s_name = "積水(導電/潮濕)" if s.phase == 0 else "冰面(滑面/易碎/封存)"
-		else:
-			s_name = "油面(可燃/滑面/覆油)" if s.phase == 0 else ("凝脂(黏滯/可燃)" if s.phase == -1 else "烈焰(燃料%d)" % s.fuel)
-		var imp := ""
-		if s.spark == 1:
-			imp += " [color=#ffe44d]%s[/color]" % ("封存雷印" if EWState.is_sealed_surface(s) else "雷印1(帶電)")
-		if s.blight == 1:
-			imp += " [color=#72f05c]%s[/color]" % ("封存蝕印" if EWState.is_sealed_surface(s) else "蝕印1(劇毒)")
-		lines.append("[color=#66c2ff]表面：[/color]%s%s" % [s_name, imp])
-	else:
-		lines.append("[color=#5c687a]表面：無[/color]")
-
-	if c.air != null:
-		var a := c.air
-		var a_name := "炭煙(遮蔽/可燃閃爆!)" if a.kind == EWTypes.AirKind.SMOKE else "水霧(導電/遮蔽)"
-		var aimp := ""
-		if a.spark == 1: aimp += " [color=#ffe44d]帶雷[/color]"
-		if a.blight == 1: aimp += " [color=#72f05c]帶蝕[/color]"
-		lines.append("[color=#b4d8f5]空域：[/color]%s 壽命%d%s" % [a_name, a.lifespan, aimp])
-	else:
-		lines.append("[color=#5c687a]空域：晴朗[/color]")
-
-	if state.overwatch_traps.has(coord):
-		var trap: Dictionary = state.overwatch_traps[coord]
-		lines.append("[color=#ffe45c]延時符：[/color]預埋[%s] (剩餘 %d 輪)" % [
-			EWTypes.VERB_NAMES[int(trap.get("verb", 0))], int(trap.get("ttl", 1))
-		])
-
-	var sp := state.find_pending_spawn_at(coord)
-	if sp != null:
-		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
-		lines.append("[color=#ff72aa]增援裂隙：[/color]%s 將於 %d 輪後現身（站人/推敵/釘鐵楔可堵門延遲+1靈能，或燒橋墜淵！）" % [
-			String(edef.get("display_name", sp.archetype)), sp.rounds_until
-		])
-
-	var b := state.body_at(coord)
-	if b != null:
-		var w_names := ["輕型", "重型", "錨定"]
-		var coat_names := ["無", "潮濕(導電/遇霜凍)", "覆油(可燃滑面/遇火閃燃/遇霜定身)"]
-		var eff_coat := EWState.get_effective_coating(b)
-		var tr_keys := EWState.get_body_traits(b).keys()
-		lines.append("[color=#ffd27a]佔位：[/color][b]%s[/b] HP %d/%d 甲%d (%s)" % [b.display_name, b.hp, b.max_hp, b.armor, w_names[EWState.get_effective_weight(b)]])
-		lines.append("  沾染：%s · 標籤：%s" % [coat_names[eff_coat], ", ".join(tr_keys)])
-		for rid in b.relic_ids:
-			if EWTypes.RELICS.has(rid):
-				lines.append("  [color=#e5b869]%s[/color]" % EWTypes.RELICS[rid]["name"])
-		for it in state.intents:
-			if it.enemy_id == b.id:
-				var p_int := EWQueries.compute_intent_preview(state, it)
-				if p_int["active"]:
-					var weak_note := " (蝕毒-1後實傷%d)" % int(p_int.get("eff_damage", it.damage)) if bool(p_int.get("weakened", false)) else ""
-					lines.append("  [color=#ff8a8a]預告 #%d：%s%s[/color]" % [it.order, it.desc, weak_note])
-				else:
-					lines.append("  [color=#5ce68a]預告 #%d：✓ %s[/color]" % [it.order, String(p_int["reason"])])
-	else:
-		lines.append("[color=#5c687a]佔位：空[/color]")
-
-	var tips := _build_tile_intuition_tips(c, b)
-	if tips != "":
-		lines.append("[color=#ffe484]💡 %s[/color]" % tips)
-
-	lbl_tile_info.text = "\n".join(lines)
-
-
-func _build_tile_intuition_tips(c: EWState.Cell, b: EWState.BodyEntity) -> String:
-	var hints: PackedStringArray = []
-	if c.air != null and c.air.kind == EWTypes.AirKind.SMOKE:
-		hints.append("炭煙：阻視線；遇熱/雷引爆 4 格閃爆震飛！")
-	elif c.air != null and c.air.kind == EWTypes.AirKind.VAPOR:
-		hints.append("水霧：阻狙擊視線並導電；遇霜凝結降雨")
-	if c.surface != null:
-		if EWState.is_sealed_surface(c.surface):
-			hints.append("冰面：滑行不計輕重；空推可射 2 格碎晶")
-		elif c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 0:
-			hints.append("油面：滑面；遇熱生烈焰、遇霜結黏脂")
-	if b != null:
-		var ec := EWState.get_effective_coating(b)
-		if b.frozen:
-			hints.append("活體冰雕：本輪無法行動，任意撞傷＋2 穿甲碎爆！")
-		elif ec == EWTypes.Coating.WET:
-			hints.append("潮濕：可導電；遇霜凍成活體冰雕")
-		elif ec == EWTypes.Coating.OILED:
-			hints.append("覆油：遇火 2 穿甲爆燃；遇霜定身；被推必滑行")
-	return " ｜ ".join(hints)
+	lbl_tile_info.text = EWInspectorFormatter.format_tile_inspector(state, coord)
 
 
 func _toggle_fullscreen() -> void:

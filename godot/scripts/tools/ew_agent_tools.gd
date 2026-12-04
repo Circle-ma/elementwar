@@ -52,6 +52,22 @@ static func get_schema() -> Dictionary:
 	}
 
 
+static func list_levels() -> Dictionary:
+	var builtin: Array = []
+	for sc in EWScenarios.get_scenario_list():
+		builtin.append(sc)
+	var custom: Array = []
+	for cl in EWSerializer.list_custom_levels():
+		custom.append(cl)
+	return {
+		"ok": true,
+		"builtin": builtin,
+		"custom": custom,
+		"tutorials": EWTutorial.get_lesson_list(),
+		"config_params": EWConfig.PARAM_SPECS,
+	}
+
+
 static func load_level(level: String = "aqueduct_trial", config_json: String = "{}") -> Dictionary:
 	var st: EWState = null
 	var candidate := level
@@ -65,6 +81,11 @@ static func load_level(level: String = "aqueduct_trial", config_json: String = "
 			return {"ok": false, "errors": res["errors"]}
 		st = res["state"]
 	else:
+		if not EWScenarios.has_scenario(level):
+			var avail: Array[String] = []
+			for sc in EWScenarios.get_scenario_list():
+				avail.append(String(sc["id"]))
+			return {"ok": false, "errors": ["Unknown scenario or missing file: " + level], "available_scenarios": avail}
 		st = EWScenarios.build(level)
 
 	if config_json != "" and config_json != "{}":
@@ -99,6 +120,19 @@ static func list_legal_actions(st: EWState) -> Dictionary:
 			for tp in EWQueries.get_skill_valid_targets(st, h.id, sid):
 				pts.append([tp.x, tp.y])
 			skill_map[sid] = pts
+		var emp_skills: Array[String] = []
+		if st.sequence_rank <= 8 and st.flux >= 1:
+			for sid: String in skill_map.keys():
+				if bool(EWTypes.SKILLS[sid].get("can_empower", false)):
+					emp_skills.append(sid)
+		var shift_pts: Array = []
+		if st.flux >= 1:
+			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+				var sp := h.pos + EWTypes.dir_vec(d)
+				if st.in_bounds(sp):
+					var scell := st.cell_at(sp)
+					if scell.terrain.kind != EWTypes.TerrainKind.WALL and scell.terrain.kind != EWTypes.TerrainKind.PIT and scell.body_id == "":
+						shift_pts.append([sp.x, sp.y])
 		var ow_pts: Array = []
 		if st.sequence_rank <= 7 and st.flux >= 1 and not st.overwatch_used_this_turn:
 			for tp in EWQueries.get_overwatch_valid_targets(st, h.id):
@@ -111,14 +145,30 @@ static func list_legal_actions(st: EWState) -> Dictionary:
 			"catalysts_left": h.catalysts_left,
 			"moves": moves,
 			"skills": skill_map,
+			"empowerable_skills": emp_skills,
+			"flux_shift_targets": shift_pts,
+			"flip_wind_available": EWState.has_relic_hook(h, "FREE_FLIP_WIND") and not h.free_wind_used,
 			"overwatch_targets": ow_pts,
 		}
+	var law_targets: Dictionary = {}
+	if st.sequence_rank <= 6 and st.flux >= 1 and not st.law_rewrite_used:
+		var law_names := {
+			EWTypes.LawKind.CONDUCTIVE: "CONDUCTIVE",
+			EWTypes.LawKind.BRITTLE: "BRITTLE",
+			EWTypes.LawKind.METALLIC: "METALLIC",
+		}
+		for lk: int in law_names.keys():
+			var lpts: Array = []
+			for lp in EWQueries.get_law_rewrite_valid_targets(st, lk):
+				lpts.append([lp.x, lp.y])
+			law_targets[String(law_names[lk])] = lpts
 	return {
 		"playable": true,
 		"flux": st.flux,
 		"sequence_rank": st.sequence_rank,
 		"overwatch_used_this_turn": st.overwatch_used_this_turn,
 		"law_rewrite_used": st.law_rewrite_used,
+		"law_rewrite_targets": law_targets,
 		"heroes": heroes_out,
 	}
 
@@ -336,6 +386,14 @@ static func run_smoke_check() -> Dictionary:
 		checks.append({"scenario": cl_path, "roundtrip_ok": ok})
 		if not ok:
 			failures.append(cl_path)
+	for tut in EWTutorial.get_lesson_list():
+		var lid := String(tut["id"])
+		var lst := EWTutorial.build_lesson_state(lid)
+		var rt := EWSerializer.from_json_string(EWSerializer.to_json_string(lst, true), false)
+		var ok_t: bool = bool(rt["valid"]) and rt["state"].compute_hash() == lst.compute_hash()
+		checks.append({"scenario": "tutorial:" + lid, "roundtrip_ok": ok_t, "hash": lst.compute_hash()})
+		if not ok_t:
+			failures.append("tutorial:" + lid)
 	return {
 		"ok": failures.is_empty(),
 		"checked": checks.size(),

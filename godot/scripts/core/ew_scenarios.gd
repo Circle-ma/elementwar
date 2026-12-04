@@ -20,6 +20,13 @@ static func get_scenario_list() -> Array[Dictionary]:
 	]
 
 
+static func has_scenario(scenario_id: String) -> bool:
+	for sc in get_scenario_list():
+		if String(sc["id"]) == scenario_id:
+			return true
+	return false
+
+
 static func build(scenario_id: String) -> EWState:
 	match scenario_id:
 		"aqueduct_trial": return _build_aqueduct_trial()

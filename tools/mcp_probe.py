@@ -91,7 +91,7 @@ def main() -> int:
 
         send_rpc(mcp_proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-        # 2. Wait for Godot Editor Addon to connect over ws://127.0.0.1:9080
+        # 2. Wait for Godot Editor Addon to connect over isolated probe port ws://127.0.0.1:19080
         connected = False
         status_payload = {}
         for _ in range(30):
@@ -171,7 +171,7 @@ def main() -> int:
             print(f"[fail] Expected all 9 EW MCP tools, got {ew_tools}")
             return 1
 
-        # 4. Execute live Element Wars project MCP tools (`ew_get_schema` & `ew_run_smoke_check`)!
+        # 4. Execute live Element Wars project MCP smoke tool (`ew_run_smoke_check`)
         smoke_tool = next((t for t in ew_tools if t.endswith("ew_run_smoke_check")), ew_tools[0])
         send_rpc(mcp_proc, {
             "jsonrpc": "2.0",
@@ -182,6 +182,13 @@ def main() -> int:
         call_res = read_rpc(mcp_proc, 5, timeout=15.0)
         call_txt = call_res.get("result", {}).get("content", [{}])[0].get("text", "")
         print(f"[ok] Live MCP call {smoke_tool} -> {call_txt}")
+        try:
+            call_json = json.loads(call_txt)
+            if isinstance(call_json, dict) and call_json.get("ok") is False:
+                print(f"[fail] {smoke_tool} returned ok=false: {call_json}")
+                return 1
+        except json.JSONDecodeError:
+            pass
         return 0
     finally:
         for p in (godot_proc, mcp_proc):

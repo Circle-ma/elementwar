@@ -11,9 +11,10 @@
 ├── AGENTS.md                 # THIS FILE — AI agent contract, DAG map, CLI/MCP runbook
 ├── README.md                 # Human overview, 1-min quickstart, v5 highlights
 ├── manual.md                 # Game design whitepaper (rules, 2x3 matter, 6 relics, 6 enemies + 2-phase boss)
-├── tech_spec.md              # Data model, Schema v5 JSON spec, 17 automated invariants
+├── tech_spec.md              # Data model, Schema v5 JSON spec, 18 automated invariants
 ├── tools/
-│   ├── ew_dev.sh             # Single entrypoint: check | play | test | ui-test | bench | cli | lint | format | mcp-probe | package
+│   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | audit | smoke | lint | format | mcp-probe | package
+│   ├── repo_check.py         # Static core DAG, UID hygiene, MCP facade & doc-sync audit (<0.1s)
 │   └── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification script
 ├── archive/                  # Historical v2/v3 postmortems (read-only context, NOT active rules)
 └── godot/                    # Godot 4.7 project root (res://)
@@ -22,7 +23,7 @@
     ├── scripts/
     │   ├── core/             # Zero-UI, zero-RNG acyclic simulation DAG (see §2)
     │   ├── tools/            # EWAgentTools (shared AI CLI/MCP service) + EWMCPTools (@mcp_tool bridge)
-    │   └── ui/               # MainController, BoardView, EWTheme, EWSettings, TutorialUI, SandboxPanel, EWAudio
+    │   └── ui/               # MainController, BoardView, CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel, EWAudio
     └── tests/                # agent_cli.gd, test_runner.gd, ui_smoke_test.gd, playability_bench.gd
 ```
 
@@ -56,33 +57,33 @@
 
 ## 3. AI-First Debugging & Telemetry Workflow
 
-### A. One-Command Verification Gate & Auto-Push (Mandatory before finishing any task)
+### A. Fast Iteration & Full Verification Gate (Mandatory before finishing any task)
 ```bash
-./tools/ew_dev.sh check
+./tools/ew_dev.sh quick   # Fast loop (<3s): static DAG/UID/doc audit + gdlint + headless boot + schema/level smoke
+./tools/ew_dev.sh check   # Full 6-stage gate: audit -> gdlint -> boot -> UI smoke -> 4-tier 18-invariant fuzz -> Tier 5 6-axis bench
 ```
-Runs all 5 stages: `gdlint` → headless `Main.tscn` boot → 69 UI smoke/layout assertions → 140,920+ core/tutorial/2,000-step fuzz assertions (17 invariants) → Tier 5 6-axis diversity benchmark.
 - **Auto-Commit & Push**: After `./tools/ew_dev.sh check` passes on any code/config/level changes, automatically stage (`git add`), commit with a descriptive message, and `git push origin main` to GitHub before reporting completion.
 
-### B. Headless AI Agent CLI (`EWAgentTools`)
-Use `./tools/ew_dev.sh cli` to inspect, play, replay, validate, and sweep balance in JSON or ASCII without opening the GUI:
+### B. Pure-JSON Headless AI Agent CLI (`EWAgentTools`)
+Use `./tools/ew_dev.sh cli` (runs with `--no-header` for pipeable JSON/ASCII output; supported modes: `schema`, `list`, `inspect`, `validate`, `create`, `export`, `replay`, `bench`, `sweep`, `smoke`):
 ```bash
-# 1. Dump complete v5 schema (heroes, enemies, props, relics, skills, biomes, config params)
+# 1. Dump complete v5 schema or list all scenarios/tutorials/custom levels
 ./tools/ew_dev.sh cli --mode=schema
+./tools/ew_dev.sh cli --mode=list
 
-# 2. Inspect any level in human/AI-readable ASCII (shows terrain, surfaces, air, bodies, intents, spawn portals, overwatch)
+# 2. Inspect any level in ASCII or JSON (+ legal moves, skills, catalysts, flux_shift, overwatch, law_rewrite)
 ./tools/ew_dev.sh cli --mode=inspect --level=aqueduct_trial --ascii
-
-# 3. Inspect JSON state + all currently legal hero actions (moves, skills, catalysts, overwatch)
 ./tools/ew_dev.sh cli --mode=inspect --level=res://levels/bridge_ambush.json
 
-# 4. Deterministic step-by-step replay with per-step hash, events, chain_name, and final ASCII board
+# 3. Validate or create a custom JSON level, or run serializer roundtrip smoke checks
+./tools/ew_dev.sh cli --mode=smoke
+./tools/ew_dev.sh cli --mode=validate --level=res://levels/bridge_ambush.json
+./tools/ew_dev.sh cli --mode=create --id=my_stage --json='{"schema_version":5,...}'
+
+# 4. Deterministic replay, 6-axis bench, and EWConfig parameter sweeps
 ./tools/ew_dev.sh cli --mode=replay --level=puzzle_thunder_ice --ascii \
   --commands='[{"type":"SKILL","body_id":"hero_kael","skill_id":"ARC_LANCE","target":[3,3]}]'
-
-# 5. Benchmark single level or full 4-stage campaign 6-axis diversity
 ./tools/ew_dev.sh cli --mode=bench --level=all
-
-# 6. Sweep any EWConfig parameter across values
 ./tools/ew_dev.sh cli --mode=sweep --level=boss_furnace --param=flashover_force --values=1,2,3
 ```
 

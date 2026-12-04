@@ -1,5 +1,5 @@
 # ELEMENT WARS v5：確定性系統架構與演算法規範
-### 模組化純函式模擬核心 × 宣告式資料驅動 × 17 條可驗證不變量
+### 模組化純函式模擬核心 × 宣告式資料驅動 × 18 條可驗證不變量
 
 > 本規範為 [manual.md](manual.md) 的工程實作藍圖；AI Agent 開發入口見 [AGENTS.md](AGENTS.md)。所有實體特性、封印物規則、物件載體與平衡常數皆由 `EWTypes` 註冊表與 `EWConfig` 宣告注入，模擬核心嚴格拆分為零環狀依賴的單向 DAG 模組。
 
@@ -24,10 +24,10 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 7. `ew_kinetics.gd` (`EWKinetics`)：三介質動勢 (`STRIKE`/`GUST`/`MAGNET`)、台階碰撞與高台墜傷 (`Drop Slam`)、冰油滑行、資料驅動碎裂、`Overwatch` 延時觸發
 8. `ew_turn.gd` (`EWTurn`)：Beat 3 四步快照脈搏、Beat 4 依序敵勢結算、回合交界延後清理與增援裂隙結算 (`resolve_pending_spawns`)
 9. `ew_ai.gd` (`EWAI`)：Beat 1 霜寒/定身移動結算與地形/深淵/延時符感知 Utility AI
-10. `ew_sim.gd` (`EWSim`)：嚴格 Beat FSM 守衛、FIFO 佇列排空、免費準備觸媒、序列 8/7/6 指令派遣、湧現招式命名
+10. `ew_sim.gd` (`EWSim`)：嚴格 Beat FSM 守衛、FIFO 佇列排空、統一 1-Flux 速投觸媒、序列 8/7/6 指令派遣、湧現招式命名
 11. `ew_scenarios.gd` (`EWScenarios`)、`ew_campaign.gd` (`EWCampaign`) & `ew_tutorial.gd` (`EWTutorial`)：4 關三大氣候遠征戰役、6 個湧現試煉、6 堂互動教學與戰間封印物構築
 12. `ew_serializer.gd` (`EWSerializer`) & `ew_bot.gd` (`EWBot`)：Schema v5 無損 JSON 編解碼（相容 v3/v4）與 6 軸策略多樣性基準評測
-13. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一無頭 CLI 與編輯器 MCP 的 AI 除錯、合法動作查詢、重播與參數掃描引擎
+13. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI 與編輯器 MCP 的 AI 除錯、合法動作查詢、重播與參數掃描引擎（配合 `tools/repo_check.py` 靜態驗證 DAG 無環性）
 
 ---
 
@@ -42,7 +42,7 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 - `SpawnTelegraph`: `pos`, `archetype`, `id`, `hp_override`, `rounds_until` —— 預告增援裂隙，於 `ADVANCE_ROUND` 結算堵門穿甲壓傷／燒橋墜淵／延時伏擊。
 - `BodyEntity` 關鍵欄位：
   - `coating`, `coating_rounds`, `chilled_rounds`, `rooted`, `temp_metallic_rounds`
-  - `catalyst_used_this_turn`（免費準備觸媒每英雄每輪限 1 次）
+  - `catalyst_used_this_turn`（統一 1-Flux 速投觸媒每英雄每輪限 1 次）
 - `EWState` 關鍵欄位：
   - `sequence_rank`（9..6）、`overwatch_used_this_turn`、`overwatch_traps`（含 `ttl` 駐留回合）、`law_rewrite_used`、`pending_spawns`、`wave_schedule`、`ambient_temp`。
 
@@ -69,7 +69,7 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 1. 對 `SMOKE` 施加主動 `HEAT`（先檢查 Air 層，因此在 Surface 新點火生成的 `SMOKE` **絕不於同次施法自爆**！）或對含 `SMOKE` 格施加 `SPARK` 時入隊 `FLASHOVER`。
 2. 呼叫 `collect_smoke_network(state, origin, config.flashover_range)`（4 格上限）。
 3. 先清空連通網內所有 `cell.air = null` 並標記 `flashover_tiles`。
-4. 對網內每格：點燃 `OIL` 地表與 `WOOD` 地形；非免疫單位受 `config.flashover_damage`（穿甲）與燃燒，若 `p != origin` 則入隊從 `origin` 向外推 `1` 格。
+4. 對網內每格：點燃 `OIL` 地表與 `WOOD` 地形；非免疫單位受 `config.flashover_damage`（穿甲）與燃燒，若 `p != origin` 則入隊從 `origin` 向外施放**力 2 衝擊波（`config.flashover_force = 2`）**。
 5. 若 `VAPOR` 與 `SMOKE` 在 `place_air` 相遇，`VAPOR` 潤濕中和 `SMOKE`（安全消除炭煙威脅）。
 
 ### 3.3 活體冰雕兩難（`FROZEN`）

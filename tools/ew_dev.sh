@@ -43,15 +43,18 @@ Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
   play      Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
-  check     Run full verification gate (lint + boot + ui-test + test + bench)
+  quick     Fast AI dev gate (audit + lint + boot + smoke)
+  check     Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
+  audit     Run static core DAG, UID hygiene, MCP facade & doc-sync audit (tools/repo_check.py)
+  smoke     Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
   package   Build a clean shareable ZIP archive in dist/ELEMENT-WARS-v5-playtest.zip
   lint      Run gdlint static analysis on godot/scripts and godot/tests
-  format    Format GDScript files cleanly with gdformat
+  format    Format GDScript files cleanly with gdformat (pass --check to verify only)
   boot      Verify Main.tscn headless parse & boot cleanly
   ui-test   Run end-to-end UI, Tutorial, Sandbox, Relic & coroutine smoke test
-  test      Run 4-tier functional, edge-case, tutorial, scenario, and 2,000-step fuzz suite
-  bench     Run Tier 5 Naive vs Systemic playability & balance telemetry
-  cli       Forward arguments to headless AI Agent CLI (res://tests/agent_cli.gd)
+  test      Run 4-tier functional, edge-case, tutorial, scenario, and 2,000-step 18-invariant fuzz suite
+  bench     Run Tier 5 Naive vs Systemic playability & 6-axis diversity telemetry
+  cli       Forward arguments to pure-JSON/ASCII headless AI Agent CLI (res://tests/agent_cli.gd)
   doctor    Run godot-editor-mcp environment & live bridge diagnostics
   mcp-probe Run live end-to-end MCP JSON-RPC + Godot 4.7 Editor bridge handshake test
   lsp       Start headless GDScript Language Server on 127.0.0.1:6005 for IDE support
@@ -96,7 +99,13 @@ case "$cmd" in
     (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
     ;;
   format)
-    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdformat --line-length 120 scripts tests)
+    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdformat --line-length 140 "$@" scripts tests)
+    ;;
+  audit)
+    python3 "$ROOT_DIR/tools/repo_check.py" "$@"
+    ;;
+  smoke)
+    run_godot_checked --no-header --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=smoke
     ;;
   boot)
     run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
@@ -115,7 +124,18 @@ case "$cmd" in
     if [[ "${1:-}" == "--" ]]; then
       shift
     fi
-    "$GODOT_BIN" --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- "$@"
+    "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- "$@"
+    ;;
+  quick)
+    echo "[1/4] Static Repo & DAG Audit..."
+    python3 "$ROOT_DIR/tools/repo_check.py"
+    echo "[2/4] GDScript Static Lint (gdlint)..."
+    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
+    echo "[3/4] Headless Scene Boot (Main.tscn)..."
+    run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
+    echo "[4/4] Serializer & Schema Roundtrip Smoke (cli --mode=smoke)..."
+    run_godot_checked --no-header --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=smoke >/dev/null
+    echo "=== FAST AI VERIFICATION PASSED ==="
     ;;
   doctor)
     "$UVX_BIN" godot-editor-mcp doctor --project "$GODOT_DIR"
@@ -140,17 +160,19 @@ case "$cmd" in
     package_playtest
     ;;
   check)
-    echo "[1/5] GDScript Static Lint (gdlint)..."
+    echo "[1/6] Static Repo & DAG Audit..."
+    python3 "$ROOT_DIR/tools/repo_check.py"
+    echo "[2/6] GDScript Static Lint (gdlint)..."
     (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
-    echo "[2/5] Headless Scene Boot (Main.tscn)..."
+    echo "[3/6] Headless Scene Boot (Main.tscn)..."
     run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
-    echo "[3/5] End-to-End UI & Sandbox Smoke Test..."
+    echo "[4/6] End-to-End UI & Sandbox Smoke Test..."
     run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/ui_smoke_test.gd
-    echo "[4/5] 4-Tier Verification & 2,000-Step Fuzz Suite..."
+    echo "[5/6] 4-Tier Verification & 2,000-Step 18-Invariant Fuzz Suite..."
     run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd
-    echo "[5/5] Tier 5 Playability & Balance Telemetry..."
+    echo "[6/6] Tier 5 Playability & Balance Telemetry..."
     run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd
-    echo "=== ALL 5 VERIFICATION STAGES PASSED ==="
+    echo "=== ALL 6 VERIFICATION STAGES PASSED ==="
     ;;
   *)
     usage
