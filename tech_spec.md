@@ -89,9 +89,9 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 
 ---
 
-## 4. 17 條自動化 Property-Based 不變量
+## 4. 18 條自動化 Property-Based 不變量
 
-`test_runner.gd` 每次隨機 Fuzz 後皆強制驗證以下 17 條不變量（140,900+ 斷言）：
+`test_runner.gd` 每次隨機 Fuzz 後皆強制驗證以下 18 條不變量：
 1. **無雙源真相**：`SurfaceLayer` 絕不出現 `WATER(+1)`。
 2. **純淨炭煙**：`SMOKE` 的 `spark` 與 `blight` 恆為 `0`。
 3. **封存絕緣**：`Ice` 表面絕不回報 `CONDUCTIVE`。
@@ -109,3 +109,4 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 15. **拍水守恆**：`STRIKE` 推擊非水源水面時，全場液態水格數絕不增加。
 16. **延時符駐留有效**：所有 `overwatch_traps` 之 `ttl >= 1`。
 17. **增援裂隙合法**：所有 `pending_spawns` 座標皆在界內、`rounds_until >= 1` 且為合法註冊敵型。
+18. **空間層互斥性（Spatial Layer Exclusivity）**：`WALL` 格之 `air == null`、`surface == null` 且 `body_id == ""`；`PIT` 格之 `surface == null` 且 `body_id == ""`。

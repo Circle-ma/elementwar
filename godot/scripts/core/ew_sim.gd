@@ -296,6 +296,12 @@ static func _exec_rewrite_law(ctx: EWSimCtx, law_kind: int, target: Vector2i, ca
 		return [false, "本輪已使用過轉律"]
 	if state.flux < 1:
 		return [false, "轉律需要 1 靈能"]
+	if caster_id != "":
+		if not state.bodies.has(caster_id):
+			return [false, "施法者不存在"]
+		var caster: EWState.BodyEntity = state.bodies[caster_id]
+		if caster.stunned or caster.frozen:
+			return [false, "英雄暈眩或凍結中，無法使用轉律"]
 	var valid := EWQueries.get_law_rewrite_valid_targets(state, law_kind, caster_id)
 	if not valid.has(target):
 		return [false, "轉律目標不合法或超出 4 格施法範圍"]
@@ -417,7 +423,7 @@ static func _exec_skill(
 				var s_force := 3 if empowered else 2
 				EWMatter.apply_spark(ctx, target)
 				EWKinetics.drain_queue(ctx)
-				if state.body_at(target) != null:
+				if state.bodies.has(b.id) and b.hp > 0 and not b.stunned and not b.frozen and state.body_at(target) != null:
 					EWKinetics.apply_impulse(ctx, target, s_dir, s_force, EWTypes.ImpulseMedium.STRIKE)
 
 		"IRON_SPIKE":

@@ -201,9 +201,9 @@ func _build_brush_tab() -> ScrollContainer:
 	opt_ambient = OptionButton.new()
 	EWTheme.configure_bounded_option(opt_ambient, 120.0)
 	opt_ambient.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opt_ambient.add_item("溫帶 (冰3脈衝融)", EWTypes.AmbientTemp.TEMPERATE)
-	opt_ambient.add_item("極寒 (冰永固)", EWTypes.AmbientTemp.FROST)
-	opt_ambient.add_item("酷熱", EWTypes.AmbientTemp.ARID)
+	opt_ambient.add_item("%s (冰3脈衝融)" % String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.TEMPERATE]), EWTypes.AmbientTemp.TEMPERATE)
+	opt_ambient.add_item(String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.FROST]), EWTypes.AmbientTemp.FROST)
+	opt_ambient.add_item(String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.ARID]), EWTypes.AmbientTemp.ARID)
 	opt_ambient.item_selected.connect(func(idx: int) -> void:
 		if _syncing_ui or state == null: return
 		state.ambient_temp = opt_ambient.get_item_id(idx)

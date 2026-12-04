@@ -144,7 +144,13 @@ static func get_skill_valid_targets(state: EWState, body_id: String, skill_id: S
 					res.append(p)
 			else:
 				if dist >= 1 and dist <= max_r:
-					if state.cell_at(p).terrain.kind != EWTypes.TerrainKind.WALL or skill_id in ["VITRIOL_VIAL", "CINDER_SURGE", "RIME_SNAP"]:
+					var tk := state.cell_at(p).terrain.kind
+					if skill_id in ["VITRIOL_VIAL", "CINDER_SURGE", "RIME_SNAP"]:
+						res.append(p)
+					elif skill_id in ["WATER_FLASK", "OIL_CASK"]:
+						if tk != EWTypes.TerrainKind.WALL and tk != EWTypes.TerrainKind.PIT:
+							res.append(p)
+					elif tk != EWTypes.TerrainKind.WALL:
 						res.append(p)
 	return res
 
@@ -184,13 +190,30 @@ static func get_law_rewrite_valid_targets(state: EWState, law_kind: int, caster_
 	var res: Array[Vector2i] = []
 	if state.sequence_rank > 6 or state.law_rewrite_used:
 		return res
-	var has_caster := caster_id != "" and state.bodies.has(caster_id)
-	var caster: EWState.BodyEntity = state.bodies[caster_id] if has_caster else null
-	var max_r := get_effective_range(state, caster, 4) if has_caster else 99
+	var casters: Array[EWState.BodyEntity] = []
+	if caster_id != "":
+		if not state.bodies.has(caster_id):
+			return res
+		var c_body: EWState.BodyEntity = state.bodies[caster_id]
+		if c_body.faction != EWTypes.Faction.HERO or c_body.hp <= 0 or c_body.stunned or c_body.frozen:
+			return res
+		casters.append(c_body)
+	else:
+		for h in state.get_heroes():
+			if not h.stunned and not h.frozen:
+				casters.append(h)
+	if casters.is_empty():
+		return res
+
 	for y in range(state.height):
 		for x in range(state.width):
 			var p := Vector2i(x, y)
-			if has_caster and EWTypes.manhattan(caster.pos, p) > max_r:
+			var in_range := false
+			for hc in casters:
+				if EWTypes.manhattan(hc.pos, p) <= get_effective_range(state, hc, 4):
+					in_range = true
+					break
+			if not in_range:
 				continue
 			var c := state.cell_at(p)
 			match law_kind:

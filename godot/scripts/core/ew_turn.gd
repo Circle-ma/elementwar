@@ -418,6 +418,7 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 							ter.material = EWTypes.TerrainMaterial.WOOD
 							ter.durability = 2
 							state.cell_at(bp).surface = null
+							state.cell_at(bp).air = null
 							state.overwatch_traps.erase(bp)
 							ctx.emit("TERRAIN_BUILD", {"pos": bp, "text": "築起木柵"})
 
@@ -519,12 +520,18 @@ static func resolve_pending_spawns(ctx: EWSimCtx) -> void:
 				c.terrain.durability -= 1
 				if c.terrain.durability <= 0:
 					EWMatter.destroy_terrain(ctx, sp.pos)
-			var d_sp := sp.clone()
-			d_sp.rounds_until = 1
-			remaining.append(d_sp)
-			ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos, false)
-			ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "text": "牆垣封堵增援！"})
-			continue
+				var d_sp := sp.clone()
+				d_sp.rounds_until = 1
+				remaining.append(d_sp)
+				ctx.award_reaction_flux("SPAWN_BLOCK", sp.pos, false)
+				ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "text": "牆垣封堵增援！"})
+				continue
+			var spill := _find_valid_spawn_tile(state, sp.pos)
+			if spill == Vector2i(-1, -1):
+				ctx.emit("SPAWN_BLOCK", {"pos": sp.pos, "text": "裂隙無落點消散！"})
+				continue
+			sp.pos = spill
+			c = state.cell_at(sp.pos)
 		var blocker := state.body_at(sp.pos)
 		if blocker != null:
 			var b_sp := sp.clone()

@@ -810,8 +810,8 @@ static func _check_stuck(step: Dictionary, state: EWState) -> Dictionary:
 		var sid := act.substr(6)
 		var is_cat: bool = EWTypes.SKILLS.has(sid) and bool(EWTypes.SKILLS[sid]["is_catalyst"])
 		if is_cat:
-			if h.catalysts_left <= 0 or h.catalyst_used_this_turn:
-				hint = "💡 免費觸媒瓶本輪已用完！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+			if h.catalysts_left <= 0 or h.catalyst_used_this_turn or state.flux < 1:
+				hint = "💡 觸媒瓶次數或靈能不足！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
 		elif h.acted_this_turn:
 			hint = "💡 這位英雄本輪行動已用完！按 [Z] 悔棋 回到上一步再試！"
 	return {"stuck": hint != "", "hint": hint}

@@ -362,7 +362,16 @@ static func resolve_pit_fall(ctx: EWSimCtx, body: EWState.BodyEntity, safe_fallb
 		EWMatter.apply_damage(ctx, body, fdmg, true, "PIT_FALL", false)
 		if body.hp > 0:
 			var rescue := _find_nearest_safe_tile(ctx.state, pit_pos, safe_fallback)
-			ctx.state.move_body_coord(body, rescue)
+			if rescue == Vector2i(-1, -1):
+				ctx.emit("DEATH", {
+					"pos": pit_pos, "body_id": body.id,
+					"name": body.display_name, "source": "PIT_FALL",
+					"text": body.display_name + "無處落腳墜亡！",
+				})
+				body.hp = 0
+				ctx.state.remove_body(body.id)
+			else:
+				ctx.state.move_body_coord(body, rescue)
 	else:
 		var is_enemy := body.faction == EWTypes.Faction.ENEMY
 		if is_enemy:
@@ -379,7 +388,8 @@ static func _find_nearest_safe_tile(state: EWState, from: Vector2i, fallback: Ve
 		var fc := state.cell_at(fallback)
 		if fc.terrain.kind != EWTypes.TerrainKind.WALL and fc.terrain.kind != EWTypes.TerrainKind.PIT and fc.body_id == "":
 			return fallback
-	for r in range(1, 5):
+	var max_r := maxi(state.width, state.height)
+	for r in range(1, max_r + 1):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var p := from + Vector2i(dx, dy)
@@ -387,7 +397,7 @@ static func _find_nearest_safe_tile(state: EWState, from: Vector2i, fallback: Ve
 					var c := state.cell_at(p)
 					if c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT and c.body_id == "":
 						return p
-	return fallback
+	return Vector2i(-1, -1)
 
 
 static func apply_water_contact(ctx: EWSimCtx, body: EWState.BodyEntity, water_surf: EWState.SurfaceLayer, pos: Vector2i) -> void:

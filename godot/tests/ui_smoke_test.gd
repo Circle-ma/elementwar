@@ -172,7 +172,11 @@ func _run_all() -> void:
 	main.call("_refresh_ui")
 	await process_frame
 	var camp_ov: PanelContainer = main.get("campaign_overlay") as PanelContainer
-	_assert(camp_ov.visible, "Expedition: Inter-stage Relic Draft modal opened on Victory")
+	_assert(camp_ov.visible and bool(main.call("_has_blocking_modal")),
+		"Expedition: Inter-stage Relic Draft modal opened & blocks background hotkeys")
+	var lbl_cs: Label = main.get("lbl_camp_sub") as Label
+	_assert(lbl_cs.text.contains("下關情報") and lbl_cs.text.contains("燥熱"),
+		"Expedition: Relic Draft previews next stage biome & objective intel")
 	var drafted_id: String = String(main.get("selected_draft_relic"))
 	main.call("_on_confirm_campaign_draft")
 	await process_frame
@@ -278,6 +282,23 @@ func _run_all() -> void:
 	await create_timer(1.2).timeout
 	_assert(int(main.get("session_epoch")) > prev_epoch and not bool(main.get("is_animating")),
 		"UI: Mid-turn switch cleanly cancelled stale Beat 3/4 await coroutine")
+
+	# 7b. Shift-Empower Guard on Catalyst & Undo Transient FX Cleanup
+	main.call("_set_mode", "SKILL", "WATER_FLASK")
+	var ev_shift := InputEventKey.new()
+	ev_shift.keycode = KEY_SHIFT
+	ev_shift.pressed = true
+	main.call("_unhandled_input", ev_shift)
+	_assert(not bool(main.get("empower_on")),
+		"UI: Pressing Shift while aiming non-empowerable catalyst leaves empower_on false")
+	main.selected_hero_id = "hero_kael"
+	main.call("_set_mode", "MOVE")
+	var k_reach: Array = EWQueries.get_reachable_tiles(main.state, "hero_kael").keys()
+	main.call("_on_tile_clicked", k_reach[0], MOUSE_BUTTON_LEFT)
+	bv.spawn_event_fx([{"type": "OVERLOAD", "pos": k_reach[0]}])
+	_assert(not bv.fx_rings.is_empty(), "UI: Overload event populated transient fx_rings")
+	main.call("_on_undo")
+	_assert(bv.fx_rings.is_empty() and bv.floaters.is_empty(), "UI: Undo clears transient BoardView FX arrays")
 
 	# 8. Compact Viewport / High UI-Scale Responsive Check (1280x720 effective viewport)
 	main.set_anchors_preset(Control.PRESET_TOP_LEFT)

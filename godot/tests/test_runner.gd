@@ -110,6 +110,12 @@ func _check_invariants(st: EWState, label: String) -> void:
 			if c.air != null and c.air.kind == EWTypes.AirKind.SMOKE:
 				_assert(c.air.spark == 0 and c.air.blight == 0,
 					"%s: Inv2 SMOKE carries spark/blight at %s" % [label, Vector2i(x, y)])
+			if c.terrain.kind == EWTypes.TerrainKind.WALL:
+				_assert(c.air == null and c.surface == null and c.body_id == "",
+					"%s: Inv18 WALL cell must be clean (air/surface/body_id) at %s" % [label, Vector2i(x, y)])
+			elif c.terrain.kind == EWTypes.TerrainKind.PIT:
+				_assert(c.surface == null and c.body_id == "",
+					"%s: Inv18 PIT cell must not retain surface or body at %s" % [label, Vector2i(x, y)])
 			if c.body_id != "":
 				_assert(st.bodies.has(c.body_id), "%s: Inv4 orphan body_id %s" % [label, c.body_id])
 				grid_body_ids[c.body_id] = Vector2i(x, y)
@@ -1110,6 +1116,114 @@ func _test_adversarial_exploit_regressions() -> void:
 			st_afk = EWSim.simulate(st_afk, {"type": "END_TURN"})["state"]
 		_assert(st_afk.game_status == "DEFEAT",
 			"Adv12(Anti-AFK): Survival stage %s defeats passive AFK play (%s)!" % [surv_id, st_afk.status_reason])
+
+	# Adv13 (Round 3): BUILD_WALL clears SMOKE air layer; indestructible WALL on SpawnTelegraph spills instead of infinite loop
+	var st_wall := EWState.new(); st_wall.init_empty(5, 5)
+	st_wall.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
+	var tw := EWMatter.create_enemy_from_def("TIMBER_WARDEN", "tw_adv13", Vector2i(2, 2))
+	st_wall.add_body(tw)
+	EWScenarios._put_smoke(st_wall, Vector2i(1, 2), 3)
+	var ibw := EWState.EnemyIntent.new()
+	ibw.enemy_id = "tw_adv13"
+	ibw.kind = EWTypes.IntentKind.BUILD_WALL
+	ibw.dir = EWTypes.Dir.W
+	ibw.target_pos = Vector2i(1, 2)
+	st_wall.intents.append(ibw)
+	st_wall.beat = EWTypes.Beat.PULSE
+	var rw_res := EWSim.simulate(st_wall, {"type": "ENEMY_EXEC"})
+	var rw_cell: EWState.Cell = rw_res["state"].cell_at(Vector2i(1, 2))
+	_assert(rw_cell.terrain.kind == EWTypes.TerrainKind.WALL and rw_cell.air == null,
+		"Adv13(BUILD_WALL): Building wood wall clears existing SMOKE cleanly")
+
+	var st_sp := EWState.new(); st_sp.init_empty(6, 6)
+	st_sp.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
+	EWScenarios._set_wall(st_sp, Vector2i(3, 3), EWTypes.TerrainMaterial.STONE, -1)
+	EWScenarios._add_spawn_portal(st_sp, Vector2i(3, 3), "ARSONIST", "sp_adv13", 1, -1)
+	var ctx_sp := EWSimCtx.new(); ctx_sp.state = st_sp
+	EWTurn.resolve_pending_spawns(ctx_sp)
+	_assert(ctx_sp.state.bodies.has("sp_adv13") and ctx_sp.state.pending_spawns.is_empty(),
+		"Adv13(SpawnSpill): Indestructible wall on spawn portal spills safely instead of infinite hold")
+
+	# Adv14 (Round 3): All-PIT PIT_FALL rescue kills trapped hero cleanly rather than leaving body inside PIT
+	var st_pit := EWState.new(); st_pit.init_empty(4, 4)
+	for py in range(4):
+		for px in range(4):
+			EWScenarios._set_pit(st_pit, Vector2i(px, py))
+	var kh_pit := EWScenarios._make_kael(Vector2i(1, 1))
+	st_pit.add_body(kh_pit)
+	var ctx_pit := EWSimCtx.new(); ctx_pit.state = st_pit
+	EWKinetics.resolve_pit_fall(ctx_pit, kh_pit, Vector2i(1, 1))
+	_assert(not ctx_pit.state.bodies.has("hero_kael") and ctx_pit.state.cell_at(Vector2i(1, 1)).body_id == "",
+		"Adv14(PitRescue): Hero dies when zero safe non-PIT tiles exist across the board")
+
+	# Adv15 (Round 3): RAIL_IMPULSE melee aborts after mid-cast caster death; Law Rewrite blocks stunned & enforces range 4
+	var st_rail := EWState.new(); st_rail.init_empty(6, 6)
+	var k_frag := EWScenarios._make_kael(Vector2i(2, 2), false, 1)
+	k_frag.hp = 1
+	st_rail.add_body(k_frag)
+	st_rail.add_body(EWScenarios._make_arsonist("e_rail", Vector2i(3, 2), 4))
+	EWScenarios._put_water(st_rail, Vector2i(2, 2), 1)
+	EWScenarios._put_water(st_rail, Vector2i(3, 2), 1)
+	var rr_after: EWState = EWSim.simulate(st_rail, {
+		"type": "SKILL", "body_id": "hero_kael", "skill_id": "RAIL_IMPULSE", "target": Vector2i(3, 2)
+	})["state"]
+	_assert(not rr_after.bodies.has("hero_kael") and rr_after.bodies["e_rail"].pos == Vector2i(3, 2),
+		"Adv15(MidCastDeath): Dead Kael does not perform follow-up melee knockback")
+
+	var st_lw := EWState.new(); st_lw.init_empty(7, 7)
+	st_lw.sequence_rank = 6; st_lw.flux = 3
+	var k_stun := EWScenarios._make_kael(Vector2i(0, 0))
+	k_stun.stunned = true
+	st_lw.add_body(k_stun)
+	_assert(not EWSim.simulate(st_lw, {
+		"type": "REWRITE_LAW", "body_id": "hero_kael", "law_kind": EWTypes.LawKind.CONDUCTIVE, "target": Vector2i(1, 0)
+	})["valid"], "Adv15(LawStun): Stunned hero cannot cast REWRITE_LAW")
+	k_stun.stunned = false
+	var lw_unbounded := EWQueries.get_law_rewrite_valid_targets(st_lw, EWTypes.LawKind.CONDUCTIVE, "")
+	_assert(lw_unbounded.size() == 15 and not lw_unbounded.has(Vector2i(6, 6)),
+		"Adv15(LawRange): Empty caster_id still clamps REWRITE_LAW to living hero range 4")
+
+	# Adv16 (Round 3): Catalysts disallow PIT; RESIN+WICK heated immunity drops; Serializer & Tutorial 0-Flux checks
+	var st_cat := EWState.new(); st_cat.init_empty(5, 5)
+	st_cat.add_body(EWScenarios._make_vela(Vector2i(1, 1)))
+	EWScenarios._set_pit(st_cat, Vector2i(2, 1))
+	_assert(not EWQueries.get_skill_valid_targets(st_cat, "hero_vela", "WATER_FLASK").has(Vector2i(2, 1)),
+		"Adv16(PitFlask): WATER_FLASK/OIL_CASK exclude PIT tiles")
+
+	var st_rw := EWState.new(); st_rw.init_empty(5, 5)
+	var b_rw := EWMatter.create_hero_from_def("STORM_FORGER", Vector2i(2, 2), ["RESIN_MANTLE", "CINDER_WICK"])
+	st_rw.add_body(b_rw)
+	_assert(EWState.has_relic_immunity(b_rw, "SPARK"), "Adv16(RelicCombo): SPARK immune when cool")
+	var ctx_rw := EWSimCtx.new(); ctx_rw.state = st_rw
+	EWMatter.apply_thermal(ctx_rw, Vector2i(2, 2), +1)
+	_assert(b_rw.burning_rounds == 0 and b_rw.temp == 1 and not EWState.has_relic_immunity(b_rw, "SPARK"),
+		"Adv16(RelicCombo): Taking heat disables RESIN_MANTLE protection even with CINDER_WICK")
+
+	var val_bad := EWSerializer.validate_dict({
+		"version": 5, "board": {"width": 5, "height": 5},
+		"terrain": [
+			{"pos": [1, 1], "kind": "WALL", "elevation": 2, "material": "STONE", "durability": -1},
+			{"pos": [2, 2], "kind": "PIT", "elevation": 0, "material": "STONE", "durability": -1},
+		],
+		"surfaces": [{"pos": [2, 2], "substance": "WATER"}],
+		"air": [{"pos": [1, 1], "kind": "SMOKE", "lifespan": 3}],
+		"bodies": [{"pos": [2, 2], "id": "b1"}],
+	})
+	_assert(not bool(val_bad["valid"]) and (val_bad["errors"] as Array).size() == 3,
+		"Adv16(Serializer): Rejects air in WALL and surface/body in PIT")
+
+	var st_tut4 := EWTutorial.build_lesson_state("tut_04_oil_wind")
+	st_tut4 = EWSim.simulate(st_tut4, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 2)})["state"]
+	st_tut4 = EWSim.simulate(st_tut4, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "GALE_SHIFT", "target": Vector2i(3, 2), "dir": EWTypes.Dir.E})["state"]
+	st_tut4.flux = 0
+	var p_tut4 := EWTutorial.evaluate_progress("tut_04_oil_wind", st_tut4, {}, 2)
+	_assert(bool(p_tut4["stuck"]), "Adv16(TutFlux): Zero Flux on OIL_CASK step triggers stuck recovery hint")
+
+	var camp_prev := EWCampaign.new()
+	camp_prev.start_new(0)
+	var nxt_p := camp_prev.get_next_stage_preview()
+	_assert(String(nxt_p.get("stage_id", "")) == "oil_bridge_ambush" and int(nxt_p.get("next_rank", 0)) == 8,
+		"Adv17(CampaignPreview): Exposes upcoming stage biome & objective before Relic draft")
 
 
 # ==============================================================================

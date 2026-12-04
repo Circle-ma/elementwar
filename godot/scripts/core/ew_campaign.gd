@@ -54,6 +54,24 @@ func get_next_rank() -> int:
 	return STAGE_RANKS[nxt]
 
 
+func get_next_stage_preview() -> Dictionary:
+	if is_final_stage():
+		return {}
+	var nxt_idx := clampi(stage_index + 1, 0, STAGES.size() - 1)
+	var nxt_id: String = STAGES[nxt_idx]
+	var preview_st := EWScenarios.build(nxt_id)
+	var amb := preview_st.ambient_temp
+	return {
+		"stage_id": nxt_id,
+		"title": preview_st.scenario_title,
+		"ambient_temp": amb,
+		"biome_name": String(EWTypes.BIOME_NAMES.get(amb, "")),
+		"biome_hint": String(EWTypes.BIOME_HINTS.get(amb, "")),
+		"objective": preview_st.objective_text,
+		"next_rank": get_next_rank(),
+	}
+
+
 func get_relic_offer() -> Array[String]:
 	var owned: Dictionary = {}
 	for arr in hero_relics.values():

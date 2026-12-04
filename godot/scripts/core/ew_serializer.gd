@@ -296,6 +296,7 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 			errors.append("sequence_rank out of range 5..9: %d" % sr)
 
 	var wall_set: Dictionary = {}
+	var pit_set: Dictionary = {}
 	for td in d.get("terrain", []):
 		if not (td is Dictionary) or not td.has("pos"):
 			errors.append("terrain entry missing pos")
@@ -308,6 +309,8 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 			errors.append("unknown terrain kind: " + ks)
 		elif ks == "WALL":
 			wall_set[p] = true
+		elif ks == "PIT":
+			pit_set[p] = true
 
 	for sd in d.get("surfaces", []):
 		if not (sd is Dictionary) or not sd.has("pos"):
@@ -316,6 +319,8 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 		var p := _arr_to_vec2i(sd["pos"])
 		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
 			errors.append("surface pos out of bounds: %s" % p)
+		elif wall_set.has(p) or pit_set.has(p):
+			errors.append("surface placed inside WALL/PIT at %s" % p)
 
 	for ad in d.get("air", []):
 		if not (ad is Dictionary) or not ad.has("pos"):
@@ -324,6 +329,8 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 		var p := _arr_to_vec2i(ad["pos"])
 		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
 			errors.append("air pos out of bounds: %s" % p)
+		elif wall_set.has(p):
+			errors.append("air placed inside WALL at %s" % p)
 
 	for sp in d.get("pending_spawns", []):
 		if not (sp is Dictionary) or not sp.has("pos"):
@@ -344,8 +351,8 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 		var p := _arr_to_vec2i(bd["pos"])
 		if p.x < 0 or p.x >= w or p.y < 0 or p.y >= h:
 			errors.append("body pos out of bounds: %s" % p)
-		if wall_set.has(p):
-			errors.append("body placed inside WALL at %s" % p)
+		if wall_set.has(p) or pit_set.has(p):
+			errors.append("body placed inside WALL/PIT at %s" % p)
 		if body_pos_set.has(p):
 			errors.append("duplicate body coordinate at %s" % p)
 		body_pos_set[p] = true

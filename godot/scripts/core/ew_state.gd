@@ -425,7 +425,7 @@ static func has_relic_immunity(b: BodyEntity, imm_name: String) -> bool:
 			var rdef: Dictionary = EWTypes.RELICS[rid]
 			var imms: Array = rdef["immunities"]
 			if imms.has(imm_name):
-				if bool(rdef.get("immunities_require_not_burning", false)) and b.burning_rounds > 0:
+				if bool(rdef.get("immunities_require_not_burning", false)) and (b.burning_rounds > 0 or b.temp > 0):
 					continue
 				return true
 	return false

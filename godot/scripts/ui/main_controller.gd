@@ -788,7 +788,17 @@ func _open_campaign_draft() -> void:
 	if nxt_r == 8: unlock_hint += "：全技能靈能增幅"
 	elif nxt_r == 7: unlock_hint += "：[T] 延時符 (Overwatch)"
 	elif nxt_r == 6: unlock_hint += "：[L] 物質轉律 (Rewrite Law)"
-	lbl_camp_sub.text = "%s。抉擇：【收容雙刃封印物 (+1 HP)】或【放棄封印物並休整淨化 (+3 HP & 下關起手 +1 靈能)】：" % unlock_hint
+	var sub_lines: Array[String] = [
+		"%s。抉擇：【收容雙刃封印物 (+1 HP)】或【放棄並休整淨化 (+3 HP & 下關起手 +1 靈能)】： " % unlock_hint
+	]
+	var nxt_info := campaign.get_next_stage_preview()
+	if not nxt_info.is_empty():
+		sub_lines.append("下關情報：%s〔%s〕｜目標：%s" % [
+			String(nxt_info.get("title", "")),
+			String(nxt_info.get("biome_name", "")),
+			String(nxt_info.get("objective", ""))
+		])
+	lbl_camp_sub.text = "\n".join(sub_lines)
 
 	camp_hero_opt.clear()
 	var h_idx := 0
@@ -803,8 +813,7 @@ func _open_campaign_draft() -> void:
 		h_idx += 1
 	camp_hero_opt.select(0)
 
-	for ch in camp_relics_box.get_children():
-		ch.queue_free()
+	_clear_container(camp_relics_box)
 	var offer := campaign.get_relic_offer()
 	selected_draft_relic = offer[0] if not offer.is_empty() else ""
 	for rid in offer:
@@ -1048,8 +1057,7 @@ func _refresh_ui() -> void:
 		lbl_hint.visible = state.hint_text != ""
 		lbl_hint.text = state.hint_text
 
-	for ch in hero_cards_box.get_children():
-		ch.queue_free()
+	_clear_container(hero_cards_box)
 	var heroes := state.get_heroes()
 	for i in range(heroes.size()):
 		var h: EWState.BodyEntity = heroes[i]
@@ -1084,8 +1092,7 @@ func _refresh_ui() -> void:
 		)
 		hero_cards_box.add_child(btn)
 
-	for ch in intent_list_box.get_children():
-		ch.queue_free()
+	_clear_container(intent_list_box)
 	for it in state.intents:
 		var prev := EWQueries.compute_intent_preview(state, it)
 		var lb := Label.new()
@@ -1135,10 +1142,8 @@ func _refresh_ui() -> void:
 
 
 func _refresh_action_bar() -> void:
-	for ch in action_bar.get_children():
-		ch.queue_free()
-	for ch in dir_bar.get_children():
-		ch.queue_free()
+	_clear_container(action_bar)
+	_clear_container(dir_bar)
 
 	if state == null or selected_hero_id == "" or not state.bodies.has(selected_hero_id):
 		return
@@ -1319,7 +1324,9 @@ func _has_blocking_modal() -> bool:
 	return (
 		settings.is_modal_visible() or
 		tutorial_ui.is_welcome_visible() or tutorial_ui.is_picker_visible() or
-		tutorial_ui.is_codex_visible() or tutorial_ui.is_complete_visible()
+		tutorial_ui.is_codex_visible() or tutorial_ui.is_complete_visible() or
+		(campaign_overlay != null and campaign_overlay.visible) or
+		(result_overlay != null and result_overlay.visible)
 	)
 
 
@@ -1381,7 +1388,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_Q, KEY_W, KEY_E, KEY_C:
 			_select_skill_by_hotkey(kc)
 		KEY_SHIFT:
-			if active_mode == "SKILL" and state.sequence_rank <= 8 and state.flux >= 1:
+			var can_emp: bool = EWTypes.SKILLS.has(active_skill_id) and bool(EWTypes.SKILLS[active_skill_id].get("can_empower", false))
+			if active_mode == "SKILL" and can_emp and state.sequence_rank <= 8 and state.flux >= 1:
 				empower_on = not empower_on
 				board_view.drag_aim_enabled = EWQueries.skill_needs_dir(active_skill_id, empower_on)
 				_refresh_action_bar()
@@ -1606,12 +1614,28 @@ func _on_flip_wind_pressed() -> void:
 		_commit_command({"type": "FLIP_WIND", "body_id": h.id})
 
 
+func _clear_container(box: Node) -> void:
+	for ch in box.get_children():
+		box.remove_child(ch)
+		ch.queue_free()
+
+
+func _clear_transient_fx() -> void:
+	if board_view == null:
+		return
+	board_view.visual_offsets.clear()
+	board_view.floaters.clear()
+	board_view.fx_bolts.clear()
+	board_view.fx_rings.clear()
+
+
 func _on_undo() -> void:
 	if undo_stack.is_empty() or is_animating:
 		return
 	state = undo_stack.pop_back()
 	_set_result_visible(false)
 	_set_campaign_visible(false)
+	_clear_transient_fx()
 	if tutorial_active:
 		tutorial_step_idx = 0
 		tutorial_completed_notified = false
@@ -1628,6 +1652,7 @@ func _on_reset_turn() -> void:
 	undo_stack.clear()
 	_set_result_visible(false)
 	_set_campaign_visible(false)
+	_clear_transient_fx()
 	if tutorial_active:
 		tutorial_step_idx = 0
 		tutorial_completed_notified = false
