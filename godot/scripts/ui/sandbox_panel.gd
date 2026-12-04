@@ -86,7 +86,8 @@ const UNIT_BRUSHES: Array[Dictionary] = [
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(340, 0)
+	custom_minimum_size = Vector2(330, 0)
+	clip_contents = true
 	_build_ui()
 	_select_brush(TERRAIN_BRUSHES[1])
 
@@ -102,9 +103,9 @@ func _build_ui() -> void:
 
 	lbl_mode_banner = Label.new()
 	lbl_mode_banner.text = "✎ 沙盒編輯中"
-	lbl_mode_banner.add_theme_font_size_override("font_size", 14)
-	lbl_mode_banner.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0))
-	lbl_mode_banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_mode_banner.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
+	lbl_mode_banner.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	EWTheme.configure_clipped_label(lbl_mode_banner, true)
 	hdr.add_child(lbl_mode_banner)
 
 	btn_playtest = Button.new()
@@ -127,6 +128,7 @@ func _build_ui() -> void:
 func _build_brush_tab() -> ScrollContainer:
 	var sc := ScrollContainer.new()
 	sc.name = "畫筆佈局"
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 6)
@@ -158,6 +160,8 @@ func _build_brush_tab() -> ScrollContainer:
 
 	env_grid.add_child(_mini_label("戰場風向"))
 	opt_wind = OptionButton.new()
+	EWTheme.configure_bounded_option(opt_wind, 120.0)
+	opt_wind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for d in [EWTypes.Dir.NONE, EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 		opt_wind.add_item(EWTypes.DIR_NAMES[d], d + 10)
 	opt_wind.item_selected.connect(func(idx: int) -> void:
@@ -170,6 +174,7 @@ func _build_brush_tab() -> ScrollContainer:
 	env_grid.add_child(_mini_label("初始靈能 (Flux)"))
 	spin_flux = SpinBox.new()
 	spin_flux.min_value = 0; spin_flux.max_value = 6
+	spin_flux.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spin_flux.value_changed.connect(func(val: float) -> void:
 		if _syncing_ui or state == null: return
 		state.flux = clampi(int(val), 0, state.config.max_flux)
@@ -179,6 +184,8 @@ func _build_brush_tab() -> ScrollContainer:
 
 	env_grid.add_child(_mini_label("小隊序列等級"))
 	opt_seq = OptionButton.new()
+	EWTheme.configure_bounded_option(opt_seq, 120.0)
+	opt_seq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt_seq.add_item("序列 9 (基礎五元)", 9)
 	opt_seq.add_item("序列 8 (塑形增幅)", 8)
 	opt_seq.add_item("序列 7 (延時符)", 7)
@@ -192,6 +199,8 @@ func _build_brush_tab() -> ScrollContainer:
 
 	env_grid.add_child(_mini_label("氣候環境"))
 	opt_ambient = OptionButton.new()
+	EWTheme.configure_bounded_option(opt_ambient, 120.0)
+	opt_ambient.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt_ambient.add_item("溫帶 (冰3脈衝融)", EWTypes.AmbientTemp.TEMPERATE)
 	opt_ambient.add_item("極寒 (冰永固)", EWTypes.AmbientTemp.FROST)
 	opt_ambient.add_item("酷熱", EWTypes.AmbientTemp.ARID)
@@ -207,6 +216,7 @@ func _build_brush_tab() -> ScrollContainer:
 	v.add_child(rel_h)
 	rel_h.add_child(_mini_label("英雄封印物："))
 	opt_relic_hero = OptionButton.new()
+	EWTheme.configure_bounded_option(opt_relic_hero, 110.0)
 	opt_relic_hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opt_relic_hero.item_selected.connect(func(_i: int) -> void: _sync_relic_checkboxes())
 	rel_h.add_child(opt_relic_hero)
@@ -267,6 +277,7 @@ func _build_brush_tab() -> ScrollContainer:
 func _build_tuning_tab() -> ScrollContainer:
 	var sc := ScrollContainer.new()
 	sc.name = "即時調參"
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 5)
@@ -275,7 +286,7 @@ func _build_tuning_tab() -> ScrollContainer:
 	var hdr_h := HBoxContainer.new()
 	v.add_child(hdr_h)
 	var tip := _mini_label("即時生效（懸停預演與 AI 評測立即同步）")
-	tip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	EWTheme.configure_clipped_label(tip, true)
 	hdr_h.add_child(tip)
 	var btn_def := Button.new()
 	btn_def.text = "還原預設"
@@ -325,6 +336,7 @@ func _build_tuning_tab() -> ScrollContainer:
 func _build_io_bench_tab() -> ScrollContainer:
 	var sc := ScrollContainer.new()
 	sc.name = "關卡與評測"
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 6)
@@ -354,6 +366,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	var ld_h := HBoxContainer.new()
 	v.add_child(ld_h)
 	opt_saved_levels = OptionButton.new()
+	EWTheme.configure_bounded_option(opt_saved_levels, 120.0)
 	opt_saved_levels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ld_h.add_child(opt_saved_levels)
 	var btn_load := Button.new()
@@ -421,7 +434,9 @@ func _add_brush_group(parent: VBoxContainer, title: String, brushes: Array[Dicti
 	for br in brushes:
 		var btn := Button.new()
 		btn.text = br["label"]
-		btn.add_theme_font_size_override("font_size", 11)
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var key := "%s:%s" % [br["cat"], br["id"]]
 		brush_buttons[key] = btn

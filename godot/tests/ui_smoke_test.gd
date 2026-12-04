@@ -19,6 +19,22 @@ func _assert(cond: bool, msg: String) -> void:
 		printerr("  [FAIL] ", msg)
 
 
+func _assert_layout_fits(main: Control, tag: String, max_w: float, max_h: float) -> void:
+	var margin: Control = main.get("root_margin") as Control
+	_assert(margin != null, "Layout[%s]: root_margin exists" % tag)
+	if margin == null:
+		return
+	var min_sz := margin.get_combined_minimum_size()
+	_assert(
+		min_sz.x <= max_w + 0.5 and min_sz.y <= max_h + 0.5,
+		"Layout[%s]: root_margin min %s fits inside %.0fx%.0f" % [tag, min_sz, max_w, max_h]
+	)
+	_assert(
+		margin.size.x <= main.size.x + 0.5 and margin.size.y <= main.size.y + 0.5,
+		"Layout[%s]: root_margin size %s does not overflow viewport %s" % [tag, margin.size, main.size]
+	)
+
+
 func _run_all() -> void:
 	if _started:
 		return
@@ -37,15 +53,33 @@ func _run_all() -> void:
 	_assert(st0 != null and st0.scenario_id == "aqueduct_trial", "UI: Boots into aqueduct_trial")
 	var vw := int(ProjectSettings.get_setting("display/window/size/viewport_width"))
 	var vh := int(ProjectSettings.get_setting("display/window/size/viewport_height"))
-	_assert(vw * 9 == vh * 16 and vw == 1600 and vh == 900, "UI: Strict 16:9 viewport configured (%dx%d)" % [vw, vh])
-	_assert(String(ProjectSettings.get_setting("display/window/stretch/aspect")) == "keep", "UI: 16:9 stretch aspect locked to keep")
+	_assert(vw * 9 == vh * 16 and vw == 1600 and vh == 900, "UI: Base 16:9 design viewport configured (%dx%d)" % [vw, vh])
+	_assert(
+		String(ProjectSettings.get_setting("display/window/stretch/aspect")) == "expand",
+		"UI: Responsive stretch aspect configured to expand"
+	)
 	_assert(main.btn_end_turn.focus_mode == Control.FOCUS_NONE, "UI: Tactical buttons avoid stealing [Space] keyboard focus")
-	var min_sz := main.get_combined_minimum_size()
-	_assert(min_sz.x <= float(vw) and min_sz.y <= float(vh), "UI: Root layout min size %s fits inside 16:9 %dx%d" % [min_sz, vw, vh])
+	_assert_layout_fits(main, "boot", float(vw), float(vh))
 	var tut_ui: TutorialUI = main.get("tutorial_ui") as TutorialUI
 	_assert(tut_ui != null and tut_ui.is_welcome_visible(), "Tutorial UI: Welcome launcher visible on boot")
 	tut_ui.hide_welcome()
 	_assert(not tut_ui.is_welcome_visible(), "Tutorial UI: Welcome launcher dismissed cleanly")
+
+	# 0. Settings Modal & Runtime Application
+	var ew_set: EWSettings = main.get("settings") as EWSettings
+	_assert(ew_set != null, "Settings: EWSettings service attached")
+	ew_set.toggle_modal()
+	_assert(ew_set.is_modal_visible(), "Settings: Modal toggles open")
+	ew_set.anim_speed = 3.5
+	ew_set.screen_shake = false
+	ew_set.stretch_aspect = "keep"
+	main.call("_on_settings_changed")
+	_assert(not (main.get("board_view") as BoardView).shake_enabled, "Settings: Screen shake toggle propagates to BoardView")
+	_assert(ew_set.get_beat_delay_sec() < 0.25, "Settings: Animation speed scales beat delay")
+	ew_set.reset_defaults()
+	_assert(ew_set.stretch_aspect == "expand" and (main.get("board_view") as BoardView).shake_enabled, "Settings: Reset restores defaults cleanly")
+	ew_set.hide_modal()
+	_assert(not ew_set.is_modal_visible(), "Settings: Modal closes cleanly")
 
 	# 1. Hover Preview Test
 	main.call("_set_mode", "SKILL", "ARC_LANCE")
@@ -83,6 +117,10 @@ func _run_all() -> void:
 
 	main.call("_set_mode", "REWRITE_LAW")
 	_assert(not bv.valid_targets.is_empty(), "UI: Sequence 6 Law Rewrite highlights valid targets")
+	main.state.bodies["hero_kael"].relic_ids.append_array(["CHIME_WIND", "VOLT_CROWN", "CINDER_WICK"])
+	main.call("_refresh_ui")
+	await process_frame
+	_assert_layout_fits(main, "seq6_3relics_chime", float(vw), float(vh))
 	main.call("_on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
 	_assert(main.state.law_rewrite_used, "UI: Law Rewrite executed cleanly")
 
@@ -110,8 +148,10 @@ func _run_all() -> void:
 	main.set("end_turn_hovered", true)
 	bv.hovered_tile = Vector2i(-1, -1)
 	main.call("_update_hover_preview")
+	await process_frame
 	_assert(main.lbl_preview_info.text.contains("結束回合預演") and not bv.preview_result.is_empty(),
 		"UI: Hovering End Turn previews Beat 3 World Pulse + Beat 4 Enemy Exec")
+	_assert_layout_fits(main, "end_turn_preview", float(vw), float(vh))
 	main.set("end_turn_hovered", false)
 	main.call("_update_hover_preview")
 
@@ -141,6 +181,8 @@ func _run_all() -> void:
 	_assert(sel_hero != null and sel_hero.relic_ids.has("CINDER_WICK"), "Sandbox: Relic checkbox toggled CINDER_WICK")
 	sb.call("_on_run_ai_bench")
 	_assert(sb.lbl_bench_out.text.contains("多樣性"), "Sandbox: AI Bench displays Strategy Diversity metrics")
+	await process_frame
+	_assert_layout_fits(main, "sandbox", float(vw), float(vh))
 	btn_sb.button_pressed = false
 
 	# 6. Tutorial Academy Flow & [H] Rules Codex
@@ -174,6 +216,8 @@ func _run_all() -> void:
 	# Verify Lesson 6 ([L] -> [Shift] -> [T] -> [F] -> [Space]) end-to-end via UI controller
 	main.call("start_tutorial_lesson", "tut_06_sequences")
 	await process_frame
+	await process_frame
+	_assert_layout_fits(main, "tutorial_06", float(vw), float(vh))
 	_assert(int(main.get("tutorial_step_idx")) == 0 and bv.tutorial_focus_tiles.has(Vector2i(2, 1)),
 		"Tutorial 6 UI: Step 0 spotlights wall (2,1)")
 	main.call("_set_mode", "REWRITE_LAW")
@@ -207,6 +251,13 @@ func _run_all() -> void:
 	await create_timer(1.2).timeout
 	_assert(int(main.get("session_epoch")) > prev_epoch and not bool(main.get("is_animating")),
 		"UI: Mid-turn switch cleanly cancelled stale Beat 3/4 await coroutine")
+
+	# 8. Compact Viewport / High UI-Scale Responsive Check (1280x720 effective viewport)
+	main.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	main.size = Vector2(1280, 720)
+	await process_frame
+	await process_frame
+	_assert_layout_fits(main, "compact_1280x720", 1280.0, 720.0)
 
 	main.queue_free()
 	await process_frame

@@ -22,7 +22,7 @@
     ├── scripts/
     │   ├── core/             # Zero-UI, zero-RNG acyclic simulation DAG (see §2)
     │   ├── tools/            # EWAgentTools (shared AI CLI/MCP service) + EWMCPTools (@mcp_tool bridge)
-    │   └── ui/               # MainController, BoardView, TutorialUI, SandboxPanel, EWAudio
+    │   └── ui/               # MainController, BoardView, EWTheme, EWSettings, TutorialUI, SandboxPanel, EWAudio
     └── tests/                # agent_cli.gd, test_runner.gd, ui_smoke_test.gd, playability_bench.gd
 ```
 
@@ -56,11 +56,12 @@
 
 ## 3. AI-First Debugging & Telemetry Workflow
 
-### A. One-Command Verification Gate (Mandatory before finishing any task)
+### A. One-Command Verification Gate & Auto-Push (Mandatory before finishing any task)
 ```bash
 ./tools/ew_dev.sh check
 ```
-Runs all 5 stages: `gdlint` → headless `Main.tscn` boot → 46 UI smoke assertions → 140,920+ core/tutorial/2,000-step fuzz assertions (17 invariants) → Tier 5 6-axis diversity benchmark.
+Runs all 5 stages: `gdlint` → headless `Main.tscn` boot → 69 UI smoke/layout assertions → 140,920+ core/tutorial/2,000-step fuzz assertions (17 invariants) → Tier 5 6-axis diversity benchmark.
+- **Auto-Commit & Push**: After `./tools/ew_dev.sh check` passes on any code/config/level changes, automatically stage (`git add`), commit with a descriptive message, and `git push origin main` to GitHub before reporting completion.
 
 ### B. Headless AI Agent CLI (`EWAgentTools`)
 Use `./tools/ew_dev.sh cli` to inspect, play, replay, validate, and sweep balance in JSON or ASCII without opening the GUI:

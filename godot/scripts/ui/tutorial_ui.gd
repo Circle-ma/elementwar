@@ -57,13 +57,8 @@ func build_into(overlay_root: Control, coach_slot: Control) -> void:
 func _build_coach_panel(parent: Control) -> void:
 	coach_panel = PanelContainer.new()
 	coach_panel.visible = false
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.11, 0.17, 0.98)
-	sb.border_color = Color(0.96, 0.80, 0.32)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(7)
-	sb.set_content_margin_all(8)
-	coach_panel.add_theme_stylebox_override("panel", sb)
+	coach_panel.clip_contents = true
+	coach_panel.theme_type_variation = &"PanelCoach"
 	parent.add_child(coach_panel)
 
 	var v := VBoxContainer.new()
@@ -71,18 +66,18 @@ func _build_coach_panel(parent: Control) -> void:
 	coach_panel.add_child(v)
 
 	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 8)
+	hdr.add_theme_constant_override("separation", 6)
 	v.add_child(hdr)
 
 	lbl_coach_title = Label.new()
-	lbl_coach_title.add_theme_font_size_override("font_size", 14)
-	lbl_coach_title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	lbl_coach_title.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
+	lbl_coach_title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
+	EWTheme.configure_clipped_label(lbl_coach_title, true)
 	hdr.add_child(lbl_coach_title)
 
 	lbl_coach_dots = Label.new()
-	lbl_coach_dots.add_theme_font_size_override("font_size", 13)
-	lbl_coach_dots.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
-	lbl_coach_dots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_coach_dots.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
+	lbl_coach_dots.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
 	hdr.add_child(lbl_coach_dots)
 
 	var btn_list := Button.new()
@@ -91,36 +86,39 @@ func _build_coach_panel(parent: Control) -> void:
 	hdr.add_child(btn_list)
 
 	var btn_restart := Button.new()
-	btn_restart.text = "↺ 重置本課"
+	btn_restart.text = "↺ 重置"
+	btn_restart.tooltip_text = "重置本課進度"
 	btn_restart.pressed.connect(func() -> void: restart_lesson_requested.emit())
 	hdr.add_child(btn_restart)
 
 	btn_coach_next = Button.new()
-	btn_coach_next.text = "跳過本課 →"
+	btn_coach_next.text = "跳過 →"
+	btn_coach_next.tooltip_text = "跳過本課前往下一課"
 	btn_coach_next.pressed.connect(func() -> void: next_lesson_requested.emit())
 	hdr.add_child(btn_coach_next)
 
 	var btn_exit := Button.new()
-	btn_exit.text = "退出教學"
+	btn_exit.text = "退出"
+	btn_exit.tooltip_text = "退出新手教學"
 	btn_exit.pressed.connect(func() -> void: exit_tutorial_requested.emit())
 	hdr.add_child(btn_exit)
 
 	lbl_coach_instruction = Label.new()
-	lbl_coach_instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_coach_instruction.add_theme_font_size_override("font_size", 15)
+	EWTheme.configure_wrapped_label(lbl_coach_instruction)
+	lbl_coach_instruction.add_theme_font_size_override("font_size", EWTheme.FONT_TITLE)
 	lbl_coach_instruction.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
 	v.add_child(lbl_coach_instruction)
 
 	lbl_coach_why = Label.new()
-	lbl_coach_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_coach_why.add_theme_font_size_override("font_size", 12)
-	lbl_coach_why.add_theme_color_override("font_color", Color(0.66, 0.82, 0.96))
+	EWTheme.configure_wrapped_label(lbl_coach_why)
+	lbl_coach_why.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
+	lbl_coach_why.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
 	v.add_child(lbl_coach_why)
 
 	lbl_coach_stuck = Label.new()
 	lbl_coach_stuck.visible = false
-	lbl_coach_stuck.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_coach_stuck.add_theme_font_size_override("font_size", 13)
+	EWTheme.configure_wrapped_label(lbl_coach_stuck)
+	lbl_coach_stuck.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	lbl_coach_stuck.add_theme_color_override("font_color", Color(1.0, 0.58, 0.36))
 	v.add_child(lbl_coach_stuck)
 
@@ -155,43 +153,24 @@ func update_coach(
 # ==============================================================================
 
 func _build_welcome_overlay(parent: Control) -> void:
-	welcome_backdrop = ColorRect.new()
-	welcome_backdrop.color = Color(0.02, 0.03, 0.06, 0.78)
-	welcome_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	welcome_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	parent.add_child(welcome_backdrop)
-
-	welcome_overlay = PanelContainer.new()
-	welcome_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	welcome_overlay.offset_left = -420
-	welcome_overlay.offset_right = 420
-	welcome_overlay.offset_top = -235
-	welcome_overlay.offset_bottom = 235
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.065, 0.085, 0.135, 0.98)
-	sb.border_color = Color(0.96, 0.80, 0.36)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(20)
-	welcome_overlay.add_theme_stylebox_override("panel", sb)
-	welcome_backdrop.add_child(welcome_overlay)
-
-	var v := VBoxContainer.new()
+	var m := EWTheme.create_modal(parent, Vector2(820, 450), &"PanelModal", EWTheme.COLOR_BACKDROP, true)
+	welcome_backdrop = m["backdrop"]
+	welcome_overlay = m["panel"]
+	var v: VBoxContainer = m["body"]
 	v.add_theme_constant_override("separation", 12)
-	welcome_overlay.add_child(v)
 
 	var title := Label.new()
 	title.text = "✦  ELEMENT WARS v5 · 萬物律動  ✦"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	title.theme_type_variation = &"LabelHeading"
 	v.add_child(title)
 
 	var sub := Label.new()
 	sub.text = "零隨機確定性戰棋 ｜ 水油對稱相變 ｜ 四拍裂隙伏擊 ｜ 雙刃封印物與序列晉升"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 13)
-	sub.add_theme_color_override("font_color", Color(0.72, 0.84, 0.96))
+	EWTheme.configure_wrapped_label(sub)
+	sub.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
+	sub.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
 	v.add_child(sub)
 
 	var cards := HBoxContainer.new()
@@ -202,7 +181,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	var btn_tut := _make_welcome_card(
 		"📖 新手實戰學院\n[ 推薦 · 5 分鐘精通 ]",
 		"6 堂 1 分鐘互動微戰役\n• 三段式金色聚光燈，絕不迷路\n• 手把手學會全部操作與元素連鎖\n• 隨時免費 [Z] 悔棋或跳課",
-		Color(1.0, 0.88, 0.36), true
+		EWTheme.COLOR_ACCENT_GOLD, true
 	)
 	btn_tut.pressed.connect(func() -> void:
 		hide_welcome()
@@ -213,7 +192,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	var btn_exp := _make_welcome_card(
 		"⚔ 四關遠征戰役\n[ 完整戰役體驗 ]",
 		"已熟悉基本規則？\n• 序列 9 → 6 逐關晉升權能\n• 戰後挑選雙刃封印物構築小隊\n• 迎戰最終首領深淵磁爐守望者",
-		Color(0.55, 0.88, 1.0), false
+		EWTheme.COLOR_ACCENT_CYAN, false
 	)
 	btn_exp.pressed.connect(func() -> void:
 		hide_welcome()
@@ -224,7 +203,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	var btn_puz := _make_welcome_card(
 		"✦ 湧現試煉 / 自由挑戰\n[ 解謎與沙盒 ]",
 		"直接進入戰術實驗室\n• 6 個招牌湧現連鎖解謎試煉\n• 隨時按 [F2] 開啟開發者沙盒\n• 自由編輯地形並一鍵測試",
-		Color(0.65, 0.95, 0.72), false
+		EWTheme.COLOR_ACCENT_SUCCESS, false
 	)
 	btn_puz.pressed.connect(func() -> void:
 		hide_welcome()
@@ -233,14 +212,13 @@ func _build_welcome_overlay(parent: Control) -> void:
 	cards.add_child(btn_puz)
 
 	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	foot.add_theme_constant_override("separation", 16)
+	foot.add_theme_constant_override("separation", 12)
 	v.add_child(foot)
 
 	var tip := Label.new()
-	tip.text = "小提示：戰鬥中隨時按 [H] 開啟規則圖鑑 ｜ 按 [Z] 免費悔棋 ｜ 按 [Esc] 關閉此視窗"
-	tip.add_theme_font_size_override("font_size", 12)
-	tip.add_theme_color_override("font_color", Color(0.62, 0.72, 0.84))
+	tip.text = "小提示：戰鬥中隨時按 [H] 開啟規則圖鑑 ｜ [Z] 免費悔棋 ｜ [⚙] 調整顯示與縮放 ｜ [Esc] 關閉"
+	tip.theme_type_variation = &"LabelMuted"
+	EWTheme.configure_clipped_label(tip, true)
 	foot.add_child(tip)
 
 	var btn_close := Button.new()
@@ -258,19 +236,8 @@ func _make_welcome_card(head: String, body: String, accent: Color, featured: boo
 	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.text = "%s\n\n%s" % [head, body]
+	btn.theme_type_variation = &"ButtonCardFeatured" if featured else &"ButtonCard"
 	btn.add_theme_color_override("font_color", accent)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.12, 0.15, 0.22) if featured else Color(0.10, 0.12, 0.18)
-	sb.border_color = accent if featured else Color(0.32, 0.38, 0.50)
-	sb.set_border_width_all(2 if featured else 1)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(12)
-	btn.add_theme_stylebox_override("normal", sb)
-	var hov := sb.duplicate() as StyleBoxFlat
-	hov.bg_color = Color(0.18, 0.22, 0.32)
-	hov.border_color = accent
-	hov.set_border_width_all(2)
-	btn.add_theme_stylebox_override("hover", hov)
 	return btn
 
 
@@ -291,44 +258,21 @@ func is_welcome_visible() -> bool:
 # ==============================================================================
 
 func _build_lesson_picker(parent: Control) -> void:
-	picker_backdrop = ColorRect.new()
-	picker_backdrop.visible = false
-	picker_backdrop.color = Color(0.02, 0.03, 0.06, 0.78)
-	picker_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	picker_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	parent.add_child(picker_backdrop)
-
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -420
-	panel.offset_right = 420
-	panel.offset_top = -255
-	panel.offset_bottom = 255
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.065, 0.085, 0.135, 0.98)
-	sb.border_color = Color(0.95, 0.80, 0.35)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(16)
-	panel.add_theme_stylebox_override("panel", sb)
-	picker_backdrop.add_child(panel)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	panel.add_child(v)
+	var m := EWTheme.create_modal(parent, Vector2(820, 490), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
+	picker_backdrop = m["backdrop"]
+	var v: VBoxContainer = m["body"]
 
 	var hdr := HBoxContainer.new()
 	v.add_child(hdr)
 	var title := Label.new()
 	title.text = "📖 新手實戰學院 · 課程目錄（點擊任一課立即演練）"
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.theme_type_variation = &"LabelSubheading"
+	EWTheme.configure_clipped_label(title, true)
 	hdr.add_child(title)
 
 	picker_progress_lbl = Label.new()
-	picker_progress_lbl.add_theme_font_size_override("font_size", 13)
-	picker_progress_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 0.65))
+	picker_progress_lbl.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
+	picker_progress_lbl.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
 	hdr.add_child(picker_progress_lbl)
 
 	picker_grid = GridContainer.new()
@@ -389,41 +333,19 @@ func is_picker_visible() -> bool:
 # ==============================================================================
 
 func _build_complete_overlay(parent: Control) -> void:
-	complete_backdrop = ColorRect.new()
-	complete_backdrop.visible = false
-	complete_backdrop.color = Color(0.02, 0.03, 0.06, 0.72)
-	complete_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	complete_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	parent.add_child(complete_backdrop)
-
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -270
-	panel.offset_right = 270
-	panel.offset_top = -130
-	panel.offset_bottom = 130
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.065, 0.09, 0.14, 0.98)
-	sb.border_color = Color(0.45, 0.95, 0.62)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", sb)
-	complete_backdrop.add_child(panel)
-
-	var v := VBoxContainer.new()
+	var m := EWTheme.create_modal(parent, Vector2(540, 250), &"PanelModalSuccess", EWTheme.COLOR_BACKDROP_LIGHT, false)
+	complete_backdrop = m["backdrop"]
+	var v: VBoxContainer = m["body"]
 	v.add_theme_constant_override("separation", 12)
-	panel.add_child(v)
 
 	lbl_complete_title = Label.new()
 	lbl_complete_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_complete_title.add_theme_font_size_override("font_size", 22)
-	lbl_complete_title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.40))
+	lbl_complete_title.theme_type_variation = &"LabelHeading"
 	v.add_child(lbl_complete_title)
 
 	lbl_complete_desc = Label.new()
 	lbl_complete_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_complete_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	EWTheme.configure_wrapped_label(lbl_complete_desc)
 	lbl_complete_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(lbl_complete_desc)
 
@@ -492,39 +414,17 @@ func is_complete_visible() -> bool:
 # ==============================================================================
 
 func _build_codex_overlay(parent: Control) -> void:
-	codex_backdrop = ColorRect.new()
-	codex_backdrop.visible = false
-	codex_backdrop.color = Color(0.02, 0.03, 0.06, 0.78)
-	codex_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	codex_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
-	parent.add_child(codex_backdrop)
-
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -440
-	panel.offset_right = 440
-	panel.offset_top = -275
-	panel.offset_bottom = 275
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.125, 0.98)
-	sb.border_color = Color(0.45, 0.82, 1.0)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(16)
-	panel.add_theme_stylebox_override("panel", sb)
-	codex_backdrop.add_child(panel)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	panel.add_child(v)
+	var m := EWTheme.create_modal(parent, Vector2(860, 530), &"PanelModalInfo", EWTheme.COLOR_BACKDROP, false)
+	codex_backdrop = m["backdrop"]
+	var v: VBoxContainer = m["body"]
 
 	var hdr := HBoxContainer.new()
 	v.add_child(hdr)
 	var title := Label.new()
 	title.text = "📘 ELEMENT WARS v5 · 隨身規則圖鑑（隨時按 [H] 查閱）"
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color(0.58, 0.88, 1.0))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.theme_type_variation = &"LabelSubheading"
+	title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	EWTheme.configure_clipped_label(title, true)
 	hdr.add_child(title)
 
 	var btn_close := Button.new()
@@ -608,7 +508,7 @@ static func _codex_controls_text() -> String:
 		"• [b][Shift][/b]：序列 8 靈能增幅 (+1 靈)　　[b][T][/b]：序列 7 延時符 (1靈·免動·駐留2輪)　　[b][L][/b]：序列 6 轉律 (1靈·4格免動)",
 		"• [b][P][/b]：切換 Beat 3 世界脈搏預覽（查看風吹霧、火蔓延與液體下流軌跡）",
 		"• [b][Z][/b]：免費悔棋一步　　[b][R][/b]：重置本回合　　[b][Space][/b]：結束回合 → 世界脈搏 → 敵勢結算",
-		"• [b][H][/b]：開關本規則圖鑑　　[b][F11][/b]：切換全螢幕 (16:9)　　[b][F2][/b]：開關開發者沙盒關卡編輯器",
+		"• [b][H][/b]：開關本規則圖鑑　　[b][F11][/b]：切換全螢幕　　[b][⚙][/b]：顯示比例、縮放、音量與演出速度設定　　[b][F2][/b]：開發者沙盒",
 	])
 
 

@@ -10,6 +10,7 @@ const POOL_SIZE: int = 4
 
 var enabled: bool = true
 var muted: bool = false
+var master_volume: float = 0.75
 var _players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
 var _next_player: int = 0
@@ -21,19 +22,25 @@ func _ready() -> void:
 		return
 	for _i in range(POOL_SIZE):
 		var p := AudioStreamPlayer.new()
-		p.volume_db = -8.0
+		p.volume_db = _base_volume_db()
 		add_child(p)
 		_players.append(p)
 	_build_bank()
 
 
+func _base_volume_db() -> float:
+	if master_volume <= 0.001:
+		return -80.0
+	return linear_to_db(clampf(master_volume, 0.01, 1.0)) - 5.5
+
+
 func play(sfx_id: String, volume_offset_db: float = 0.0) -> void:
-	if not enabled or muted or not _streams.has(sfx_id) or _players.is_empty():
+	if not enabled or muted or master_volume <= 0.001 or not _streams.has(sfx_id) or _players.is_empty():
 		return
 	var p: AudioStreamPlayer = _players[_next_player]
 	_next_player = (_next_player + 1) % _players.size()
 	p.stream = _streams[sfx_id]
-	p.volume_db = -8.0 + volume_offset_db
+	p.volume_db = _base_volume_db() + volume_offset_db
 	p.play()
 
 

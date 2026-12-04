@@ -41,6 +41,7 @@ var tutorial_arrow_to: Vector2i = Vector2i(-1, -1)
 
 var ui_font: Font = null
 var anim_time: float = 0.0
+var shake_enabled: bool = true
 var shake_timer: float = 0.0
 var shake_strength: float = 0.0
 
@@ -56,6 +57,7 @@ var tile_size: float = 72.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
 	set_process(true)
 
 
@@ -138,6 +140,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func trigger_shake(strength: float = 6.0, duration: float = 0.22) -> void:
+	if not shake_enabled:
+		return
 	shake_strength = maxf(shake_strength, strength)
 	shake_timer = maxf(shake_timer, duration)
 
@@ -256,15 +260,15 @@ func _add_ring(coord: Vector2i, col: Color, max_r: float, dur: float) -> void:
 func _compute_layout() -> void:
 	if state == null:
 		return
-	var pad := 36.0
-	var avail_w := maxf(200.0, size.x - pad * 2.0)
-	var avail_h := maxf(200.0, size.y - pad * 2.0)
+	var pad := clampf(minf(size.x, size.y) * 0.045, 22.0, 36.0)
+	var avail_w := maxf(120.0, size.x - pad * 2.0)
+	var avail_h := maxf(120.0, size.y - pad * 2.0)
 	var raw_tile := floorf(minf(avail_w / float(state.width), avail_h / float(state.height)))
-	tile_size = clampf(raw_tile, 44.0, 108.0)
+	tile_size = clampf(raw_tile, 28.0, 120.0)
 	var total_w := tile_size * float(state.width)
 	var total_h := tile_size * float(state.height)
 	board_origin = Vector2(floorf((size.x - total_w) * 0.5), floorf((size.y - total_h) * 0.5))
-	if shake_timer > 0.0:
+	if shake_enabled and shake_timer > 0.0:
 		var k := shake_timer / 0.25
 		board_origin += Vector2(sin(anim_time * 68.0) * shake_strength * k, cos(anim_time * 57.0) * shake_strength * k)
 

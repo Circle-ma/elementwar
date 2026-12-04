@@ -9,6 +9,7 @@ const EWAudioScript = preload("res://scripts/ui/ew_audio.gd")
 var state: EWState
 var campaign: EWCampaign = EWCampaign.new()
 var audio: Node = EWAudioScript.new()
+var settings: EWSettings = EWSettings.new()
 var tutorial_ui: TutorialUI = TutorialUI.new()
 var tutorial_active: bool = false
 var tutorial_lesson_id: String = ""
@@ -17,7 +18,6 @@ var tutorial_completed_notified: bool = false
 var tutorial_stuck_now: bool = false
 var tutorial_ui_flags: Dictionary = {}
 var tutorial_completed_map: Dictionary = {}
-var tutorial_highlight_sb: StyleBoxFlat
 var undo_stack: Array[EWState] = []
 var round_start_state: EWState
 var editor_snapshot: EWState = null
@@ -40,12 +40,14 @@ var current_scenario_idx: int = 0
 var ui_font: SystemFont
 
 # UI Node Refs
+var root_margin: MarginContainer
 var board_view: BoardView
 var scenario_opt: OptionButton
 var btn_tutorial: Button
 var btn_expedition: Button
 var btn_codex: Button
 var btn_fullscreen: Button
+var btn_settings: Button
 var lbl_sequence: Label
 var lbl_biome: Label
 var lbl_round_beat: Label
@@ -67,7 +69,7 @@ var lbl_tile_info: RichTextLabel
 var lbl_preview_info: RichTextLabel
 var log_box: RichTextLabel
 
-var action_bar: HBoxContainer
+var action_bar: HFlowContainer
 var dir_bar: HBoxContainer
 var btn_empower: Button
 var btn_undo: Button
@@ -76,122 +78,107 @@ var btn_end_turn: Button
 
 var chain_banner: PanelContainer
 var lbl_chain_banner: Label
+var result_backdrop: ColorRect
 var result_overlay: PanelContainer
 var lbl_result_title: Label
 var lbl_result_desc: Label
 
 # Expedition Inter-Stage Relic Draft Modal
+var campaign_backdrop: ColorRect
 var campaign_overlay: PanelContainer
 var lbl_camp_title: Label
 var lbl_camp_sub: Label
 var camp_hero_opt: OptionButton
 var camp_relics_box: HBoxContainer
 var selected_draft_relic: String = ""
+var _syncing_chrome: bool = false
 
 
 func _ready() -> void:
 	tutorial_completed_map = EWTutorial.load_completed_lessons()
+	settings.load_from_disk()
 	add_child(audio)
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_min_size(Vector2i(960, 540))
 	_setup_theme()
 	_build_ui()
+	settings.build_modal(self)
+	settings.settings_changed.connect(_on_settings_changed)
+	_on_settings_changed()
 	_disable_plain_button_focus(self)
 	_load_scenario(0)
 	tutorial_ui.show_welcome()
 
 
 func _setup_theme() -> void:
-	ui_font = SystemFont.new()
-	ui_font.font_names = PackedStringArray([
-		"PingFang TC", "Heiti TC", "STHeiti", "Hiragino Sans GB",
-		"Noto Sans CJK TC", "Microsoft JhengHei", "Sans-Serif"
-	])
-	ui_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-	ui_font.hinting = TextServer.HINTING_LIGHT
+	ui_font = EWTheme.create_ui_font()
+	theme = EWTheme.build_theme(ui_font)
 
-	var th := Theme.new()
-	th.default_font = ui_font
-	th.default_font_size = 14
 
-	var panel_sb := StyleBoxFlat.new()
-	panel_sb.bg_color = Color(0.085, 0.102, 0.142, 0.96)
-	panel_sb.border_color = Color(0.24, 0.28, 0.38)
-	panel_sb.set_border_width_all(1)
-	panel_sb.set_corner_radius_all(6)
-	panel_sb.set_content_margin_all(8)
-	th.set_stylebox("panel", "PanelContainer", panel_sb)
+func _on_settings_changed() -> void:
+	settings.apply_to_runtime(self, audio, board_view)
+	_syncing_chrome = true
+	if btn_mute != null:
+		btn_mute.button_pressed = settings.audio_muted
+		btn_mute.text = "🔇" if settings.audio_muted else "🔊"
+	_syncing_chrome = false
 
-	var btn_norm := StyleBoxFlat.new()
-	btn_norm.bg_color = Color(0.14, 0.17, 0.23)
-	btn_norm.border_color = Color(0.32, 0.38, 0.48)
-	btn_norm.set_border_width_all(1)
-	btn_norm.set_corner_radius_all(5)
-	btn_norm.set_content_margin_all(6)
-	th.set_stylebox("normal", "Button", btn_norm)
 
-	var btn_hov := btn_norm.duplicate()
-	btn_hov.bg_color = Color(0.20, 0.25, 0.34)
-	btn_hov.border_color = Color(0.85, 0.72, 0.42)
-	th.set_stylebox("hover", "Button", btn_hov)
+func _set_result_visible(vis: bool) -> void:
+	if result_backdrop != null:
+		result_backdrop.visible = vis
+	if result_overlay != null:
+		result_overlay.visible = vis
 
-	var btn_press := btn_norm.duplicate()
-	btn_press.bg_color = Color(0.28, 0.34, 0.46)
-	btn_press.border_color = Color(1.0, 0.85, 0.45)
-	th.set_stylebox("pressed", "Button", btn_press)
 
-	var btn_dis := btn_norm.duplicate()
-	btn_dis.bg_color = Color(0.09, 0.10, 0.13)
-	btn_dis.border_color = Color(0.18, 0.20, 0.25)
-	th.set_stylebox("disabled", "Button", btn_dis)
-
-	tutorial_highlight_sb = StyleBoxFlat.new()
-	tutorial_highlight_sb.bg_color = Color(0.24, 0.20, 0.08)
-	tutorial_highlight_sb.border_color = Color(1.0, 0.88, 0.28)
-	tutorial_highlight_sb.set_border_width_all(2)
-	tutorial_highlight_sb.set_corner_radius_all(5)
-	tutorial_highlight_sb.set_content_margin_all(6)
-
-	theme = th
+func _set_campaign_visible(vis: bool) -> void:
+	if campaign_backdrop != null:
+		campaign_backdrop.visible = vis
+	if campaign_overlay != null:
+		campaign_overlay.visible = vis
 
 
 func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	clip_contents = true
 
 	var bg := ColorRect.new()
-	bg.color = Color(0.055, 0.067, 0.094)
+	bg.color = EWTheme.COLOR_BG
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	var root_vbox := VBoxContainer.new()
-	root_vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root_vbox.add_theme_constant_override("separation", 6)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	add_child(margin)
-	margin.add_child(root_vbox)
+	root_margin = MarginContainer.new()
+	root_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_margin.add_theme_constant_override("margin_left", 10)
+	root_margin.add_theme_constant_override("margin_right", 10)
+	root_margin.add_theme_constant_override("margin_top", 8)
+	root_margin.add_theme_constant_override("margin_bottom", 8)
+	add_child(root_margin)
 
-	# --- TOP BAR ---
+	var root_vbox := VBoxContainer.new()
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_theme_constant_override("separation", 6)
+	root_margin.add_child(root_vbox)
+
+	# --- TOP ROW 1: NAVIGATION & UTILITY CHROME ---
 	var top_panel := PanelContainer.new()
-	top_panel.custom_minimum_size = Vector2(0, 46)
+	top_panel.theme_type_variation = &"PanelStrip"
 	root_vbox.add_child(top_panel)
 	var top_h := HBoxContainer.new()
-	top_h.add_theme_constant_override("separation", 8)
+	top_h.add_theme_constant_override("separation", 6)
 	top_panel.add_child(top_h)
 
 	var lbl_logo := Label.new()
 	lbl_logo.text = "ELEMENT WARS v5"
-	lbl_logo.add_theme_font_size_override("font_size", 15)
-	lbl_logo.add_theme_color_override("font_color", Color(0.95, 0.82, 0.46))
+	lbl_logo.add_theme_font_size_override("font_size", EWTheme.FONT_TITLE)
+	lbl_logo.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
 	top_h.add_child(lbl_logo)
 
 	btn_tutorial = Button.new()
 	btn_tutorial.text = "📖 新手學院"
-	btn_tutorial.add_theme_color_override("font_color", Color(0.58, 0.96, 0.70))
+	btn_tutorial.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
 	btn_tutorial.pressed.connect(func() -> void:
 		tutorial_ui.show_lesson_picker(tutorial_completed_map)
 	)
@@ -199,12 +186,14 @@ func _build_ui() -> void:
 
 	btn_expedition = Button.new()
 	btn_expedition.text = "⚔ 遠征(4關)"
-	btn_expedition.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	btn_expedition.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
 	btn_expedition.pressed.connect(start_expedition)
 	top_h.add_child(btn_expedition)
 
 	scenario_opt = OptionButton.new()
-	scenario_opt.custom_minimum_size = Vector2(190, 0)
+	EWTheme.configure_bounded_option(scenario_opt, 180.0)
+	scenario_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scenario_opt.size_flags_stretch_ratio = 0.65
 	_rebuild_scenario_dropdown()
 	scenario_opt.item_selected.connect(func(idx: int) -> void:
 		_exit_tutorial_mode()
@@ -227,35 +216,8 @@ func _build_ui() -> void:
 
 	var spacer1 := Control.new()
 	spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer1.size_flags_stretch_ratio = 1.0
 	top_h.add_child(spacer1)
-
-	lbl_sequence = Label.new()
-	lbl_sequence.add_theme_color_override("font_color", Color(0.86, 0.72, 1.0))
-	top_h.add_child(lbl_sequence)
-
-	lbl_biome = Label.new()
-	lbl_biome.add_theme_color_override("font_color", Color(0.72, 0.90, 1.0))
-	top_h.add_child(lbl_biome)
-
-	lbl_round_beat = Label.new()
-	lbl_round_beat.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0))
-	top_h.add_child(lbl_round_beat)
-
-	lbl_wind = Label.new()
-	lbl_wind.add_theme_color_override("font_color", Color(0.55, 0.92, 1.0))
-	top_h.add_child(lbl_wind)
-
-	btn_flip_wind = Button.new()
-	btn_flip_wind.text = "逆風鈴"
-	btn_flip_wind.tooltip_text = "裝備《2-54 逆風風鈴》每輪免費反轉戰場風向"
-	btn_flip_wind.visible = false
-	btn_flip_wind.pressed.connect(_on_flip_wind_pressed)
-	top_h.add_child(btn_flip_wind)
-
-	lbl_flux = Label.new()
-	lbl_flux.add_theme_font_size_override("font_size", 15)
-	lbl_flux.add_theme_color_override("font_color", Color(1.0, 0.86, 0.32))
-	top_h.add_child(lbl_flux)
 
 	btn_pulse_preview = Button.new()
 	btn_pulse_preview.text = "[P] 預覽脈搏"
@@ -272,78 +234,122 @@ func _build_ui() -> void:
 
 	btn_codex = Button.new()
 	btn_codex.text = "[H] 圖鑑"
-	btn_codex.add_theme_color_override("font_color", Color(0.62, 0.88, 1.0))
+	btn_codex.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
 	btn_codex.pressed.connect(func() -> void: tutorial_ui.toggle_codex())
 	top_h.add_child(btn_codex)
 
-	btn_fullscreen = Button.new()
-	btn_fullscreen.text = "⛶"
-	btn_fullscreen.tooltip_text = "切換全螢幕 [F11]（保持 16:9 黃金比例）"
-	btn_fullscreen.pressed.connect(_toggle_fullscreen)
-	top_h.add_child(btn_fullscreen)
+	btn_sandbox = Button.new()
+	btn_sandbox.text = "[F2] 沙盒"
+	btn_sandbox.toggle_mode = true
+	btn_sandbox.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	btn_sandbox.toggled.connect(_on_sandbox_toggled)
+	top_h.add_child(btn_sandbox)
 
 	btn_mute = Button.new()
 	btn_mute.text = "🔊"
 	btn_mute.tooltip_text = "開關程序合成音效"
 	btn_mute.toggle_mode = true
 	btn_mute.toggled.connect(func(off: bool) -> void:
-		audio.muted = off
-		btn_mute.text = "🔇" if off else "🔊"
+		if _syncing_chrome:
+			return
+		settings.audio_muted = off
+		settings.save_to_disk()
+		_on_settings_changed()
 	)
 	top_h.add_child(btn_mute)
 
-	btn_sandbox = Button.new()
-	btn_sandbox.text = "[F2] 沙盒"
-	btn_sandbox.toggle_mode = true
-	btn_sandbox.add_theme_color_override("font_color", Color(0.45, 0.94, 1.0))
-	btn_sandbox.toggled.connect(_on_sandbox_toggled)
-	top_h.add_child(btn_sandbox)
+	btn_fullscreen = Button.new()
+	btn_fullscreen.text = "⛶"
+	btn_fullscreen.tooltip_text = "切換全螢幕 [F11]"
+	btn_fullscreen.pressed.connect(_toggle_fullscreen)
+	top_h.add_child(btn_fullscreen)
+
+	btn_settings = Button.new()
+	btn_settings.text = "⚙"
+	btn_settings.tooltip_text = "顯示比例、介面縮放、音效與節奏設定"
+	btn_settings.pressed.connect(func() -> void: settings.toggle_modal())
+	top_h.add_child(btn_settings)
+
+	# --- TOP ROW 2: TACTICAL TELEMETRY STRIP ---
+	var status_panel := PanelContainer.new()
+	status_panel.theme_type_variation = &"PanelStrip"
+	root_vbox.add_child(status_panel)
+	var status_h := HBoxContainer.new()
+	status_h.add_theme_constant_override("separation", 10)
+	status_panel.add_child(status_h)
+
+	lbl_sequence = Label.new()
+	lbl_sequence.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_PURPLE)
+	status_h.add_child(lbl_sequence)
+
+	lbl_biome = Label.new()
+	lbl_biome.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
+	status_h.add_child(lbl_biome)
+
+	lbl_round_beat = Label.new()
+	lbl_round_beat.add_theme_color_override("font_color", EWTheme.COLOR_TEXT)
+	EWTheme.configure_clipped_label(lbl_round_beat, true)
+	status_h.add_child(lbl_round_beat)
+
+	lbl_wind = Label.new()
+	lbl_wind.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	status_h.add_child(lbl_wind)
+
+	btn_flip_wind = Button.new()
+	btn_flip_wind.text = "逆風鈴"
+	btn_flip_wind.tooltip_text = "裝備《2-54 逆風風鈴》每輪免費反轉戰場風向"
+	btn_flip_wind.visible = false
+	btn_flip_wind.pressed.connect(_on_flip_wind_pressed)
+	status_h.add_child(btn_flip_wind)
+
+	lbl_flux = Label.new()
+	lbl_flux.add_theme_font_size_override("font_size", EWTheme.FONT_TITLE)
+	lbl_flux.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
+	status_h.add_child(lbl_flux)
 
 	# --- MIDDLE 3-COLUMN AREA ---
 	var mid_h := HBoxContainer.new()
+	mid_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mid_h.add_theme_constant_override("separation", 8)
 	root_vbox.add_child(mid_h)
 
 	var left_panel := PanelContainer.new()
-	left_panel.custom_minimum_size = Vector2(290, 0)
+	left_panel.custom_minimum_size = Vector2(276, 0)
+	left_panel.clip_contents = true
 	mid_h.add_child(left_panel)
 	var left_v := VBoxContainer.new()
-	left_v.add_theme_constant_override("separation", 8)
+	left_v.add_theme_constant_override("separation", 6)
 	left_panel.add_child(left_v)
 
 	lbl_objective = Label.new()
-	lbl_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_objective.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
-	lbl_objective.add_theme_font_size_override("font_size", 13)
+	EWTheme.configure_wrapped_label(lbl_objective)
+	lbl_objective.custom_minimum_size = Vector2(1, 0)
+	lbl_objective.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
+	lbl_objective.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	left_v.add_child(lbl_objective)
 
 	lbl_hint = Label.new()
-	lbl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_hint.add_theme_color_override("font_color", Color(0.66, 0.84, 0.95))
-	lbl_hint.add_theme_font_size_override("font_size", 12)
+	EWTheme.configure_wrapped_label(lbl_hint)
+	lbl_hint.custom_minimum_size = Vector2(1, 0)
+	lbl_hint.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
+	lbl_hint.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 	left_v.add_child(lbl_hint)
 
 	left_v.add_child(HSeparator.new())
-	var lbl_sq := Label.new()
-	lbl_sq.text = "三人小隊 (快捷鍵 1 / 2 / 3)"
-	lbl_sq.add_theme_color_override("font_color", Color(0.75, 0.82, 0.92))
-	lbl_sq.add_theme_font_size_override("font_size", 12)
-	left_v.add_child(lbl_sq)
+	left_v.add_child(EWTheme.make_section_label("三人小隊 (快捷鍵 1 / 2 / 3)"))
 
 	hero_cards_box = VBoxContainer.new()
+	hero_cards_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hero_cards_box.add_theme_constant_override("separation", 5)
 	left_v.add_child(hero_cards_box)
 
 	left_v.add_child(HSeparator.new())
-	var lbl_in := Label.new()
-	lbl_in.text = "敵方預告隊列 (Beat 4 順序)"
-	lbl_in.add_theme_color_override("font_color", Color(1.0, 0.62, 0.64))
-	lbl_in.add_theme_font_size_override("font_size", 12)
-	left_v.add_child(lbl_in)
+	left_v.add_child(EWTheme.make_section_label("敵方預告隊列 (Beat 4 順序)", EWTheme.COLOR_ACCENT_DANGER))
 
 	var int_scroll := ScrollContainer.new()
 	int_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	int_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_v.add_child(int_scroll)
 	intent_list_box = VBoxContainer.new()
 	intent_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -352,15 +358,18 @@ func _build_ui() -> void:
 
 	# CENTER COLUMN (Docked Coach Panel + Board Canvas)
 	var center_v := VBoxContainer.new()
+	center_v.custom_minimum_size = Vector2(360, 0)
 	center_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_v.add_theme_constant_override("separation", 6)
 	mid_h.add_child(center_v)
 
 	var coach_slot := VBoxContainer.new()
+	coach_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center_v.add_child(coach_slot)
 
 	var board_holder := Control.new()
+	board_holder.clip_contents = true
 	board_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	board_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_v.add_child(board_holder)
@@ -378,53 +387,39 @@ func _build_ui() -> void:
 	)
 	board_holder.add_child(board_view)
 
-	# Chain Callout Floating Banner
+	# Chain Callout Floating Banner (Auto-centered, zero hardcoded offsets)
+	var banner_margin := MarginContainer.new()
+	banner_margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	banner_margin.add_theme_constant_override("margin_top", 12)
+	banner_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_holder.add_child(banner_margin)
+	var banner_center := CenterContainer.new()
+	banner_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_margin.add_child(banner_center)
+
 	chain_banner = PanelContainer.new()
 	chain_banner.visible = false
 	chain_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chain_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	chain_banner.offset_top = 14
-	chain_banner.offset_left = -160
-	chain_banner.offset_right = 160
-	var cb_sb := StyleBoxFlat.new()
-	cb_sb.bg_color = Color(0.12, 0.08, 0.04, 0.94)
-	cb_sb.border_color = Color(1.0, 0.84, 0.30)
-	cb_sb.set_border_width_all(2)
-	cb_sb.set_corner_radius_all(8)
-	cb_sb.set_content_margin_all(10)
-	chain_banner.add_theme_stylebox_override("panel", cb_sb)
+	chain_banner.theme_type_variation = &"PanelBanner"
 	lbl_chain_banner = Label.new()
 	lbl_chain_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_chain_banner.add_theme_font_size_override("font_size", 22)
-	lbl_chain_banner.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
+	lbl_chain_banner.theme_type_variation = &"LabelHeading"
 	chain_banner.add_child(lbl_chain_banner)
-	board_holder.add_child(chain_banner)
+	banner_center.add_child(chain_banner)
 
-	# Standard Victory / Defeat Overlay
-	result_overlay = PanelContainer.new()
+	# Standard Victory / Defeat Overlay (Auto-centered modal)
+	var res_m := EWTheme.create_modal(board_holder, Vector2(390, 185), &"PanelModal", EWTheme.COLOR_BACKDROP_LIGHT, false)
+	result_backdrop = res_m["backdrop"]
+	result_overlay = res_m["panel"]
 	result_overlay.visible = false
-	result_overlay.set_anchors_preset(Control.PRESET_CENTER)
-	result_overlay.offset_left = -200
-	result_overlay.offset_right = 200
-	result_overlay.offset_top = -100
-	result_overlay.offset_bottom = 100
-	var ro_sb := StyleBoxFlat.new()
-	ro_sb.bg_color = Color(0.06, 0.08, 0.12, 0.96)
-	ro_sb.border_color = Color(1.0, 0.85, 0.4)
-	ro_sb.set_border_width_all(2)
-	ro_sb.set_corner_radius_all(10)
-	ro_sb.set_content_margin_all(16)
-	result_overlay.add_theme_stylebox_override("panel", ro_sb)
-	var ro_v := VBoxContainer.new()
-	ro_v.add_theme_constant_override("separation", 10)
-	result_overlay.add_child(ro_v)
+	var ro_v: VBoxContainer = res_m["body"]
 	lbl_result_title = Label.new()
 	lbl_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_result_title.add_theme_font_size_override("font_size", 24)
+	lbl_result_title.theme_type_variation = &"LabelHeading"
 	ro_v.add_child(lbl_result_title)
 	lbl_result_desc = Label.new()
 	lbl_result_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_result_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	EWTheme.configure_wrapped_label(lbl_result_desc)
 	ro_v.add_child(lbl_result_desc)
 	var ro_btns := HBoxContainer.new()
 	ro_btns.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -448,58 +443,35 @@ func _build_ui() -> void:
 		_load_scenario(nxt)
 	)
 	ro_btns.add_child(btn_next)
-	board_holder.add_child(result_overlay)
 
 	# Expedition Inter-Stage Relic Draft & Sequence Promotion Modal
 	_build_campaign_overlay(board_holder)
 
-	# RIGHT PANEL
+	# RIGHT PANEL (Proportional scrollable sections, never overflows vertically)
 	right_panel = PanelContainer.new()
-	right_panel.custom_minimum_size = Vector2(310, 0)
+	right_panel.custom_minimum_size = Vector2(304, 0)
+	right_panel.clip_contents = true
 	mid_h.add_child(right_panel)
 	var right_v := VBoxContainer.new()
-	right_v.add_theme_constant_override("separation", 6)
+	right_v.add_theme_constant_override("separation", 5)
 	right_panel.add_child(right_v)
 
-	var lbl_ti_h := Label.new()
-	lbl_ti_h.text = "四層物質檢視器 (懸停格)"
-	lbl_ti_h.add_theme_color_override("font_color", Color(0.75, 0.85, 0.96))
-	lbl_ti_h.add_theme_font_size_override("font_size", 12)
-	right_v.add_child(lbl_ti_h)
-
+	right_v.add_child(EWTheme.make_section_label("四層物質檢視器 (懸停格)"))
 	lbl_tile_info = RichTextLabel.new()
-	lbl_tile_info.bbcode_enabled = true
-	lbl_tile_info.fit_content = true
-	lbl_tile_info.custom_minimum_size = Vector2(0, 155)
-	lbl_tile_info.add_theme_font_size_override("normal_font_size", 12)
+	EWTheme.configure_scrollable_rich_text(lbl_tile_info, 100.0, 1.25)
 	right_v.add_child(lbl_tile_info)
 
 	right_v.add_child(HSeparator.new())
-	var lbl_pv_h := Label.new()
-	lbl_pv_h.text = "確定性未來預演"
-	lbl_pv_h.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
-	lbl_pv_h.add_theme_font_size_override("font_size", 12)
-	right_v.add_child(lbl_pv_h)
-
+	right_v.add_child(EWTheme.make_section_label("確定性未來預演", EWTheme.COLOR_ACCENT_GOLD))
 	lbl_preview_info = RichTextLabel.new()
-	lbl_preview_info.bbcode_enabled = true
-	lbl_preview_info.fit_content = true
-	lbl_preview_info.custom_minimum_size = Vector2(0, 110)
-	lbl_preview_info.add_theme_font_size_override("normal_font_size", 12)
+	EWTheme.configure_scrollable_rich_text(lbl_preview_info, 85.0, 1.0)
 	right_v.add_child(lbl_preview_info)
 
 	right_v.add_child(HSeparator.new())
-	var lbl_lg_h := Label.new()
-	lbl_lg_h.text = "因果事件日誌"
-	lbl_lg_h.add_theme_color_override("font_color", Color(0.72, 0.78, 0.88))
-	lbl_lg_h.add_theme_font_size_override("font_size", 12)
-	right_v.add_child(lbl_lg_h)
-
+	right_v.add_child(EWTheme.make_section_label("因果事件日誌"))
 	log_box = RichTextLabel.new()
-	log_box.bbcode_enabled = true
+	EWTheme.configure_scrollable_rich_text(log_box, 100.0, 1.35)
 	log_box.scroll_following = true
-	log_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	log_box.add_theme_font_size_override("normal_font_size", 12)
 	right_v.add_child(log_box)
 
 	sandbox_panel = SandboxPanel.new()
@@ -515,9 +487,9 @@ func _build_ui() -> void:
 	sandbox_panel.request_log.connect(_append_log)
 	mid_h.add_child(sandbox_panel)
 
-	# --- BOTTOM ACTION DECK ---
+	# --- BOTTOM ACTION DECK (HFlowContainer wraps cleanly, zero horizontal blowout) ---
 	var bot_panel := PanelContainer.new()
-	bot_panel.custom_minimum_size = Vector2(0, 96)
+	bot_panel.custom_minimum_size = Vector2(0, 84)
 	root_vbox.add_child(bot_panel)
 	var bot_h := HBoxContainer.new()
 	bot_h.add_theme_constant_override("separation", 10)
@@ -525,19 +497,22 @@ func _build_ui() -> void:
 
 	var deck_v := VBoxContainer.new()
 	deck_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deck_v.add_theme_constant_override("separation", 6)
+	deck_v.add_theme_constant_override("separation", 5)
 	bot_h.add_child(deck_v)
 
-	action_bar = HBoxContainer.new()
-	action_bar.add_theme_constant_override("separation", 8)
+	action_bar = HFlowContainer.new()
+	action_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action_bar.add_theme_constant_override("h_separation", 6)
+	action_bar.add_theme_constant_override("v_separation", 4)
 	deck_v.add_child(action_bar)
 
 	dir_bar = HBoxContainer.new()
-	dir_bar.add_theme_constant_override("separation", 8)
+	dir_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dir_bar.add_theme_constant_override("separation", 6)
 	deck_v.add_child(dir_bar)
 
 	var ctrl_v := VBoxContainer.new()
-	ctrl_v.add_theme_constant_override("separation", 6)
+	ctrl_v.add_theme_constant_override("separation", 5)
 	bot_h.add_child(ctrl_v)
 
 	var undo_h := HBoxContainer.new()
@@ -546,19 +521,21 @@ func _build_ui() -> void:
 
 	btn_undo = Button.new()
 	btn_undo.text = "[Z] 悔棋"
+	btn_undo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_undo.pressed.connect(_on_undo)
 	undo_h.add_child(btn_undo)
 
 	btn_reset_turn = Button.new()
 	btn_reset_turn.text = "[R] 重置本輪"
+	btn_reset_turn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_reset_turn.pressed.connect(_on_reset_turn)
 	undo_h.add_child(btn_reset_turn)
 
 	btn_end_turn = Button.new()
 	btn_end_turn.text = "[Space] 結束回合 → 世界脈搏"
 	btn_end_turn.tooltip_text = "懸停可預演本回合 Beat 3 世界脈搏＋Beat 4 敵勢結算完整結果"
-	btn_end_turn.custom_minimum_size = Vector2(220, 42)
-	btn_end_turn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.52))
+	btn_end_turn.custom_minimum_size = Vector2(210, 40)
+	btn_end_turn.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
 	btn_end_turn.pressed.connect(_on_end_turn)
 	btn_end_turn.mouse_entered.connect(func() -> void:
 		end_turn_hovered = true
@@ -604,35 +581,21 @@ func _build_ui() -> void:
 
 
 func _build_campaign_overlay(parent_ctrl: Control) -> void:
-	campaign_overlay = PanelContainer.new()
+	var m := EWTheme.create_modal(parent_ctrl, Vector2(680, 350), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
+	campaign_backdrop = m["backdrop"]
+	campaign_overlay = m["panel"]
 	campaign_overlay.visible = false
-	campaign_overlay.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	campaign_overlay.offset_left = -360
-	campaign_overlay.offset_right = 360
-	campaign_overlay.offset_top = -195
-	campaign_overlay.offset_bottom = 195
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.13, 0.97)
-	sb.border_color = Color(0.95, 0.78, 0.35)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(16)
-	campaign_overlay.add_theme_stylebox_override("panel", sb)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	campaign_overlay.add_child(v)
+	var v: VBoxContainer = m["body"]
 
 	lbl_camp_title = Label.new()
 	lbl_camp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_camp_title.add_theme_font_size_override("font_size", 20)
-	lbl_camp_title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45))
+	lbl_camp_title.theme_type_variation = &"LabelSubheading"
 	v.add_child(lbl_camp_title)
 
 	lbl_camp_sub = Label.new()
 	lbl_camp_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_camp_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_camp_sub.add_theme_font_size_override("font_size", 13)
+	EWTheme.configure_wrapped_label(lbl_camp_sub)
+	lbl_camp_sub.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	v.add_child(lbl_camp_sub)
 
 	var rec_h := HBoxContainer.new()
@@ -643,12 +606,13 @@ func _build_campaign_overlay(parent_ctrl: Control) -> void:
 	lbl_rec.text = "配戴封印物英雄："
 	rec_h.add_child(lbl_rec)
 	camp_hero_opt = OptionButton.new()
-	camp_hero_opt.add_item("卡爾·雷鑄士")
-	camp_hero_opt.set_item_metadata(0, "hero_kael")
-	camp_hero_opt.add_item("維拉·霜蝕師")
-	camp_hero_opt.set_item_metadata(1, "hero_vela")
-	camp_hero_opt.add_item("索爾·焚風者")
-	camp_hero_opt.set_item_metadata(2, "hero_sol")
+	EWTheme.configure_bounded_option(camp_hero_opt, 180.0)
+	var h_idx := 0
+	for hid: String in EWTypes.HEROES.keys():
+		var hdef: Dictionary = EWTypes.HEROES[hid]
+		camp_hero_opt.add_item(String(hdef["display_name"]))
+		camp_hero_opt.set_item_metadata(h_idx, hid)
+		h_idx += 1
 	rec_h.add_child(camp_hero_opt)
 
 	camp_relics_box = HBoxContainer.new()
@@ -658,11 +622,9 @@ func _build_campaign_overlay(parent_ctrl: Control) -> void:
 
 	var btn_confirm := Button.new()
 	btn_confirm.text = "裝備封印物並進軍下一關 →"
-	btn_confirm.add_theme_color_override("font_color", Color(0.55, 0.96, 0.65))
+	btn_confirm.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
 	btn_confirm.pressed.connect(_on_confirm_campaign_draft)
 	v.add_child(btn_confirm)
-
-	parent_ctrl.add_child(campaign_overlay)
 
 
 func start_expedition() -> void:
@@ -719,14 +681,7 @@ func _exit_tutorial_mode() -> void:
 func _apply_tut_btn_glow(btn: Button, active: bool) -> void:
 	if btn == null:
 		return
-	if active:
-		btn.add_theme_stylebox_override("normal", tutorial_highlight_sb)
-		if not btn.text.begins_with("▶ "):
-			btn.text = "▶ " + btn.text
-	else:
-		btn.remove_theme_stylebox_override("normal")
-		if btn.text.begins_with("▶ "):
-			btn.text = btn.text.substr(2)
+	btn.theme_type_variation = &"ButtonTutorialGlow" if active else &""
 
 
 func _get_active_tutorial_step() -> Dictionary:
@@ -766,7 +721,7 @@ func _sync_tutorial_guidance() -> void:
 			tutorial_completed_notified = true
 			tutorial_completed_map[tutorial_lesson_id] = true
 			EWTutorial.save_completed_lessons(tutorial_completed_map)
-			result_overlay.visible = false
+			_set_result_visible(false)
 			tutorial_ui.show_complete(tutorial_lesson_id)
 		return
 
@@ -829,7 +784,7 @@ func _open_campaign_draft() -> void:
 		)
 		btn.set_meta("relic_id", rid)
 		camp_relics_box.add_child(btn)
-	campaign_overlay.visible = true
+	_set_campaign_visible(true)
 
 
 func _highlight_draft_selection() -> void:
@@ -845,7 +800,7 @@ func _highlight_draft_selection() -> void:
 func _on_confirm_campaign_draft() -> void:
 	var hid := String(camp_hero_opt.get_item_metadata(maxi(0, camp_hero_opt.selected)))
 	var next_st := campaign.advance_after_victory(state, selected_draft_relic, hid)
-	campaign_overlay.visible = false
+	_set_campaign_visible(false)
 	scenario_opt.select(campaign.stage_index)
 	_apply_loaded_state(next_st)
 
@@ -890,8 +845,8 @@ func _apply_loaded_state(new_st: EWState) -> void:
 	undo_stack.clear()
 	round_start_state = state.clone()
 	editor_snapshot = state.clone() if sandbox_open else null
-	result_overlay.visible = false
-	campaign_overlay.visible = false
+	_set_result_visible(false)
+	_set_campaign_visible(false)
 	chain_banner.visible = false
 	board_view.visual_offsets.clear()
 	log_box.clear()
@@ -945,7 +900,7 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 			state = editor_snapshot.clone()
 		sandbox_editing = true
 		board_view.sandbox_edit_mode = true
-		result_overlay.visible = false
+		_set_result_visible(false)
 		_set_mode("IDLE")
 		_append_log("[color=#66d9ff]✎ 已還原至編輯快照[/color]")
 	_refresh_ui()
@@ -1049,14 +1004,26 @@ func _refresh_ui() -> void:
 		var h: EWState.BodyEntity = heroes[i]
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var act_str := "移%s 動%s" % ["●" if not h.moved_this_turn else "○", "●" if not h.acted_this_turn else "○"]
-		var rel_str := ""
+		var rel_tags: PackedStringArray = []
+		var rel_tips: PackedStringArray = []
 		for rid in h.relic_ids:
 			if EWTypes.RELICS.has(rid):
-				rel_str += " [%s]" % EWTypes.RELICS[rid]["short"]
-		btn.text = "[%d] %s  HP %d/%d 甲%d (%s)%s" % [i + 1, h.display_name, h.hp, h.max_hp, h.armor, act_str, rel_str]
+				var rdef: Dictionary = EWTypes.RELICS[rid]
+				rel_tags.append("[%s]" % String(rdef["short"]))
+				rel_tips.append("%s：%s（代價：%s）" % [String(rdef["name"]), String(rdef["blessing"]), String(rdef["curse"])])
+		var rel_line := (" · " + " ".join(rel_tags)) if not rel_tags.is_empty() else ""
+		btn.text = "[%d] %s  HP %d/%d 甲%d\n%s%s" % [i + 1, h.display_name, h.hp, h.max_hp, h.armor, act_str, rel_line]
+		btn.tooltip_text = "%s (HP %d/%d, 護甲 %d)%s" % [
+			h.display_name, h.hp, h.max_hp, h.armor,
+			("\n" + "\n".join(rel_tips)) if not rel_tips.is_empty() else ""
+		]
 		if h.id == selected_hero_id:
-			btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.45))
+			btn.theme_type_variation = &"ButtonActive"
+			btn.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
 		if need_hero_switch and h.id == tut_hero:
 			_apply_tut_btn_glow(btn, true)
 		btn.pressed.connect(func() -> void:
@@ -1099,20 +1066,20 @@ func _refresh_ui() -> void:
 
 	if state.game_status != "PLAYING":
 		if tutorial_active and state.game_status == "VICTORY":
-			result_overlay.visible = false
+			_set_result_visible(false)
 		elif state.game_status == "VICTORY" and campaign.active and not campaign.is_final_stage():
-			result_overlay.visible = false
+			_set_result_visible(false)
 			if not campaign_overlay.visible:
 				_open_campaign_draft()
 		else:
-			campaign_overlay.visible = false
-			result_overlay.visible = true
+			_set_campaign_visible(false)
+			_set_result_visible(true)
 			if state.game_status == "VICTORY":
 				lbl_result_title.text = "✦ 遠征制霸 ✦" if campaign.active else "✦ 戰術完勝 ✦"
-				lbl_result_title.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
+				lbl_result_title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
 			else:
 				lbl_result_title.text = "✕ 戰線崩潰 ✕"
-				lbl_result_title.add_theme_color_override("font_color", Color(1.0, 0.4, 0.42))
+				lbl_result_title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_DANGER)
 			lbl_result_desc.text = state.status_reason
 
 
@@ -1279,16 +1246,16 @@ func _refresh_action_bar() -> void:
 
 		var lbl_sd := Label.new()
 		lbl_sd.text = "  " + sk["desc"]
-		lbl_sd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl_sd.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		lbl_sd.add_theme_font_size_override("font_size", 12)
-		lbl_sd.add_theme_color_override("font_color", Color(0.75, 0.84, 0.94))
+		EWTheme.configure_clipped_label(lbl_sd, true)
+		lbl_sd.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
+		lbl_sd.add_theme_color_override("font_color", EWTheme.COLOR_TEXT_SUBTLE)
 		dir_bar.add_child(lbl_sd)
 	else:
 		var lbl_tip := Label.new()
 		lbl_tip.text = "懸停預演確定性未來；方向技可於目標格「按住拖曳」指定方向，右鍵旋轉或取消。"
-		lbl_tip.add_theme_font_size_override("font_size", 12)
-		lbl_tip.add_theme_color_override("font_color", Color(0.62, 0.70, 0.82))
+		EWTheme.configure_clipped_label(lbl_tip, true)
+		lbl_tip.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
+		lbl_tip.add_theme_color_override("font_color", EWTheme.COLOR_TEXT_MUTED)
 		dir_bar.add_child(lbl_tip)
 
 
@@ -1298,6 +1265,7 @@ func _refresh_action_bar() -> void:
 
 func _has_blocking_modal() -> bool:
 	return (
+		settings.is_modal_visible() or
 		tutorial_ui.is_welcome_visible() or tutorial_ui.is_picker_visible() or
 		tutorial_ui.is_codex_visible() or tutorial_ui.is_complete_visible()
 	)
@@ -1310,7 +1278,9 @@ func _handle_global_hotkey(kc: int) -> bool:
 	elif kc == KEY_H:
 		tutorial_ui.toggle_codex()
 	elif kc == KEY_ESCAPE:
-		if tutorial_ui.is_codex_visible():
+		if settings.is_modal_visible():
+			settings.hide_modal()
+		elif tutorial_ui.is_codex_visible():
 			tutorial_ui.hide_codex()
 		elif tutorial_ui.is_picker_visible():
 			tutorial_ui.hide_lesson_picker()
@@ -1615,8 +1585,8 @@ func _on_undo() -> void:
 	if undo_stack.is_empty() or is_animating:
 		return
 	state = undo_stack.pop_back()
-	result_overlay.visible = false
-	campaign_overlay.visible = false
+	_set_result_visible(false)
+	_set_campaign_visible(false)
 	if tutorial_active:
 		tutorial_step_idx = 0
 		tutorial_completed_notified = false
@@ -1631,8 +1601,8 @@ func _on_reset_turn() -> void:
 		return
 	state = round_start_state.clone()
 	undo_stack.clear()
-	result_overlay.visible = false
-	campaign_overlay.visible = false
+	_set_result_visible(false)
+	_set_campaign_visible(false)
 	if tutorial_active:
 		tutorial_step_idx = 0
 		tutorial_completed_notified = false
@@ -1672,7 +1642,7 @@ func _on_end_turn() -> void:
 		_show_chain_banner(r_pulse["chain_name"])
 	_refresh_ui()
 
-	await get_tree().create_timer(0.55).timeout
+	await get_tree().create_timer(settings.get_beat_delay_sec()).timeout
 	if epoch != session_epoch:
 		return
 	if state.game_status != "PLAYING":
@@ -1693,7 +1663,7 @@ func _on_end_turn() -> void:
 		_show_chain_banner(r_exec["chain_name"])
 	_refresh_ui()
 
-	await get_tree().create_timer(0.55).timeout
+	await get_tree().create_timer(settings.get_beat_delay_sec()).timeout
 	if epoch != session_epoch:
 		return
 	if state.game_status != "PLAYING":
@@ -1725,7 +1695,7 @@ func _show_chain_banner(title: String) -> void:
 	var epoch := session_epoch
 	lbl_chain_banner.text = "✦ " + title + " ✦"
 	chain_banner.visible = true
-	await get_tree().create_timer(1.6).timeout
+	await get_tree().create_timer(settings.get_banner_duration_sec()).timeout
 	if epoch == session_epoch and lbl_chain_banner.text == "✦ " + title + " ✦":
 		chain_banner.visible = false
 
@@ -1841,13 +1811,9 @@ func _build_tile_intuition_tips(c: EWState.Cell, b: EWState.BodyEntity) -> Strin
 
 
 func _toggle_fullscreen() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var mode := DisplayServer.window_get_mode()
-	if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	else:
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	settings.fullscreen = not settings.fullscreen
+	settings.save_to_disk()
+	_on_settings_changed()
 
 
 func _disable_plain_button_focus(node: Node) -> void:
