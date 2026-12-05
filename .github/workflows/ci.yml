@@ -44,21 +44,34 @@ jobs:
       - name: Download Godot ${{ env.GODOT_VERSION }} Linux binary
         if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
-          mkdir -p ~/.cache/godot-bin
+          mkdir -p "$HOME/.cache/godot-bin"
           ZIP="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
           URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${ZIP}"
           curl -fsSL "$URL" -o "/tmp/${ZIP}"
-          unzip -q "/tmp/${ZIP}" -d ~/.cache/godot-bin
-          chmod +x ~/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64
+          unzip -q "/tmp/${ZIP}" -d "$HOME/.cache/godot-bin"
+          chmod +x "$HOME/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64"
 
-      - name: Run headless boot, smoke, UI smoke, layout audit, 4-tier fuzz & 6-axis bench
-        env:
-          GODOT_BIN: "${{ runner.home }}/.cache/godot-bin/Godot_v4.7.2-stable_linux.x86_64"
+      - name: Register GODOT_BIN & verify binary
+        run: |
+          BIN="$HOME/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64"
+          ls -la "$BIN"
+          "$BIN" --version
+          echo "GODOT_BIN=$BIN" >> "$GITHUB_ENV"
+
+      - name: Headless scene boot & serializer smoke
         run: |
           ./tools/ew_dev.sh boot
           ./tools/ew_dev.sh smoke
+
+      - name: UI smoke test & headless layout audit (1600x900 + 1280x720)
+        run: |
           ./tools/ew_dev.sh ui-test
           ./tools/ew_dev.sh snap --level=aqueduct_trial --size=1600x900 --headless-audit
           ./tools/ew_dev.sh snap --level=boss_furnace --size=1280x720 --headless-audit
+
+      - name: 4-tier verification & 2,000-step 18-invariant fuzz (JSON)
+        run: |
           ./tools/ew_dev.sh test --json | python3 -c "import sys, json; d = json.load(sys.stdin); print('Tests:', d['tests_run'], 'Passed:', d['total_passed'], 'Failed:', d['total_failed']); assert d['ok']"
-          ./tools/ew_dev.sh bench
+
+      - name: Tier 5 playability & 6-axis diversity bench
+        run: ./tools/ew_dev.sh bench
