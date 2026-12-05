@@ -1,0 +1,243 @@
+{
+  "air": [
+    {
+      "kind": "SMOKE",
+      "lifespan": 3,
+      "pos": [
+        5,
+        3
+      ]
+    },
+    {
+      "kind": "SMOKE",
+      "lifespan": 3,
+      "pos": [
+        5,
+        4
+      ]
+    }
+  ],
+  "board": {
+    "ambient_temp": "TEMPERATE",
+    "beat": 1,
+    "flux": 1,
+    "game_status": "PLAYING",
+    "height": 8,
+    "law_rewrite_used": false,
+    "overwatch_used_this_turn": false,
+    "round": 1,
+    "sequence_rank": 8,
+    "status_reason": "",
+    "width": 8,
+    "wind": "CALM"
+  },
+  "bodies": [
+    {
+      "armor": 1,
+      "catalysts_left": 2,
+      "display_name": "卡爾·雷鑄士",
+      "faction": "HERO",
+      "hp": 7,
+      "id": "hero_kael",
+      "max_hp": 7,
+      "move_points": 3,
+      "pos": [
+        2,
+        4
+      ],
+      "preset": "STORM_FORGER",
+      "short_code": "雷",
+      "skills": [
+        "ARC_LANCE",
+        "RAIL_IMPULSE",
+        "IRON_SPIKE"
+      ],
+      "traits": [
+        "ORGANIC",
+        "METALLIC",
+        "CONDUCTIVE"
+      ],
+      "weight": "HEAVY"
+    },
+    {
+      "armor": 0,
+      "catalysts_left": 2,
+      "display_name": "索爾·焚風者",
+      "faction": "HERO",
+      "hp": 6,
+      "id": "hero_sol",
+      "max_hp": 6,
+      "move_points": 4,
+      "pos": [
+        3,
+        3
+      ],
+      "preset": "PYRO_GALE",
+      "short_code": "焚",
+      "skills": [
+        "CINDER_SURGE",
+        "GALE_SHIFT",
+        "OIL_CASK"
+      ],
+      "traits": [
+        "ORGANIC"
+      ],
+      "weight": "LIGHT"
+    },
+    {
+      "armor": 0,
+      "catalysts_left": 2,
+      "display_name": "維拉·霜蝕師",
+      "faction": "HERO",
+      "hp": 5,
+      "id": "hero_vela",
+      "max_hp": 5,
+      "move_points": 4,
+      "pos": [
+        2,
+        5
+      ],
+      "preset": "FROST_ALCHEMIST",
+      "short_code": "霜",
+      "skills": [
+        "RIME_SNAP",
+        "VITRIOL_VIAL",
+        "WATER_FLASK"
+      ],
+      "traits": [
+        "ORGANIC"
+      ],
+      "weight": "LIGHT"
+    },
+    {
+      "armor": 2,
+      "death_payload": "METAL_HUSK",
+      "display_name": "鐵衛重騎士",
+      "faction": "ENEMY",
+      "hp": 7,
+      "id": "k_smoke",
+      "max_hp": 7,
+      "move_points": 2,
+      "pos": [
+        5,
+        4
+      ],
+      "preset": "IRON_KNIGHT",
+      "short_code": "騎",
+      "traits": [
+        "ORGANIC",
+        "METALLIC",
+        "CONDUCTIVE"
+      ],
+      "weight": "HEAVY"
+    }
+  ],
+  "config": {
+    "blaze_flare_damage": 1,
+    "blaze_fuel": 2,
+    "blight_pulse_damage": 1,
+    "boss_stagger_immunity": 1,
+    "brittle_burst_damage": 2,
+    "brittle_duration": 2,
+    "burn_pulse_damage": 1,
+    "coating_duration": 2,
+    "collision_damage": 1,
+    "conductive_range": 4,
+    "drop_slam_damage": 1,
+    "flashover_damage": 2,
+    "flashover_force": 2,
+    "flashover_range": 4,
+    "heat_direct_damage": 1,
+    "ice_decay_pulses": 3,
+    "jolt_damage": 0,
+    "magnet_snap_range": 4,
+    "max_armor": 3,
+    "max_flux": 3,
+    "oil_flare_damage": 2,
+    "overload_damage": 2,
+    "overwatch_duration": 2,
+    "pit_fall_damage": 3,
+    "shard_wave_damage": 1,
+    "shard_wave_range": 2,
+    "smoke_lifespan": 2,
+    "spawn_block_damage": 1,
+    "vapor_lifespan": 3
+  },
+  "intents": [
+    {
+      "damage": 3,
+      "desc": "重盾威嚇 (← 3傷)",
+      "dir": "W",
+      "enemy_id": "k_smoke",
+      "force": 1,
+      "kind": "MELEE_LINE",
+      "order": 1,
+      "range_tiles": 1,
+      "rel_offset": [
+        0,
+        0
+      ],
+      "target_pos": [
+        0,
+        0
+      ]
+    }
+  ],
+  "meta": {
+    "hint": "步驟：① 索爾對(5,3)炭煙施放『熾熱湧』(或卡爾用『弧槍』引爆) → 閃爆衝擊波將(5,4)重騎士向南炸進深淵！",
+    "id": "puzzle_flashover",
+    "max_rounds": 0,
+    "objective": "演示：對(5,3)揮發炭煙主動施放熱/雷，引爆4格炭煙閃爆將高台上的2甲重騎士炸飛墜淵秒殺！",
+    "require_objective_alive": false,
+    "title": "試煉 6：炭煙閃爆墜淵"
+  },
+  "schema_version": 5,
+  "surfaces": [
+    {
+      "phase": 0,
+      "pos": [
+        4,
+        3
+      ],
+      "substance": "OIL"
+    }
+  ],
+  "terrain": [
+    {
+      "elevation": 2,
+      "kind": "FLOOR",
+      "material": "STONE",
+      "pos": [
+        4,
+        3
+      ]
+    },
+    {
+      "elevation": 2,
+      "kind": "FLOOR",
+      "material": "STONE",
+      "pos": [
+        5,
+        3
+      ]
+    },
+    {
+      "elevation": 2,
+      "kind": "FLOOR",
+      "material": "STONE",
+      "pos": [
+        5,
+        4
+      ]
+    },
+    {
+      "elevation": 0,
+      "kind": "PIT",
+      "material": "STONE",
+      "pos": [
+        5,
+        5
+      ]
+    }
+  ]
+}

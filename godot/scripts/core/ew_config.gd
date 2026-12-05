@@ -68,6 +68,36 @@ const PARAM_SPECS: Array[Dictionary] = [
 	{"key": "boss_stagger_immunity", "label": "首領抗踉蹌回合", "min": 0, "max": 3, "cat": "環境壽命"},
 ]
 
+const EXTRA_SPECS: Array[Dictionary] = [
+	{"key": "max_armor", "label": "護甲上限", "min": 0, "max": 6, "cat": "經濟與射程"},
+	{"key": "shard_wave_damage", "label": "冰面碎晶波傷害", "min": 0, "max": 6, "cat": "傷害數值"},
+	{"key": "blaze_flare_damage", "label": "烈焰重燃爆傷", "min": 0, "max": 6, "cat": "傷害數值"},
+	{"key": "spawn_block_damage", "label": "堵門壓制穿甲傷", "min": 0, "max": 6, "cat": "傷害數值"},
+]
+
+
+static func has_key(raw_key: String) -> bool:
+	var k := "coating_duration" if raw_key == "wet_duration" else raw_key
+	return _all_keys().has(k)
+
+
+static func get_all_keys() -> Array[String]:
+	return _all_keys()
+
+
+static func get_param_specs_with_defaults() -> Array[Dictionary]:
+	var def := EWConfig.new()
+	var out: Array[Dictionary] = []
+	for spec in PARAM_SPECS:
+		var item := spec.duplicate()
+		item["default"] = int(def.get(String(spec["key"])))
+		out.append(item)
+	for spec in EXTRA_SPECS:
+		var item := spec.duplicate()
+		item["default"] = int(def.get(String(spec["key"])))
+		out.append(item)
+	return out
+
 
 func clone() -> EWConfig:
 	var c := EWConfig.new()
@@ -87,20 +117,37 @@ func to_dict(only_diff_from_default: bool = false) -> Dictionary:
 
 
 func apply_dict(d: Dictionary) -> void:
+	apply_dict_checked(d)
+
+
+func apply_dict_checked(d: Dictionary) -> Dictionary:
 	var valid := {}
 	for k in _all_keys():
 		valid[k] = true
+	var specs_by_key := {}
+	for spec in PARAM_SPECS:
+		specs_by_key[String(spec["key"])] = spec
+	for spec in EXTRA_SPECS:
+		specs_by_key[String(spec["key"])] = spec
+
+	var unknown_keys: Array[String] = []
+	var clamped: Array[Dictionary] = []
 	for raw_k in d.keys():
 		var k: String = String(raw_k)
 		if k == "wet_duration" and not d.has("coating_duration"):
 			k = "coating_duration"
-		if valid.has(k):
-			var val := int(d[raw_k])
-			for spec in PARAM_SPECS:
-				if spec["key"] == k:
-					val = clampi(val, int(spec["min"]), int(spec["max"]))
-					break
-			set(k, val)
+		if not valid.has(k):
+			unknown_keys.append(String(raw_k))
+			continue
+		var raw_val := int(d[raw_k])
+		var val := raw_val
+		if specs_by_key.has(k):
+			var sp: Dictionary = specs_by_key[k]
+			val = clampi(raw_val, int(sp["min"]), int(sp["max"]))
+			if val != raw_val:
+				clamped.append({"key": k, "requested": raw_val, "applied": val, "min": int(sp["min"]), "max": int(sp["max"])})
+		set(k, val)
+	return {"ok": unknown_keys.is_empty(), "unknown_keys": unknown_keys, "clamped": clamped}
 
 
 static func from_dict(d: Dictionary) -> EWConfig:

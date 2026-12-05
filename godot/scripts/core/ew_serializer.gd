@@ -56,6 +56,28 @@ const STR_TO_INTENT := {
 	"WIND_SHIFT": EWTypes.IntentKind.WIND_SHIFT, "BUILD_WALL": EWTypes.IntentKind.BUILD_WALL,
 	"BOSS_VENT_ERUPTION": EWTypes.IntentKind.BOSS_VENT_ERUPTION,
 }
+const LAW_TO_STR := {
+	EWTypes.LawKind.CONDUCTIVE: "CONDUCTIVE",
+	EWTypes.LawKind.BRITTLE: "BRITTLE",
+	EWTypes.LawKind.METALLIC: "METALLIC",
+}
+const STR_TO_LAW := {
+	"CONDUCTIVE": EWTypes.LawKind.CONDUCTIVE,
+	"BRITTLE": EWTypes.LawKind.BRITTLE,
+	"METALLIC": EWTypes.LawKind.METALLIC,
+}
+const BEAT_TO_STR := {
+	EWTypes.Beat.TELEGRAPH: "TELEGRAPH",
+	EWTypes.Beat.PLAYER: "PLAYER",
+	EWTypes.Beat.PULSE: "PULSE",
+	EWTypes.Beat.ENEMY_EXEC: "ENEMY_EXEC",
+}
+
+
+static func is_known_preset(preset: String) -> bool:
+	if preset in ["hero_kael", "hero_vela", "hero_sol", "STORM_FORGER", "FROST_ALCHEMIST", "PYRO_GALE"]:
+		return true
+	return EWTypes.ENEMIES.has(preset) or EWTypes.PROPS.has(preset)
 
 
 static func create_preset_body(preset: String, pos: Vector2i, custom_id: String = "") -> EWState.BodyEntity:
@@ -311,6 +333,10 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 			wall_set[p] = true
 		elif ks == "PIT":
 			pit_set[p] = true
+		if td.has("material"):
+			var ms := String(td["material"]).to_upper()
+			if not STR_TO_MAT.has(ms):
+				errors.append("unknown terrain material: " + ms)
 
 	for sd in d.get("surfaces", []):
 		if not (sd is Dictionary) or not sd.has("pos"):
@@ -321,6 +347,15 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 			errors.append("surface pos out of bounds: %s" % p)
 		elif wall_set.has(p) or pit_set.has(p):
 			errors.append("surface placed inside WALL/PIT at %s" % p)
+		var subs := String(sd.get("substance", "WATER")).to_upper()
+		if not STR_TO_SUB.has(subs):
+			errors.append("unknown surface substance: " + subs)
+		else:
+			var ph := int(sd.get("phase", 0))
+			if subs == "WATER" and (ph < -1 or ph > 0):
+				errors.append("invalid WATER phase %d at %s (expected -1..0)" % [ph, p])
+			elif subs == "OIL" and (ph < -1 or ph > 1):
+				errors.append("invalid OIL phase %d at %s (expected -1..1)" % [ph, p])
 
 	for ad in d.get("air", []):
 		if not (ad is Dictionary) or not ad.has("pos"):
@@ -331,6 +366,9 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 			errors.append("air pos out of bounds: %s" % p)
 		elif wall_set.has(p):
 			errors.append("air placed inside WALL at %s" % p)
+		var aks := String(ad.get("kind", "VAPOR")).to_upper()
+		if not STR_TO_AIR.has(aks):
+			errors.append("unknown air kind: " + aks)
 
 	for sp in d.get("pending_spawns", []):
 		if not (sp is Dictionary) or not sp.has("pos"):
@@ -343,7 +381,53 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 		if not EWTypes.ENEMIES.has(arch):
 			errors.append("unknown pending_spawn archetype: " + arch)
 
+	for raw_w in d.get("wave_schedule", []):
+		if not (raw_w is Dictionary):
+			errors.append("wave_schedule entry must be object")
+			continue
+		for rs in raw_w.get("spawns", []):
+			if not (rs is Dictionary) or not rs.has("pos"):
+				errors.append("wave_schedule spawn missing pos")
+				continue
+			var wp := _arr_to_vec2i(rs["pos"])
+			if wp.x < 0 or wp.x >= w or wp.y < 0 or wp.y >= h:
+				errors.append("wave_schedule spawn pos out of bounds: %s" % wp)
+			var warch := String(rs.get("archetype", "ARSONIST"))
+			if not EWTypes.ENEMIES.has(warch):
+				errors.append("unknown wave_schedule archetype: " + warch)
+
+	for ow in d.get("overwatch_traps", []):
+		if not (ow is Dictionary) or not ow.has("pos"):
+			errors.append("overwatch_trap missing pos")
+			continue
+		var op := _arr_to_vec2i(ow["pos"])
+		if op.x < 0 or op.x >= w or op.y < 0 or op.y >= h:
+			errors.append("overwatch_trap pos out of bounds: %s" % op)
+		elif wall_set.has(op) or pit_set.has(op):
+			errors.append("overwatch_trap placed inside WALL/PIT at %s" % op)
+
+	for idict in d.get("intents", []):
+		if not (idict is Dictionary):
+			errors.append("intent entry must be object")
+			continue
+		var iks := String(idict.get("kind", "MELEE_LINE")).to_upper()
+		if not STR_TO_INTENT.has(iks):
+			errors.append("unknown intent kind: " + iks)
+		var ids := String(idict.get("dir", "N")).to_upper()
+		if not STR_TO_DIR.has(ids):
+			errors.append("unknown intent dir: " + ids)
+
+	if d.has("config"):
+		if not (d["config"] is Dictionary):
+			errors.append("config must be a JSON object")
+		else:
+			var cfg_d: Dictionary = d["config"]
+			for ck in cfg_d.keys():
+				if not EWConfig.has_key(String(ck)):
+					errors.append("unknown config key: " + String(ck))
+
 	var body_pos_set: Dictionary = {}
+	var body_id_set: Dictionary = {}
 	for bd in d.get("bodies", []):
 		if not (bd is Dictionary) or not bd.has("pos"):
 			errors.append("body entry missing pos")
@@ -356,6 +440,23 @@ static func validate_dict(d: Dictionary) -> Dictionary:
 		if body_pos_set.has(p):
 			errors.append("duplicate body coordinate at %s" % p)
 		body_pos_set[p] = true
+		var cid := String(bd.get("id", ""))
+		if cid != "":
+			if body_id_set.has(cid):
+				errors.append("duplicate body id: " + cid)
+			body_id_set[cid] = true
+		var preset := String(bd.get("preset", ""))
+		if preset != "" and preset != "CUSTOM" and not is_known_preset(preset) and not bd.has("faction") and not bd.has("hp"):
+			errors.append("unknown body preset: " + preset)
+		if bd.has("faction") and not STR_TO_FACTION.has(String(bd["faction"]).to_upper()):
+			errors.append("unknown body faction: " + String(bd["faction"]))
+		if bd.has("weight") and not STR_TO_WEIGHT.has(String(bd["weight"]).to_upper()):
+			errors.append("unknown body weight: " + String(bd["weight"]))
+		if bd.has("coating") and not STR_TO_COATING.has(String(bd["coating"]).to_upper()):
+			errors.append("unknown body coating: " + String(bd["coating"]))
+		for sk in bd.get("skills", []):
+			if not EWTypes.SKILLS.has(String(sk)):
+				errors.append("unknown skill id: " + String(sk))
 		for rid in bd.get("relics", []):
 			if not EWTypes.RELICS.has(String(rid)):
 				errors.append("unknown relic id: " + String(rid))
@@ -671,6 +772,184 @@ static func to_ascii(st: EWState) -> String:
 				tp.x, tp.y, EWTypes.VERB_NAMES.get(int(td.get("verb", 0)), "?"), int(td.get("ttl", 1)), String(td.get("caster_id", ""))
 			])
 	return "\n".join(lines)
+
+
+static func serialize_value(val: Variant) -> Variant:
+	if val is Vector2i:
+		var v: Vector2i = val
+		return [v.x, v.y]
+	if val is Vector2:
+		var vf: Vector2 = val
+		return [vf.x, vf.y]
+	if val is Array:
+		var out_a: Array = []
+		for item in val:
+			out_a.append(serialize_value(item))
+		return out_a
+	if val is Dictionary:
+		var out_d: Dictionary = {}
+		for k in val.keys():
+			out_d[String(k)] = serialize_value(val[k])
+		return out_d
+	return val
+
+
+static func serialize_events(events: Array) -> Array:
+	var out: Array = []
+	for ev in events:
+		out.append(serialize_value(ev))
+	return out
+
+
+static func serialize_cmd(cmd: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for k in cmd.keys():
+		var ks := String(k)
+		var v: Variant = cmd[k]
+		if ks == "target" and v is Vector2i:
+			var tv: Vector2i = v
+			out["target"] = [tv.x, tv.y]
+		elif ks == "dir" and v is int:
+			out["dir"] = String(DIR_TO_STR.get(int(v), "CALM"))
+		elif ks == "law_kind" and v is int:
+			out["law_kind"] = String(LAW_TO_STR.get(int(v), "CONDUCTIVE"))
+		else:
+			out[ks] = serialize_value(v)
+	return out
+
+
+static func _surface_sig(s: EWState.SurfaceLayer) -> String:
+	if s == null:
+		return "NONE"
+	return "%s(p=%d,sp=%d,bl=%d)" % [SUB_TO_STR[s.substance], s.phase, s.spark, s.blight]
+
+
+static func _air_sig(a: EWState.AirLayer) -> String:
+	if a == null:
+		return "NONE"
+	return "%s(sp=%d,bl=%d,life=%d)" % [AIR_TO_STR[a.kind], a.spark, a.blight, a.lifespan]
+
+
+static func _terrain_sig(t: EWState.TerrainLayer) -> String:
+	return "%s(e=%d,m=%s,d=%d,bf=%d,tc=%d,tb=%d)" % [
+		TERRAIN_TO_STR[t.kind], t.elevation, MAT_TO_STR[t.material],
+		t.durability, t.burning_fuel, t.temp_conductive_rounds, t.temp_brittle_rounds
+	]
+
+
+static func compute_state_diff(before: EWState, after: EWState) -> Dictionary:
+	var bodies_damaged: Array = []
+	var bodies_healed: Array = []
+	var bodies_moved: Array = []
+	var bodies_killed: Array = []
+	var bodies_spawned: Array = []
+	var body_status_changes: Array = []
+
+	var old_keys := before.bodies.keys()
+	old_keys.sort()
+	for bid in old_keys:
+		var ob: EWState.BodyEntity = before.bodies[bid]
+		if not after.bodies.has(bid):
+			bodies_killed.append({
+				"id": ob.id, "faction": FACTION_TO_STR[ob.faction],
+				"archetype": ob.archetype, "pos": [ob.pos.x, ob.pos.y], "hp_before": ob.hp
+			})
+			continue
+		var nb: EWState.BodyEntity = after.bodies[bid]
+		if nb.hp < ob.hp:
+			bodies_damaged.append({
+				"id": ob.id, "faction": FACTION_TO_STR[ob.faction],
+				"hp_before": ob.hp, "hp_after": nb.hp, "delta": nb.hp - ob.hp
+			})
+		elif nb.hp > ob.hp:
+			bodies_healed.append({
+				"id": ob.id, "faction": FACTION_TO_STR[ob.faction],
+				"hp_before": ob.hp, "hp_after": nb.hp, "delta": nb.hp - ob.hp
+			})
+		if nb.pos != ob.pos:
+			bodies_moved.append({
+				"id": ob.id, "from": [ob.pos.x, ob.pos.y], "to": [nb.pos.x, nb.pos.y]
+			})
+		var changes: Dictionary = {}
+		if nb.armor != ob.armor: changes["armor"] = [ob.armor, nb.armor]
+		if nb.spark != ob.spark: changes["spark"] = [ob.spark, nb.spark]
+		if nb.blight != ob.blight: changes["blight"] = [ob.blight, nb.blight]
+		if nb.frozen != ob.frozen: changes["frozen"] = [ob.frozen, nb.frozen]
+		if nb.stunned != ob.stunned: changes["stunned"] = [ob.stunned, nb.stunned]
+		if nb.rooted != ob.rooted: changes["rooted"] = [ob.rooted, nb.rooted]
+		if nb.staggered != ob.staggered: changes["staggered"] = [ob.staggered, nb.staggered]
+		if nb.brittle_rounds != ob.brittle_rounds: changes["brittle_rounds"] = [ob.brittle_rounds, nb.brittle_rounds]
+		if nb.burning_rounds != ob.burning_rounds: changes["burning_rounds"] = [ob.burning_rounds, nb.burning_rounds]
+		if nb.chilled_rounds != ob.chilled_rounds: changes["chilled_rounds"] = [ob.chilled_rounds, nb.chilled_rounds]
+		if nb.temp_metallic_rounds != ob.temp_metallic_rounds:
+			changes["temp_metallic_rounds"] = [ob.temp_metallic_rounds, nb.temp_metallic_rounds]
+		var oc := EWState.get_effective_coating(ob)
+		var nc := EWState.get_effective_coating(nb)
+		if oc != nc:
+			changes["coating"] = [COATING_TO_STR[oc], COATING_TO_STR[nc]]
+		if not changes.is_empty():
+			body_status_changes.append({"id": ob.id, "changes": changes})
+
+	var new_keys := after.bodies.keys()
+	new_keys.sort()
+	for bid in new_keys:
+		if not before.bodies.has(bid):
+			var nb: EWState.BodyEntity = after.bodies[bid]
+			bodies_spawned.append({
+				"id": nb.id, "faction": FACTION_TO_STR[nb.faction],
+				"archetype": nb.archetype, "pos": [nb.pos.x, nb.pos.y], "hp": nb.hp
+			})
+
+	var surface_changes: Array = []
+	var air_changes: Array = []
+	var terrain_changes: Array = []
+	for y in range(mini(before.height, after.height)):
+		for x in range(mini(before.width, after.width)):
+			var p := Vector2i(x, y)
+			var bc := before.cell_at(p)
+			var ac := after.cell_at(p)
+			var bs := _surface_sig(bc.surface)
+			var asig := _surface_sig(ac.surface)
+			if bs != asig:
+				surface_changes.append({"pos": [x, y], "before": bs, "after": asig})
+			var ba := _air_sig(bc.air)
+			var aa := _air_sig(ac.air)
+			if ba != aa:
+				air_changes.append({"pos": [x, y], "before": ba, "after": aa})
+			var bt := _terrain_sig(bc.terrain)
+			var at := _terrain_sig(ac.terrain)
+			if bt != at:
+				terrain_changes.append({"pos": [x, y], "before": bt, "after": at})
+
+	var cancelled_intents: Array[String] = []
+	for it in before.intents:
+		var pb := EWQueries.compute_intent_preview(before, it)
+		var pa := EWQueries.compute_intent_preview(after, it)
+		if pb["active"] and not pa["active"]:
+			cancelled_intents.append(it.enemy_id)
+
+	return {
+		"round_delta": after.round - before.round,
+		"beat_before": String(BEAT_TO_STR.get(before.beat, str(before.beat))),
+		"beat_after": String(BEAT_TO_STR.get(after.beat, str(after.beat))),
+		"flux_delta": after.flux - before.flux,
+		"wind_before": String(DIR_TO_STR.get(before.wind, "CALM")),
+		"wind_after": String(DIR_TO_STR.get(after.wind, "CALM")),
+		"status_before": before.game_status,
+		"status_after": after.game_status,
+		"bodies_damaged": bodies_damaged,
+		"bodies_healed": bodies_healed,
+		"bodies_moved": bodies_moved,
+		"bodies_killed": bodies_killed,
+		"bodies_spawned": bodies_spawned,
+		"body_status_changes": body_status_changes,
+		"surface_changes": surface_changes,
+		"air_changes": air_changes,
+		"terrain_changes": terrain_changes,
+		"intents_cancelled": cancelled_intents,
+		"overwatch_count_delta": after.overwatch_traps.size() - before.overwatch_traps.size(),
+		"pending_spawns_delta": after.pending_spawns.size() - before.pending_spawns.size(),
+	}
 
 
 static func _arr_to_vec2i(a) -> Vector2i:

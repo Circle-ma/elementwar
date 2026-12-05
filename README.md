@@ -59,13 +59,16 @@
 
 ---
 
-## 開發者工具與六階驗證閘門
+## 開發者與 Agent-Native 工具鏈
 
 ```bash
-./tools/ew_dev.sh quick     # 快速 AI 迭代閘門：靜態架構稽核 + gdlint + 場景啟動 + 序列化煙霧
-./tools/ew_dev.sh check     # 完整六階閘門：repo_check + gdlint + 場景啟動 + UI 煙霧 + 4 階核心測試 (含 2,000 步 Fuzz 與 18 不變量) + Tier 5 六軸平衡基準
-./tools/ew_dev.sh package   # 產出乾淨可分享試玩包 dist/ELEMENT-WARS-v5-playtest.zip
-./tools/ew_dev.sh cli --mode=schema
+./tools/ew_dev.sh quick                           # 快速 AI 迭代閘門：8 項靜態稽核 + gdlint + 場景啟動 + 序列化煙霧
+./tools/ew_dev.sh check                           # 完整六階閘門：repo_check + gdlint + 場景啟動 + UI 煙霧 + 模組化 4 階測試 (含 2,000 步 Fuzz 與 18 不變量) + Tier 5 六軸平衡基準
+./tools/ew_dev.sh test --filter=relic --json      # 毫秒級精準單測＋純 JSON 報告
+./tools/ew_dev.sh snap --level=boss_furnace --out=/tmp/boss.png  # 實機 PNG 截圖＋UI 座標與版面缺陷 JSON 清單
+./tools/ew_dev.sh repl                            # 常駐 JSONL 無頭伺服器（支援 step / preview / recommend / campaign / session / sweep）
+./tools/ew_dev.sh install-hooks                   # 安裝可攜式 git pre-commit / pre-push 驗證鉤子
+./tools/ew_dev.sh package                         # 產出乾淨可分享試玩包 dist/ELEMENT-WARS-v5-playtest.zip
 ```
 
 詳細規範請參閱：[AI Agent 開發指南 (AGENTS.md)](AGENTS.md) ｜ [遊戲設計白皮書 (manual.md)](manual.md) ｜ [工程架構規格書 (tech_spec.md)](tech_spec.md)

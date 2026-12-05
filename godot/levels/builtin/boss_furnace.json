@@ -1,0 +1,61 @@
+{
+  "schema_version": 5,
+  "meta": {
+    "id": "boss_furnace",
+    "title": "戰役 4：深淵磁爐守望者",
+    "objective": "擊破雙態首領深淵磁爐守望者（HP 16, 甲 2, 霸體）與護衛波次！",
+    "hint": "提示：燥熱氣候會蒸發積水成霧並延長烈焰！首領奇數輪【磁吸重錘】、偶數輪【噴油烈焰】；善用 [L] 轉律、[T] 伏擊與肉身堵門！",
+    "max_rounds": 0,
+    "require_objective_alive": false
+  },
+  "board": {
+    "width": 8,
+    "height": 8,
+    "wind": "N",
+    "flux": 2,
+    "sequence_rank": 6,
+    "ambient_temp": "ARID"
+  },
+  "config": {},
+  "terrain": [
+    { "pos": [0, 0], "kind": "PIT" },
+    { "pos": [7, 0], "kind": "PIT" },
+    { "pos": [0, 7], "kind": "PIT" },
+    { "pos": [7, 7], "kind": "PIT" },
+    { "pos": [3, 1], "kind": "WALL", "material": "STONE" },
+    { "pos": [4, 1], "kind": "WALL", "material": "STONE" },
+    { "pos": [6, 5], "kind": "FLOOR", "elevation": 2, "material": "STONE" }
+  ],
+  "surfaces": [
+    { "pos": [2, 5], "substance": "WATER", "phase": 0 },
+    { "pos": [3, 5], "substance": "WATER", "phase": 0 },
+    { "pos": [4, 5], "substance": "WATER", "phase": 0 },
+    { "pos": [5, 5], "substance": "WATER", "phase": 0 },
+    { "pos": [5, 3], "substance": "OIL", "phase": 0 },
+    { "pos": [6, 3], "substance": "OIL", "phase": 0 }
+  ],
+  "air": [],
+  "bodies": [
+    { "preset": "IRON_PILLAR", "id": "pillar_w", "pos": [1, 3] },
+    { "preset": "IRON_PILLAR", "id": "pillar_e", "pos": [6, 4] },
+    { "preset": "OIL_BARREL", "id": "barrel_b", "pos": [4, 3] },
+    { "preset": "hero_kael", "pos": [1, 4], "relics": ["LIGHTNING_PLATE"] },
+    { "preset": "hero_vela", "pos": [2, 6], "relics": ["GALVANIC_CHALICE"] },
+    { "preset": "hero_sol", "pos": [4, 6], "relics": ["CONTRA_CHIME", "CINDER_WICK"] },
+    { "preset": "BOSS_FURNACE", "id": "boss_furnace", "pos": [5, 4] },
+    { "preset": "STORM_HOUND", "id": "e_hound1", "pos": [3, 4], "hp": 5 },
+    { "preset": "GALE_PRIEST", "id": "e_priest", "pos": [6, 5], "hp": 5 }
+  ],
+  "pending_spawns": [
+    { "pos": [6, 2], "archetype": "ARSONIST", "id": "w2_arson", "rounds_until": 1, "hp": 4 }
+  ],
+  "wave_schedule": [
+    {
+      "round": 2,
+      "spawns": [
+        { "pos": [4, 2], "archetype": "TIMBER_WARDEN", "id": "w3_warden", "hp": 6 },
+        { "pos": [7, 4], "archetype": "SNIPER", "id": "w3_sniper", "hp": 4 }
+      ]
+    }
+  ]
+}

@@ -332,6 +332,18 @@ func _run_all() -> void:
 	await process_frame
 	_assert_layout_fits(main, "compact_1280x720", 1280.0, 720.0)
 
+	# 9. Runtime Agent UI Snapshot, Semantic Control Naming & Board Tile Geometry
+	var ui_snap: Dictionary = main.call("get_agent_ui_snapshot")
+	_assert(bool(ui_snap.get("ok", false)) and bool(ui_snap.get("layout_fits", false)),
+		"AgentUI: get_agent_ui_snapshot() reports 0 defects at 1280x720 (%s)" % str(ui_snap.get("defects", [])))
+	var bg: Dictionary = ui_snap.get("board_geometry", {})
+	_assert(bool(bg.get("valid", false)) and (bg.get("tiles", {}) as Dictionary).has("3,4"),
+		"AgentUI: BoardView.get_grid_geometry() exposes exact screen coordinates for all tiles")
+	_assert(main.btn_end_turn.name == "BtnEndTurn" and main.board_view.name == "BoardView",
+		"AgentUI: Semantic Control node names assigned for MCP discovery")
+	_assert(bool(main.call("load_level_for_agent", "bridge_ambush")) and main.state.scenario_id == "bridge_ambush",
+		"AgentUI: load_level_for_agent() loads custom JSON levels directly into live UI")
+
 	main.queue_free()
 	await process_frame
 	await process_frame

@@ -31,34 +31,37 @@ require_godot() {
     exit 1
   fi
   local cache="$GODOT_DIR/.godot/global_script_class_cache.cfg"
-  if [[ ! -f "$cache" ]] || find "$GODOT_DIR/scripts" -name "*.gd" -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
+  if [[ ! -f "$cache" ]] || find "$GODOT_DIR/scripts" "$GODOT_DIR/tests" -name "*.gd" -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
     "$GODOT_BIN" --headless --path "$GODOT_DIR" --import >/dev/null 2>&1 || true
   fi
 }
 
 usage() {
   cat <<'EOF'
-ELEMENT WARS v5 Unified Toolchain Runner
+ELEMENT WARS v5 Unified Agent-Native Toolchain Runner
 Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
-  play      Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
-  quick     Fast AI dev gate (audit + lint + boot + smoke)
-  check     Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
-  audit     Run static core DAG, UID hygiene, MCP facade & doc-sync audit (tools/repo_check.py)
-  smoke     Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
-  package   Build a clean shareable ZIP archive in dist/ELEMENT-WARS-v5-playtest.zip
-  lint      Run gdlint static analysis on godot/scripts and godot/tests
-  format    Format GDScript files cleanly with gdformat (pass --check to verify only)
-  boot      Verify Main.tscn headless parse & boot cleanly
-  ui-test   Run end-to-end UI, Tutorial, Sandbox, Relic & coroutine smoke test
-  test      Run 4-tier functional, edge-case, tutorial, scenario, and 2,000-step 18-invariant fuzz suite
-  bench     Run Tier 5 Naive vs Systemic playability & 6-axis diversity telemetry
-  cli       Forward arguments to pure-JSON/ASCII headless AI Agent CLI (res://tests/agent_cli.gd)
-  doctor    Run godot-editor-mcp environment & live bridge diagnostics
-  mcp-probe Run live end-to-end MCP JSON-RPC + Godot 4.7 Editor bridge handshake test
-  lsp       Start headless GDScript Language Server on 127.0.0.1:6005 for IDE support
-  editor    Open the project in Godot Editor (auto-connects MCP addon)
+  play          Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
+  quick         Fast AI dev gate (8-check static audit + lint + boot + smoke)
+  check         Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
+  audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
+  smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
+  package       Build a clean shareable ZIP archive in dist/ELEMENT-WARS-v5-playtest.zip
+  lint          Run gdlint static analysis on godot/scripts and godot/tests
+  format        Format GDScript files cleanly with gdformat (pass --check to verify only)
+  boot          Verify Main.tscn headless parse & boot cleanly
+  ui-test       Run end-to-end UI, Tutorial, Sandbox, Relics & Agent UI Snapshot smoke test
+  test          Run modular 4-tier test & 18-invariant fuzz suite ([--list] [--tier=...] [--filter=...] [--fuzz-steps=N] [--json])
+  bench         Run Tier 5 Naive vs Systemic playability & 6-axis diversity telemetry
+  cli           Forward arguments to pure-JSON/ASCII headless AI Agent CLI (res://tests/agent_cli.gd)
+  repl          Start persistent JSONL stdin/stdout headless Agent server (sub-2ms per request)
+  snap          Capture visual PNG screenshot + pure-JSON UI layout & defect telemetry ([--level=...] [--size=WxH] [--out=png] [--headless-audit])
+  install-hooks Install portable git pre-commit and pre-push verification hooks
+  doctor        Run environment, repo_check & live godot-editor-mcp diagnostics [--json]
+  mcp-probe     Run live end-to-end MCP JSON-RPC + Godot 4.7 Editor bridge handshake test (verifies all 17 EW tools)
+  lsp           Start headless GDScript Language Server on 127.0.0.1:6005 for IDE support
+  editor        Open the project in Godot Editor (auto-connects MCP addon)
 EOF
 }
 
@@ -81,14 +84,89 @@ package_playtest() {
   local bundle="$stage_root/ELEMENT-WARS-v5"
   mkdir -p "$bundle/tools"
   cp "$ROOT_DIR/README.md" "$ROOT_DIR/AGENTS.md" "$ROOT_DIR/manual.md" "$ROOT_DIR/tech_spec.md" "$ROOT_DIR/play_mac.command" "$ROOT_DIR/play_win.bat" "$bundle/"
-  cp "$ROOT_DIR/tools/ew_dev.sh" "$bundle/tools/"
+  cp "$ROOT_DIR/tools/ew_dev.sh" "$ROOT_DIR/tools/repo_check.py" "$bundle/tools/"
   rsync -a --exclude='.godot/' --exclude='.DS_Store' --exclude='export/' "$GODOT_DIR/" "$bundle/godot/"
-  chmod +x "$bundle/play_mac.command" "$bundle/tools/ew_dev.sh"
+  chmod +x "$bundle/play_mac.command" "$bundle/tools/ew_dev.sh" "$bundle/tools/repo_check.py"
   local out_zip="$DIST_DIR/ELEMENT-WARS-v5-playtest.zip"
   rm -f "$out_zip"
   (cd "$stage_root" && zip -qr "$out_zip" "ELEMENT-WARS-v5")
   rm -rf "$stage_root"
   echo "Packaged clean playtest archive: $out_zip ($(du -h "$out_zip" | awk '{print $1}'))"
+}
+
+run_snap() {
+  require_godot
+  local headless_only=1
+  local size_val="1600x900"
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --out=*)
+        headless_only=0
+        ;;
+      --headless-audit)
+        headless_only=1
+        ;;
+      --size=*)
+        size_val="${arg#--size=}"
+        ;;
+    esac
+  done
+  if [[ "$headless_only" -eq 1 ]]; then
+    "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/ui_snapshot.gd -- "$@"
+  else
+    "$GODOT_BIN" --no-header --audio-driver Dummy --windowed --resolution "$size_val" --path "$GODOT_DIR" -s res://tests/ui_snapshot.gd -- "$@"
+  fi
+}
+
+run_doctor() {
+  if [[ "${1:-}" == "--json" ]]; then
+    local gver=""
+    if [[ -n "$GODOT_BIN" && -x "$GODOT_BIN" ]]; then
+      gver="$("$GODOT_BIN" --version 2>/dev/null | head -n 1 || true)"
+    fi
+    local audit_json
+    audit_json="$(python3 "$ROOT_DIR/tools/repo_check.py" --json || true)"
+    local pre_commit_ok="false"
+    local pre_push_ok="false"
+    [[ -x "$ROOT_DIR/.git/hooks/pre-commit" ]] && pre_commit_ok="true"
+    [[ -x "$ROOT_DIR/.git/hooks/pre-push" ]] && pre_push_ok="true"
+    GODOT_BIN="$GODOT_BIN" GVER="$gver" UVX_BIN="$UVX_BIN" AUDIT_JSON="$audit_json" \
+      PRE_COMMIT_OK="$pre_commit_ok" PRE_PUSH_OK="$pre_push_ok" python3 - <<'PY'
+import json, os, shutil
+audit = {}
+try:
+    audit = json.loads(os.environ.get("AUDIT_JSON", "{}"))
+except Exception:
+    audit = {"ok": False}
+gbin = os.environ.get("GODOT_BIN", "")
+uvx = os.environ.get("UVX_BIN", "")
+print(json.dumps({
+    "ok": bool(gbin) and bool(audit.get("ok", False)),
+    "godot_bin": gbin,
+    "godot_version": os.environ.get("GVER", ""),
+    "uvx_available": bool(uvx and os.path.exists(uvx)) or bool(shutil.which("uvx")),
+    "git_hooks": {
+        "pre_commit": os.environ.get("PRE_COMMIT_OK") == "true",
+        "pre_push": os.environ.get("PRE_PUSH_OK") == "true",
+    },
+    "repo_check": audit,
+}, ensure_ascii=False, indent=2))
+PY
+    return 0
+  fi
+  "$UVX_BIN" godot-editor-mcp doctor --project "$GODOT_DIR"
+}
+
+install_git_hooks() {
+  if [[ ! -d "$ROOT_DIR/.git/hooks" ]]; then
+    echo "ERROR: Not a git repository ($ROOT_DIR/.git/hooks missing)" >&2
+    exit 1
+  fi
+  chmod +x "$ROOT_DIR/tools/hooks/pre-commit" "$ROOT_DIR/tools/hooks/pre-push"
+  ln -sf "$ROOT_DIR/tools/hooks/pre-commit" "$ROOT_DIR/.git/hooks/pre-commit"
+  ln -sf "$ROOT_DIR/tools/hooks/pre-push" "$ROOT_DIR/.git/hooks/pre-push"
+  echo "Installed git hooks: pre-commit & pre-push -> tools/hooks/"
 }
 
 cmd="${1:-check}"
@@ -114,7 +192,17 @@ case "$cmd" in
     run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/ui_smoke_test.gd
     ;;
   test)
-    run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd
+    require_godot
+    if [[ "${1:-}" == "--" ]]; then
+      shift
+    fi
+    if printf '%s\n' "$@" | grep -qE "^(--json|--list)$"; then
+      "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd -- "$@"
+    elif [[ $# -gt 0 ]]; then
+      run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd -- "$@"
+    else
+      run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd
+    fi
     ;;
   bench)
     run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd
@@ -126,8 +214,18 @@ case "$cmd" in
     fi
     "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- "$@"
     ;;
+  repl)
+    require_godot
+    exec "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=repl
+    ;;
+  snap)
+    run_snap "$@"
+    ;;
+  install-hooks)
+    install_git_hooks
+    ;;
   quick)
-    echo "[1/4] Static Repo & DAG Audit..."
+    echo "[1/4] Static Repo, DAG, Portability & MCP Audit..."
     python3 "$ROOT_DIR/tools/repo_check.py"
     echo "[2/4] GDScript Static Lint (gdlint)..."
     (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
@@ -138,7 +236,7 @@ case "$cmd" in
     echo "=== FAST AI VERIFICATION PASSED ==="
     ;;
   doctor)
-    "$UVX_BIN" godot-editor-mcp doctor --project "$GODOT_DIR"
+    run_doctor "$@"
     ;;
   mcp-probe)
     GODOT_BIN="$GODOT_BIN" UVX_BIN="$UVX_BIN" python3 "$ROOT_DIR/tools/mcp_probe.py"
@@ -160,13 +258,13 @@ case "$cmd" in
     package_playtest
     ;;
   check)
-    echo "[1/6] Static Repo & DAG Audit..."
+    echo "[1/6] Static Repo, DAG, Portability & MCP Audit..."
     python3 "$ROOT_DIR/tools/repo_check.py"
     echo "[2/6] GDScript Static Lint (gdlint)..."
     (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
     echo "[3/6] Headless Scene Boot (Main.tscn)..."
     run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
-    echo "[4/6] End-to-End UI & Sandbox Smoke Test..."
+    echo "[4/6] End-to-End UI, Sandbox & Agent Snapshot Smoke Test..."
     run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/ui_smoke_test.gd
     echo "[5/6] 4-Tier Verification & 2,000-Step 18-Invariant Fuzz Suite..."
     run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd

@@ -4,8 +4,9 @@ godot/export/
 dist/
 *.translation
 
-# IDE / Agent local workspace config
-.agents/
+# Agent local-only overrides (keep portable .agents/ plugins, hooks, rules & skills tracked!)
+.agents/**/*.local.*
+.agents/**/cache/
 
 # OS / Editor / Python / Temp
 .DS_Store

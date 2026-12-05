@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Static architecture, DAG purity, UID hygiene, and doc-sync audit for ELEMENT WARS v5.
+"""Static architecture, DAG purity, UID hygiene, MCP parity, portability, file-budget & level audit for ELEMENT WARS v5.
 
-Designed as an ultra-fast (<0.1s) first gate for AI coding agents and CI.
+Designed as an ultra-fast (<0.1s) first gate for AI coding agents, hooks, and CI.
 Usage: python3 tools/repo_check.py [--json]
 """
 from __future__ import annotations
@@ -13,10 +13,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GODOT_DIR = ROOT / "godot"
+SOFT_MAX_FILE_LINES = 1500
+MIN_EXPECTED_MCP_TOOLS = 17
 
 # Strict Acyclic Core DAG: (filename, class_name, tier)
-# Peer modules sharing the same tier (e.g., EWCampaign/EWTutorial at tier 11) must not cross-depend;
-# tier 10 (EWScenarios) is strictly upstream of tier 11.
+# Peer modules sharing the same tier must not cross-depend.
 CORE_DAG: list[tuple[str, str, int]] = [
     ("ew_types.gd", "EWTypes", 0),
     ("ew_config.gd", "EWConfig", 1),
@@ -28,10 +29,10 @@ CORE_DAG: list[tuple[str, str, int]] = [
     ("ew_turn.gd", "EWTurn", 7),
     ("ew_ai.gd", "EWAI", 8),
     ("ew_sim.gd", "EWSim", 9),
-    ("ew_scenarios.gd", "EWScenarios", 10),
-    ("ew_campaign.gd", "EWCampaign", 11),
-    ("ew_tutorial.gd", "EWTutorial", 11),
-    ("ew_serializer.gd", "EWSerializer", 12),
+    ("ew_serializer.gd", "EWSerializer", 10),
+    ("ew_scenarios.gd", "EWScenarios", 11),
+    ("ew_campaign.gd", "EWCampaign", 12),
+    ("ew_tutorial.gd", "EWTutorial", 12),
     ("ew_bot.gd", "EWBot", 13),
 ]
 
@@ -44,6 +45,7 @@ NON_CORE_CLASSES = [
     "SandboxPanel",
     "EWAudio",
     "EWInspectorFormatter",
+    "EWMainHUD",
     "CampaignDraftUI",
     "EWAgentTools",
     "EWMCPTools",
@@ -53,6 +55,8 @@ STALE_TERMS = [
     "免費觸媒",
     "免費準備觸媒",
     "17-INVARIANT",
+    "17-invariant",
+    "17 Property-Based Invariants",
     "15 條不變量",
     "17 條不變量",
     "17 條可驗證不變量",
@@ -64,6 +68,8 @@ STALE_TERMS = [
     "(+1 HP)",
     "~23.8%",
 ]
+
+HARDCODED_HOME_RE = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+/")
 
 
 def strip_gd_comments(text: str) -> str:
@@ -98,7 +104,7 @@ def check_core_dag() -> list[str]:
     for missing in sorted(known_files - actual_files):
         errors.append(f"DAG: Missing registered core module godot/scripts/core/{missing}")
 
-    for fname, cls, tier in CORE_DAG:
+    for fname, _cls, tier in CORE_DAG:
         path = core_dir / fname
         if not path.exists():
             continue
@@ -134,10 +140,81 @@ def check_mcp_facade() -> list[str]:
     mcp_path = GODOT_DIR / "scripts" / "tools" / "ew_mcp_tools.gd"
     if not mcp_path.exists():
         return [f"MCP: Missing {mcp_path.relative_to(ROOT)}"]
-    code = strip_gd_comments(mcp_path.read_text(encoding="utf-8"))
+    raw = mcp_path.read_text(encoding="utf-8")
+    code = strip_gd_comments(raw)
     for forbidden in ("EWScenarios", "EWSerializer", "EWSim", "EWBot", "EWConfig"):
         if re.search(rf"\b{forbidden}\b", code):
             errors.append(f"MCP: ew_mcp_tools.gd should delegate through EWAgentTools, not call {forbidden}")
+
+    # Verify @mcp_tool annotations have valid safety classes and single-line func signatures
+    # (project_tools.gd parses each annotated func on a single line).
+    lines = raw.splitlines()
+    found_tools: list[str] = []
+    valid_safety = {"read_only", "mutating", "destructive"}
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("## @mcp_tool"):
+            m_safe = re.search(r"safety=([a-z_]+)", stripped)
+            if not m_safe or m_safe.group(1) not in valid_safety:
+                errors.append(f"MCP: Invalid/missing safety class at ew_mcp_tools.gd:{idx + 1}")
+            next_idx = idx + 1
+            while next_idx < len(lines) and lines[next_idx].strip().startswith("@"):
+                next_idx += 1
+            if next_idx >= len(lines) or not lines[next_idx].strip().startswith("func "):
+                errors.append(f"MCP: @mcp_tool at line {idx + 1} is not immediately followed by func")
+                continue
+            sig_line = lines[next_idx].strip()
+            if "(" not in sig_line or ")" not in sig_line:
+                errors.append(
+                    f"MCP: Multi-line @mcp_tool signature at ew_mcp_tools.gd:{next_idx + 1} "
+                    "(godot_mcp project_tools.gd requires single-line func declarations)"
+                )
+            m_name = re.match(r"func\s+([a-zA-Z0-9_]+)\s*\(", sig_line)
+            if m_name:
+                found_tools.append(m_name.group(1))
+    if len(found_tools) < MIN_EXPECTED_MCP_TOOLS:
+        errors.append(
+            f"MCP: Expected at least {MIN_EXPECTED_MCP_TOOLS} @mcp_tool definitions, found {len(found_tools)}: {found_tools}"
+        )
+    return errors
+
+
+def check_file_budgets() -> list[str]:
+    errors: list[str] = []
+    for folder in (GODOT_DIR / "scripts", GODOT_DIR / "tests"):
+        for gd in sorted(folder.rglob("*.gd")):
+            n_lines = len(gd.read_text(encoding="utf-8").splitlines())
+            if n_lines > SOFT_MAX_FILE_LINES:
+                errors.append(
+                    f"Budget: {gd.relative_to(ROOT)} has {n_lines} lines (agent headroom ceiling {SOFT_MAX_FILE_LINES}, gdlint hard limit 1600)"
+                )
+    return errors
+
+
+def check_portability() -> list[str]:
+    errors: list[str] = []
+    scan_paths: list[Path] = [
+        ROOT / "AGENTS.md",
+        ROOT / "README.md",
+        ROOT / "manual.md",
+        ROOT / "tech_spec.md",
+    ]
+    for folder in (ROOT / ".agents", ROOT / "tools", GODOT_DIR / "scripts", GODOT_DIR / "tests"):
+        if not folder.exists():
+            continue
+        for p in sorted(folder.rglob("*")):
+            if p.is_file() and p.suffix in {".md", ".json", ".py", ".sh", ".gd", ".yml", ".yaml"}:
+                scan_paths.append(p)
+    for path in scan_paths:
+        if not path.exists() or path.resolve() == Path(__file__).resolve():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            m = HARDCODED_HOME_RE.search(line)
+            if m:
+                errors.append(
+                    f"Portability: Hardcoded home path '{m.group(0)}' in {path.relative_to(ROOT)}:{lineno}"
+                )
     return errors
 
 
@@ -165,23 +242,48 @@ def check_stale_terms() -> list[str]:
     return errors
 
 
+def _validate_level_json_file(jp: Path, label: str) -> list[str]:
+    errors: list[str] = []
+    try:
+        data = json.loads(jp.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return [f"{label}: {jp.relative_to(ROOT)} parse error: {exc}"]
+    if not isinstance(data, dict):
+        return [f"{label}: {jp.relative_to(ROOT)} top-level must be object"]
+    sv = int(data.get("schema_version", data.get("version", 0)))
+    if sv < 3 or sv > 5 or "meta" not in data or "board" not in data:
+        errors.append(f"{label}: {jp.relative_to(ROOT)} missing schema keys (schema_version 3..5/meta/board)")
+    return errors
+
+
+def check_builtin_levels() -> list[str]:
+    errors: list[str] = []
+    sc_path = GODOT_DIR / "scripts" / "core" / "ew_scenarios.gd"
+    builtin_dir = GODOT_DIR / "levels" / "builtin"
+    if not sc_path.exists():
+        return ["BuiltinLevels: missing godot/scripts/core/ew_scenarios.gd"]
+    if not builtin_dir.exists():
+        return ["BuiltinLevels: missing godot/levels/builtin/ directory"]
+    sc_text = sc_path.read_text(encoding="utf-8")
+    ids = re.findall(r'\{"id":\s*"([a-zA-Z0-9_]+)"', sc_text)
+    if len(ids) < 10:
+        errors.append(f"BuiltinLevels: expected >=10 scenarios in SCENARIO_LIST, found {len(ids)}")
+    for sid in ids:
+        jp = builtin_dir / f"{sid}.json"
+        if not jp.exists():
+            errors.append(f"BuiltinLevels: missing canonical JSON {jp.relative_to(ROOT)}")
+        else:
+            errors.extend(_validate_level_json_file(jp, "BuiltinLevels"))
+    return errors
+
+
 def check_custom_levels() -> list[str]:
     errors: list[str] = []
     levels_dir = GODOT_DIR / "levels"
     if not levels_dir.exists():
         return errors
     for jp in sorted(levels_dir.glob("*.json")):
-        try:
-            data = json.loads(jp.read_text(encoding="utf-8"))
-        except Exception as exc:
-            errors.append(f"LevelJSON: {jp.relative_to(ROOT)} parse error: {exc}")
-            continue
-        if not isinstance(data, dict):
-            errors.append(f"LevelJSON: {jp.relative_to(ROOT)} top-level must be object")
-            continue
-        sv = int(data.get("schema_version", data.get("version", 0)))
-        if sv < 3 or sv > 5 or "meta" not in data or "board" not in data:
-            errors.append(f"LevelJSON: {jp.relative_to(ROOT)} missing schema keys (schema_version 3..5/meta/board)")
+        errors.extend(_validate_level_json_file(jp, "LevelJSON"))
     return errors
 
 
@@ -191,18 +293,40 @@ def main() -> int:
         "core_dag": check_core_dag(),
         "uid_hygiene": check_uid_hygiene(),
         "mcp_facade": check_mcp_facade(),
+        "file_budgets": check_file_budgets(),
+        "portability": check_portability(),
         "stale_terms": check_stale_terms(),
+        "builtin_levels": check_builtin_levels(),
         "custom_levels": check_custom_levels(),
     }
     all_errors = [e for errs in checks.values() for e in errs]
     ok = len(all_errors) == 0
 
     if as_json:
-        print(json.dumps({"ok": ok, "error_count": len(all_errors), "checks": checks}, ensure_ascii=False, indent=2))
+        max_file = max(
+            (
+                (len(gd.read_text(encoding="utf-8").splitlines()), str(gd.relative_to(ROOT)))
+                for folder in (GODOT_DIR / "scripts", GODOT_DIR / "tests")
+                for gd in folder.rglob("*.gd")
+            ),
+            default=(0, ""),
+        )
+        print(
+            json.dumps(
+                {
+                    "ok": ok,
+                    "error_count": len(all_errors),
+                    "largest_gd_file": {"path": max_file[1], "lines": max_file[0], "ceiling": SOFT_MAX_FILE_LINES},
+                    "checks": checks,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
     else:
         for name, errs in checks.items():
             status = "PASS" if not errs else f"FAIL ({len(errs)})"
-            print(f"  [repo_check] {name:<14} {status}")
+            print(f"  [repo_check] {name:<15} {status}")
             for err in errs:
                 print(f"    - {err}")
     return 0 if ok else 1

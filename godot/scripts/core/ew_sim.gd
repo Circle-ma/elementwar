@@ -2,8 +2,31 @@ class_name EWSim
 extends RefCounted
 
 ## ELEMENT WARS v5 - Pure Deterministic Simulation Facade
-## Single entry point: simulate(state, cmd) -> Dictionary { state, events, flux_earned, chain_name, major_tags, valid, error }
+## Single entry point: simulate(state, cmd) -> Dictionary { state, events, flux_earned, chain_name, major_tags, valid, error, error_code }
 ## Zero UI dependencies, zero RNG, strictly acyclic delegation to EWQueries/EWMatter/EWKinetics/EWTurn/EWAI.
+
+const ERROR_CODES: Array[String] = [
+	"GAME_OVER",
+	"INVALID_BEAT",
+	"UNKNOWN_COMMAND",
+	"BODY_NOT_FOUND",
+	"NOT_HERO",
+	"ALREADY_MOVED",
+	"UNREACHABLE_TILE",
+	"INSUFFICIENT_FLUX",
+	"BODY_INCAPACITATED",
+	"OUT_OF_RANGE",
+	"TILE_BLOCKED",
+	"MISSING_RELIC",
+	"ALREADY_USED",
+	"SEQUENCE_LOCKED",
+	"INVALID_TARGET",
+	"INVALID_CASTER",
+	"UNKNOWN_SKILL",
+	"SKILL_NOT_OWNED",
+	"CATALYST_EXHAUSTED",
+	"ALREADY_ACTED",
+]
 
 
 static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
@@ -12,34 +35,35 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 	var cmd_type: String = String(cmd.get("type", ""))
 
 	if ctx.state.game_status != "PLAYING":
-		return _make_result(ctx, false, "戰鬥已結束")
+		return _make_result(ctx, false, "戰鬥已結束", "GAME_OVER")
 
 	var ok := true
 	var err := ""
+	var err_code := ""
 
 	match cmd_type:
 		"MOVE", "FLUX_SHIFT", "FLIP_WIND", "SKILL", "OVERWATCH", "REWRITE_LAW", "WORLD_PULSE", "END_TURN":
 			if ctx.state.beat != EWTypes.Beat.PLAYER:
-				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 2 (PLAYER) 執行 " + cmd_type)
+				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 2 (PLAYER) 執行 " + cmd_type, "INVALID_BEAT")
 		"ENEMY_EXEC":
 			if ctx.state.beat != EWTypes.Beat.PULSE:
-				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 3 (PULSE) 之後執行 ENEMY_EXEC")
+				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 3 (PULSE) 之後執行 ENEMY_EXEC", "INVALID_BEAT")
 		"ADVANCE_ROUND":
 			if ctx.state.beat != EWTypes.Beat.ENEMY_EXEC:
-				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 4 (ENEMY_EXEC) 之後執行 ADVANCE_ROUND")
+				return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 4 (ENEMY_EXEC) 之後執行 ADVANCE_ROUND", "INVALID_BEAT")
 		_:
-			return _make_result(ctx, false, "未知指令: " + cmd_type)
+			return _make_result(ctx, false, "未知指令: " + cmd_type, "UNKNOWN_COMMAND")
 
 	match cmd_type:
 		"MOVE":
 			var res := _exec_move(ctx, String(cmd.get("body_id", "")), cmd.get("target", Vector2i(-1, -1)))
-			ok = res[0]; err = res[1]
+			ok = res[0]; err = res[1]; err_code = res[2]
 		"FLUX_SHIFT":
 			var res := _exec_flux_shift(ctx, String(cmd.get("body_id", "")), cmd.get("target", Vector2i(-1, -1)))
-			ok = res[0]; err = res[1]
+			ok = res[0]; err = res[1]; err_code = res[2]
 		"FLIP_WIND":
 			var res := _exec_flip_wind(ctx, String(cmd.get("body_id", "")))
-			ok = res[0]; err = res[1]
+			ok = res[0]; err = res[1]; err_code = res[2]
 		"SKILL":
 			var res := _exec_skill(
 				ctx,
@@ -49,16 +73,16 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 				int(cmd.get("dir", EWTypes.Dir.NONE)),
 				bool(cmd.get("empowered", false))
 			)
-			ok = res[0]; err = res[1]
+			ok = res[0]; err = res[1]; err_code = res[2]
 		"OVERWATCH":
 			var res := _exec_overwatch(ctx, String(cmd.get("body_id", "")), cmd.get("target", Vector2i(-1, -1)))
-			ok = res[0]; err = res[1]
+			ok = res[0]; err = res[1]; err_code = res[2]
 		"REWRITE_LAW":
 			var res := _exec_rewrite_law(
 				ctx, int(cmd.get("law_kind", EWTypes.LawKind.CONDUCTIVE)),
 				cmd.get("target", Vector2i(-1, -1)), String(cmd.get("body_id", ""))
 			)
-			ok = res[0]; err = res[1]
+			ok = res[0]; err = res[1]; err_code = res[2]
 		"WORLD_PULSE":
 			EWTurn.exec_world_pulse(ctx)
 		"ENEMY_EXEC":
@@ -83,10 +107,10 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 		_refresh_intent_cancellations(ctx.state)
 		_check_victory_defeat(ctx)
 
-	return _make_result(ctx, ok, err)
+	return _make_result(ctx, ok, err, err_code)
 
 
-static func _make_result(ctx: EWSimCtx, valid: bool, error: String) -> Dictionary:
+static func _make_result(ctx: EWSimCtx, valid: bool, error: String, error_code: String = "") -> Dictionary:
 	return {
 		"state": ctx.state,
 		"events": ctx.events,
@@ -95,6 +119,7 @@ static func _make_result(ctx: EWSimCtx, valid: bool, error: String) -> Dictionar
 		"major_tags": ctx.major_tags.duplicate(),
 		"valid": valid,
 		"error": error,
+		"error_code": "" if valid else error_code,
 	}
 
 
@@ -103,8 +128,10 @@ static func preview_end_turn(orig_state: EWState) -> Dictionary:
 	## (without advancing into next round's Beat 1 AI movement so board positions stay readable).
 	var ctx := EWSimCtx.new()
 	ctx.state = orig_state.clone()
-	if ctx.state.game_status != "PLAYING" or ctx.state.beat != EWTypes.Beat.PLAYER:
-		return _make_result(ctx, false, "非 Beat 2 狀態")
+	if ctx.state.game_status != "PLAYING":
+		return _make_result(ctx, false, "戰鬥已結束", "GAME_OVER")
+	if ctx.state.beat != EWTypes.Beat.PLAYER:
+		return _make_result(ctx, false, "非 Beat 2 狀態", "INVALID_BEAT")
 	EWTurn.exec_world_pulse(ctx)
 	_refresh_intent_cancellations(ctx.state)
 	_check_victory_defeat(ctx)
@@ -184,15 +211,15 @@ static func _detect_chain_name(tags: Dictionary) -> String:
 static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
 	var state := ctx.state
 	if not state.bodies.has(body_id):
-		return [false, "單位不存在"]
+		return [false, "單位不存在", "BODY_NOT_FOUND"]
 	var b: EWState.BodyEntity = state.bodies[body_id]
 	if b.faction != EWTypes.Faction.HERO:
-		return [false, "僅能操作我方英雄"]
+		return [false, "僅能操作我方英雄", "NOT_HERO"]
 	if b.moved_this_turn:
-		return [false, "本輪已移動過"]
+		return [false, "本輪已移動過", "ALREADY_MOVED"]
 	var reach := EWQueries.get_reachable_tiles(state, body_id)
 	if not reach.has(target):
-		return [false, "目標格不可達"]
+		return [false, "目標格不可達", "UNREACHABLE_TILE"]
 
 	var path: Array = reach[target]
 	var origin := b.pos
@@ -211,23 +238,25 @@ static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Arra
 			break
 	b.moved_this_turn = true
 	ctx.emit("MOVE", {"body_id": b.id, "from": origin, "to": b.pos, "path": path})
-	return [true, ""]
+	return [true, "", ""]
 
 
 static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
 	var state := ctx.state
 	if state.flux < 1:
-		return [false, "靈能不足"]
+		return [false, "靈能不足", "INSUFFICIENT_FLUX"]
 	if not state.bodies.has(body_id):
-		return [false, "單位不存在"]
+		return [false, "單位不存在", "BODY_NOT_FOUND"]
 	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned or b.rooted:
-		return [false, "無法靈步"]
+	if b.faction != EWTypes.Faction.HERO:
+		return [false, "僅能操作我方英雄", "NOT_HERO"]
+	if b.frozen or b.stunned or b.rooted:
+		return [false, "無法靈步", "BODY_INCAPACITATED"]
 	if EWTypes.manhattan(b.pos, target) != 1 or not state.in_bounds(target):
-		return [false, "靈步僅能移動相鄰1格"]
+		return [false, "靈步僅能移動相鄰1格", "OUT_OF_RANGE"]
 	var cell := state.cell_at(target)
 	if cell.terrain.kind == EWTypes.TerrainKind.WALL or cell.terrain.kind == EWTypes.TerrainKind.PIT or cell.body_id != "":
-		return [false, "目標格受阻"]
+		return [false, "目標格受阻", "TILE_BLOCKED"]
 
 	state.flux -= 1
 	var origin := b.pos
@@ -241,45 +270,49 @@ static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -
 	EWKinetics.apply_step_on_tile(ctx, b, target)
 	EWKinetics.drain_queue(ctx)
 	ctx.emit("MOVE", {"body_id": b.id, "from": origin, "to": b.pos, "text": "靈步"})
-	return [true, ""]
+	return [true, "", ""]
 
 
 static func _exec_flip_wind(ctx: EWSimCtx, body_id: String) -> Array:
 	var state := ctx.state
 	if not state.bodies.has(body_id):
-		return [false, "單位不存在"]
+		return [false, "單位不存在", "BODY_NOT_FOUND"]
 	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned:
-		return [false, "該英雄目前無法啟動逆風風鈴"]
+	if b.faction != EWTypes.Faction.HERO:
+		return [false, "僅能操作我方英雄", "NOT_HERO"]
+	if b.frozen or b.stunned:
+		return [false, "該英雄目前無法啟動逆風風鈴", "BODY_INCAPACITATED"]
 	if not EWState.has_relic_hook(b, "FREE_FLIP_WIND"):
-		return [false, "未裝備《2-54 逆風風鈴》"]
+		return [false, "未裝備《2-54 逆風風鈴》", "MISSING_RELIC"]
 	if b.free_wind_used:
-		return [false, "本輪已使用過逆風風鈴"]
+		return [false, "本輪已使用過逆風風鈴", "ALREADY_USED"]
 	b.free_wind_used = true
 	if state.wind == EWTypes.Dir.NONE:
 		state.wind = EWTypes.Dir.E
 	else:
 		state.wind = EWTypes.opposite_dir(state.wind)
 	ctx.emit("WIND_CHANGE", {"wind": state.wind, "pos": b.pos, "text": "逆風：" + EWTypes.DIR_NAMES[state.wind]})
-	return [true, ""]
+	return [true, "", ""]
 
 
 static func _exec_overwatch(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
 	var state := ctx.state
 	if state.sequence_rank > 7:
-		return [false, "需晉升序列 7 才可使用延時符"]
+		return [false, "需晉升序列 7 才可使用延時符", "SEQUENCE_LOCKED"]
 	if state.overwatch_used_this_turn:
-		return [false, "本輪已埋設過延時符"]
+		return [false, "本輪已埋設過延時符", "ALREADY_USED"]
 	if state.flux < 1:
-		return [false, "延時符需要 1 靈能"]
+		return [false, "延時符需要 1 靈能", "INSUFFICIENT_FLUX"]
 	if not state.bodies.has(body_id):
-		return [false, "單位不存在"]
+		return [false, "單位不存在", "BODY_NOT_FOUND"]
 	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO or b.frozen or b.stunned:
-		return [false, "該英雄無法設置延時符"]
+	if b.faction != EWTypes.Faction.HERO:
+		return [false, "僅能操作我方英雄", "NOT_HERO"]
+	if b.frozen or b.stunned:
+		return [false, "該英雄無法設置延時符", "BODY_INCAPACITATED"]
 	var valid := EWQueries.get_overwatch_valid_targets(state, body_id)
 	if not valid.has(target):
-		return [false, "無效延時符目標格"]
+		return [false, "無效延時符目標格", "INVALID_TARGET"]
 
 	state.flux -= 1
 	state.overwatch_used_this_turn = true
@@ -289,26 +322,26 @@ static func _exec_overwatch(ctx: EWSimCtx, body_id: String, target: Vector2i) ->
 		"pos": target, "body_id": b.id, "verb": verb,
 		"text": "埋設延時符[%s](駐留%d輪)" % [EWTypes.VERB_NAMES[verb], state.config.overwatch_duration]
 	})
-	return [true, ""]
+	return [true, "", ""]
 
 
 static func _exec_rewrite_law(ctx: EWSimCtx, law_kind: int, target: Vector2i, caster_id: String = "") -> Array:
 	var state := ctx.state
 	if state.sequence_rank > 6:
-		return [false, "需晉升序列 6 才可使用轉律"]
+		return [false, "需晉升序列 6 才可使用轉律", "SEQUENCE_LOCKED"]
 	if state.law_rewrite_used:
-		return [false, "本輪已使用過轉律"]
+		return [false, "本輪已使用過轉律", "ALREADY_USED"]
 	if state.flux < 1:
-		return [false, "轉律需要 1 靈能"]
+		return [false, "轉律需要 1 靈能", "INSUFFICIENT_FLUX"]
 	if caster_id != "":
 		if not state.bodies.has(caster_id):
-			return [false, "施法者不存在"]
+			return [false, "施法者不存在", "INVALID_CASTER"]
 		var caster: EWState.BodyEntity = state.bodies[caster_id]
 		if caster.stunned or caster.frozen:
-			return [false, "英雄暈眩或凍結中，無法使用轉律"]
+			return [false, "英雄暈眩或凍結中，無法使用轉律", "BODY_INCAPACITATED"]
 	var valid := EWQueries.get_law_rewrite_valid_targets(state, law_kind, caster_id)
 	if not valid.has(target):
-		return [false, "轉律目標不合法或超出 4 格施法範圍"]
+		return [false, "轉律目標不合法或超出 4 格施法範圍", "INVALID_TARGET"]
 
 	state.flux -= 1
 	state.law_rewrite_used = true
@@ -329,7 +362,7 @@ static func _exec_rewrite_law(ctx: EWSimCtx, law_kind: int, target: Vector2i, ca
 			if b != null:
 				b.temp_metallic_rounds = 1
 				ctx.emit("LAW_REWRITE", {"pos": target, "body_id": b.id, "law": law_kind, "text": "轉律：鍍金化！"})
-	return [true, ""]
+	return [true, "", ""]
 
 
 static func _exec_skill(
@@ -342,38 +375,38 @@ static func _exec_skill(
 ) -> Array:
 	var state := ctx.state
 	if not state.bodies.has(body_id):
-		return [false, "單位不存在"]
+		return [false, "單位不存在", "BODY_NOT_FOUND"]
 	var b: EWState.BodyEntity = state.bodies[body_id]
 	if b.faction != EWTypes.Faction.HERO:
-		return [false, "僅能操作我方英雄"]
+		return [false, "僅能操作我方英雄", "NOT_HERO"]
 	if b.frozen or b.stunned:
-		return [false, "單位無法行動"]
+		return [false, "單位無法行動", "BODY_INCAPACITATED"]
 	if not EWTypes.SKILLS.has(skill_id):
-		return [false, "未知技能"]
+		return [false, "未知技能", "UNKNOWN_SKILL"]
 	var sk: Dictionary = EWTypes.SKILLS[skill_id]
 	if skill_id != "SHOVE" and not b.skills.has(skill_id):
-		return [false, "該英雄未習得此技能"]
+		return [false, "該英雄未習得此技能", "SKILL_NOT_OWNED"]
 
 	var is_cat: bool = sk["is_catalyst"]
 	if is_cat:
 		if b.catalysts_left <= 0:
-			return [false, "速投觸媒已用盡"]
+			return [false, "速投觸媒已用盡", "CATALYST_EXHAUSTED"]
 		if b.catalyst_used_this_turn:
-			return [false, "該英雄本輪已使用過速投觸媒"]
+			return [false, "該英雄本輪已使用過速投觸媒", "ALREADY_USED"]
 		if state.flux < 1:
-			return [false, "速投觸媒需要 1 靈能（透過環境湧現賺取靈能！）"]
+			return [false, "速投觸媒需要 1 靈能（透過環境湧現賺取靈能！）", "INSUFFICIENT_FLUX"]
 	else:
 		if b.acted_this_turn:
-			return [false, "本輪已行動過"]
+			return [false, "本輪已行動過", "ALREADY_ACTED"]
 		if empowered:
 			if state.sequence_rank > 8:
-				return [false, "需序列 8 方可施放靈能增幅"]
+				return [false, "需序列 8 方可施放靈能增幅", "SEQUENCE_LOCKED"]
 			if state.flux < 1:
-				return [false, "靈能不足，無法增幅"]
+				return [false, "靈能不足，無法增幅", "INSUFFICIENT_FLUX"]
 
 	var valid_targets := EWQueries.get_skill_valid_targets(state, body_id, skill_id)
 	if not valid_targets.has(target):
-		return [false, "目標格不合法"]
+		return [false, "目標格不合法", "INVALID_TARGET"]
 
 	if is_cat:
 		state.flux -= 1
@@ -515,7 +548,7 @@ static func _exec_skill(
 
 	EWKinetics.drain_queue(ctx)
 	ctx.active_actor_id = ""
-	return [true, ""]
+	return [true, "", ""]
 
 
 static func _advance_to_next_round(ctx: EWSimCtx) -> void:

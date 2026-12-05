@@ -329,6 +329,44 @@ func _tile_center(c: Vector2i) -> Vector2:
 	return board_origin + Vector2((c.x + 0.5) * tile_size, (c.y + 0.5) * tile_size)
 
 
+func get_tile_global_rect(c: Vector2i) -> Rect2:
+	_compute_layout()
+	var local_r := _tile_rect(c)
+	return Rect2(global_position + local_r.position, local_r.size)
+
+
+func get_grid_geometry() -> Dictionary:
+	_compute_layout()
+	if state == null:
+		return {"valid": false}
+	var tiles: Dictionary = {}
+	for y in range(state.height):
+		for x in range(state.width):
+			var gr := get_tile_global_rect(Vector2i(x, y))
+			tiles["%d,%d" % [x, y]] = {
+				"x": snappedf(gr.position.x, 0.1),
+				"y": snappedf(gr.position.y, 0.1),
+				"w": snappedf(gr.size.x, 0.1),
+				"h": snappedf(gr.size.y, 0.1),
+				"cx": snappedf(gr.position.x + gr.size.x * 0.5, 0.1),
+				"cy": snappedf(gr.position.y + gr.size.y * 0.5, 0.1),
+			}
+	var b_pos := global_position + board_origin
+	return {
+		"valid": true,
+		"width": state.width,
+		"height": state.height,
+		"tile_size": snappedf(tile_size, 0.1),
+		"board_rect": {
+			"x": snappedf(b_pos.x, 0.1),
+			"y": snappedf(b_pos.y, 0.1),
+			"w": snappedf(tile_size * float(state.width), 0.1),
+			"h": snappedf(tile_size * float(state.height), 0.1),
+		},
+		"tiles": tiles,
+	}
+
+
 func _pixel_to_tile(px: Vector2) -> Vector2i:
 	if state == null:
 		return Vector2i(-1, -1)

@@ -473,3 +473,136 @@ static func _record_events(metrics: Dictionary, before: EWState, res: Dictionary
 		var pa := EWQueries.compute_intent_preview(after, it)
 		if pb["active"] and not pa["active"]:
 			metrics["intents_cancelled"] += 1
+
+
+static func recommend_actions(st: EWState, top_k: int = 5) -> Array[Dictionary]:
+	## Tactical Oracle for AI Agents: ranks immediate single-step legal actions with projected score,
+	## chain callouts, flux delta, kills, and compact state diff.
+	if st == null or st.game_status != "PLAYING":
+		return []
+	if st.beat == EWTypes.Beat.PULSE:
+		return [{"rank": 1, "cmd": {"type": "ENEMY_EXEC"}, "score": 0.0, "chain_name": "", "flux_earned": 0, "major_tags": [], "diff": {}}]
+	if st.beat == EWTypes.Beat.ENEMY_EXEC:
+		return [{"rank": 1, "cmd": {"type": "ADVANCE_ROUND"}, "score": 0.0, "chain_name": "", "flux_earned": 0, "major_tags": [], "diff": {}}]
+
+	var candidates: Array[Dictionary] = []
+	for h in st.get_heroes():
+		if h.frozen or h.stunned:
+			continue
+		if not h.moved_this_turn:
+			var reach := EWQueries.get_reachable_tiles(st, h.id)
+			var rkeys := reach.keys()
+			rkeys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				return _dist_to_nearest_enemy(st, a) < _dist_to_nearest_enemy(st, b)
+			)
+			for i in range(mini(4, rkeys.size())):
+				candidates.append({"type": "MOVE", "body_id": h.id, "target": rkeys[i]})
+
+		var pool: Array[String] = ["SHOVE"]
+		for s in h.skills:
+			pool.append(s)
+		for sid in pool:
+			var sk: Dictionary = EWTypes.SKILLS[sid]
+			var is_cat: bool = bool(sk["is_catalyst"])
+			if is_cat and (h.catalysts_left <= 0 or h.catalyst_used_this_turn or st.flux < 1):
+				continue
+			if not is_cat and h.acted_this_turn:
+				continue
+			for tp in EWQueries.get_skill_valid_targets(st, h.id, sid):
+				var cell := st.cell_at(tp)
+				var tb := st.body_at(tp)
+				var is_sp := st.find_pending_spawn_at(tp) != null
+				if not is_cat and tb == null and cell.surface == null and cell.air == null and not is_sp:
+					continue
+				if is_cat and sid == "IRON_SPIKE" and not is_sp:
+					continue
+				if is_cat and sid != "IRON_SPIKE" and tb == null and cell.surface == null and cell.air == null:
+					continue
+				var dirs := [EWTypes.Dir.E]
+				if sid == "RAIL_IMPULSE" and tb != null and EWState.is_magnetized(tb):
+					var toward := EWTypes.vec_to_dir(h.pos - tp)
+					dirs = [toward, EWTypes.opposite_dir(toward)]
+				elif sid == "GALE_SHIFT":
+					dirs = [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]
+				elif is_cat and sid in ["WATER_FLASK", "OIL_CASK"]:
+					dirs = [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]
+				for d in dirs:
+					candidates.append({"type": "SKILL", "body_id": h.id, "skill_id": sid, "target": tp, "dir": d, "empowered": false})
+					if not is_cat and bool(sk["can_empower"]) and st.sequence_rank <= 8 and st.flux >= 1:
+						if sid in ["VITRIOL_VIAL", "CINDER_SURGE", "RIME_SNAP"]:
+							for ed in [EWTypes.Dir.N, EWTypes.Dir.E]:
+								candidates.append({"type": "SKILL", "body_id": h.id, "skill_id": sid, "target": tp, "dir": ed, "empowered": true})
+						else:
+							candidates.append({"type": "SKILL", "body_id": h.id, "skill_id": sid, "target": tp, "dir": d, "empowered": true})
+
+		if st.sequence_rank <= 7 and not st.overwatch_used_this_turn and st.flux >= 1:
+			var ow_valid := EWQueries.get_overwatch_valid_targets(st, h.id)
+			for sp in st.pending_spawns:
+				if ow_valid.has(sp.pos):
+					candidates.append({"type": "OVERWATCH", "body_id": h.id, "target": sp.pos})
+			for it in st.intents:
+				if it.kind == EWTypes.IntentKind.CHARGE and not it.cancelled:
+					var pv := EWQueries.compute_intent_preview(st, it)
+					if pv["active"]:
+						for tp: Vector2i in pv["tiles"]:
+							if ow_valid.has(tp):
+								candidates.append({"type": "OVERWATCH", "body_id": h.id, "target": tp})
+
+		if EWState.has_relic_hook(h, "FREE_FLIP_WIND") and not h.free_wind_used:
+			candidates.append({"type": "FLIP_WIND", "body_id": h.id})
+
+	if st.sequence_rank <= 6 and not st.law_rewrite_used and st.flux >= 1:
+		for lk in [EWTypes.LawKind.CONDUCTIVE, EWTypes.LawKind.BRITTLE, EWTypes.LawKind.METALLIC]:
+			for tp in EWQueries.get_law_rewrite_valid_targets(st, lk):
+				var tb := st.body_at(tp)
+				if lk == EWTypes.LawKind.CONDUCTIVE or (tb != null and tb.faction == EWTypes.Faction.ENEMY):
+					candidates.append({"type": "REWRITE_LAW", "law_kind": lk, "target": tp})
+
+	candidates.append({"type": "END_TURN"})
+
+	var scored: Array[Dictionary] = []
+	var seen_sigs: Dictionary = {}
+	for cmd in candidates:
+		var sig := JSON.stringify(EWSerializer.serialize_cmd(cmd))
+		if seen_sigs.has(sig):
+			continue
+		seen_sigs[sig] = true
+		var res := EWSim.simulate(st, cmd)
+		if not res["valid"]:
+			continue
+		var after_st: EWState = res["state"]
+		var sc := _evaluate_tactical_delta(st, after_st, res)
+		if String(cmd.get("type", "")) == "OVERWATCH":
+			sc += 28.0
+		elif String(cmd.get("type", "")) == "REWRITE_LAW" and int(cmd.get("law_kind", 0)) == EWTypes.LawKind.BRITTLE:
+			sc += 22.0
+		elif String(cmd.get("type", "")) == "END_TURN":
+			sc -= 5.0
+		var diff := EWSerializer.compute_state_diff(st, after_st)
+		var tag_keys: Array[String] = []
+		for tk in (res["major_tags"] as Dictionary).keys():
+			tag_keys.append(String(tk))
+		tag_keys.sort()
+		scored.append({
+			"cmd": EWSerializer.serialize_cmd(cmd),
+			"score": snappedf(sc, 0.1),
+			"chain_name": String(res["chain_name"]),
+			"flux_earned": int(res["flux_earned"]),
+			"major_tags": tag_keys,
+			"kills": (diff["bodies_killed"] as Array).size(),
+			"intents_cancelled": (diff["intents_cancelled"] as Array).size(),
+			"diff": diff,
+		})
+
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if float(a["score"]) != float(b["score"]):
+			return float(a["score"]) > float(b["score"])
+		return JSON.stringify(a["cmd"]) < JSON.stringify(b["cmd"])
+	)
+
+	var out: Array[Dictionary] = []
+	for i in range(mini(maxi(1, top_k), scored.size())):
+		var item := scored[i]
+		item["rank"] = i + 1
+		out.append(item)
+	return out

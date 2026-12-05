@@ -1,0 +1,67 @@
+{
+  "schema_version": 5,
+  "meta": {
+    "id": "gale_altar",
+    "title": "戰役 3：風嘯祭壇",
+    "objective": "守護祭壇水晶 5 回合（或殲滅全波守軍）！【凜冬永冰】善用 [T] 延時符與凝脂定身控場！",
+    "hint": "提示：凜冬氣候會於 Beat 3 將靜止積水自動凍成永冰！守護 (3,6) 水晶導管，並用 [T] 延時符封鎖空地與裂隙！",
+    "max_rounds": 5,
+    "require_objective_alive": true
+  },
+  "board": {
+    "width": 8,
+    "height": 8,
+    "wind": "W",
+    "flux": 2,
+    "sequence_rank": 7,
+    "ambient_temp": "FROST"
+  },
+  "config": {},
+  "terrain": [
+    { "pos": [3, 2], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [4, 2], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [5, 2], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [3, 3], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [4, 3], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [5, 3], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [3, 4], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [4, 4], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [5, 4], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [6, 3], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [2, 1], "kind": "PIT" },
+    { "pos": [5, 1], "kind": "PIT" },
+    { "pos": [2, 3], "kind": "WALL", "material": "STONE" },
+    { "pos": [6, 2], "kind": "WALL", "material": "STONE" }
+  ],
+  "surfaces": [
+    { "pos": [3, 5], "substance": "WATER", "phase": -1 },
+    { "pos": [4, 5], "substance": "WATER", "phase": 0 },
+    { "pos": [4, 3], "substance": "OIL", "phase": 0 },
+    { "pos": [5, 3], "substance": "OIL", "phase": 0 },
+    { "pos": [5, 5], "substance": "OIL", "phase": 0 }
+  ],
+  "air": [],
+  "bodies": [
+    { "preset": "CONDUIT", "id": "altar_conduit", "pos": [3, 6] },
+    { "preset": "IRON_PILLAR", "id": "pillar_w", "pos": [3, 2] },
+    { "preset": "OIL_BARREL", "id": "barrel_altar", "pos": [4, 2] },
+    { "preset": "hero_kael", "pos": [1, 4], "relics": ["LIGHTNING_PLATE"] },
+    { "preset": "hero_vela", "pos": [2, 6], "relics": ["GALVANIC_CHALICE"] },
+    { "preset": "hero_sol", "pos": [4, 6], "relics": ["CONTRA_CHIME"] },
+    { "preset": "GALE_PRIEST", "id": "gp_1", "pos": [6, 3], "hp": 5 },
+    { "preset": "TIMBER_WARDEN", "id": "tw_1", "pos": [4, 4], "hp": 6 },
+    { "preset": "IRON_KNIGHT", "id": "ek_1", "pos": [3, 3], "hp": 7 }
+  ],
+  "pending_spawns": [
+    { "pos": [5, 4], "archetype": "STORM_HOUND", "id": "w2_hound", "rounds_until": 1, "hp": 5 }
+  ],
+  "wave_schedule": [
+    {
+      "round": 2,
+      "spawns": [
+        { "pos": [6, 4], "archetype": "SNIPER", "id": "w3_sniper", "hp": 4 },
+        { "pos": [3, 4], "archetype": "ARSONIST", "id": "w3_arson", "hp": 4 }
+      ]
+    }
+  ]
+}

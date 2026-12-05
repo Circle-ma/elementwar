@@ -1,0 +1,65 @@
+{
+  "schema_version": 5,
+  "meta": {
+    "id": "oil_bridge_ambush",
+    "title": "戰役 2：煉油斷橋",
+    "objective": "殲滅全部波次！善用【燥熱氣候(水蒸成霧·火燃更久)】、炭煙閃爆(力2震飛重甲)與燒橋墜敵",
+    "hint": "提示：燥熱氣候會於 Beat 3 將非水源積水蒸發為水霧！[C] 火油瓶(1靈免動)＋熾熱湧可單輪鋪場，對炭煙施熱/雷觸發力2閃爆！",
+    "max_rounds": 0,
+    "require_objective_alive": false
+  },
+  "board": {
+    "width": 8,
+    "height": 8,
+    "wind": "N",
+    "flux": 1,
+    "sequence_rank": 8,
+    "ambient_temp": "ARID"
+  },
+  "config": {},
+  "terrain": [
+    { "pos": [1, 2], "kind": "PIT" },
+    { "pos": [3, 2], "kind": "PIT" },
+    { "pos": [4, 2], "kind": "PIT" },
+    { "pos": [6, 2], "kind": "PIT" },
+    { "pos": [2, 2], "kind": "BRIDGE", "elevation": 1, "material": "WOOD", "durability": 2 },
+    { "pos": [5, 2], "kind": "BRIDGE", "elevation": 1, "material": "WOOD", "durability": 2 },
+    { "pos": [6, 1], "kind": "FLOOR", "elevation": 2, "material": "WOOD", "durability": 2 },
+    { "pos": [5, 1], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [2, 1], "kind": "FLOOR", "elevation": 2, "material": "STONE" },
+    { "pos": [4, 4], "kind": "WALL", "material": "STONE" }
+  ],
+  "surfaces": [
+    { "pos": [5, 3], "substance": "OIL", "phase": 0 },
+    { "pos": [4, 3], "substance": "OIL", "phase": 0 },
+    { "pos": [3, 4], "substance": "OIL", "phase": 0 },
+    { "pos": [2, 4], "substance": "WATER", "phase": 0 }
+  ],
+  "air": [
+    { "pos": [4, 3], "kind": "SMOKE", "lifespan": 3 },
+    { "pos": [5, 3], "kind": "SMOKE", "lifespan": 3 }
+  ],
+  "bodies": [
+    { "preset": "WATER_TANK", "id": "tank_curl", "pos": [2, 5] },
+    { "preset": "IRON_PILLAR", "id": "pillar_n", "pos": [2, 0] },
+    { "preset": "OIL_BARREL", "id": "barrel_e", "pos": [5, 1] },
+    { "preset": "hero_kael", "pos": [1, 5], "relics": ["LIGHTNING_PLATE"] },
+    { "preset": "hero_vela", "pos": [3, 6] },
+    { "preset": "hero_sol", "pos": [5, 6], "relics": ["CINDER_WICK"] },
+    { "preset": "IRON_KNIGHT", "id": "k_bridge", "pos": [2, 1], "hp": 7 },
+    { "preset": "SNIPER", "id": "sn_deck", "pos": [6, 1], "hp": 4 },
+    { "preset": "TIMBER_WARDEN", "id": "tw_mid", "pos": [3, 3], "hp": 6 }
+  ],
+  "pending_spawns": [
+    { "pos": [5, 3], "archetype": "ARSONIST", "id": "w2_arson", "rounds_until": 1, "hp": 4 }
+  ],
+  "wave_schedule": [
+    {
+      "round": 2,
+      "spawns": [
+        { "pos": [2, 2], "archetype": "IRON_KNIGHT", "id": "w3_knight", "hp": 7 },
+        { "pos": [5, 2], "archetype": "ARSONIST", "id": "w3_arson", "hp": 4 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "godot-editor-mcp",
+  "displayName": "Godot Editor MCP & Element Wars Agent-Native Toolchain",
+  "version": "2.0.0",
+  "description": "Portable Godot 4.7 Editor MCP bridge (17 Element Wars @mcp_tool entries), lifecycle guard/audit/pulse hooks, visual snapshot telemetry, and deterministic CLI/REPL toolchain.",
+  "author": "Element Wars Workspace",
+  "suggestedPrompts": [
+    "Run ew_recommend_actions and ew_preview_turn on boss_furnace via MCP",
+    "Use ew_simulate_campaign or ew_sweep_param(level='all') to evaluate balance",
+    "Capture a visual screenshot and layout audit with ./tools/ew_dev.sh snap"
+  ]
+}

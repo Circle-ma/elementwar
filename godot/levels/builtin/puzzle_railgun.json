@@ -1,0 +1,186 @@
+{
+  "air": [],
+  "board": {
+    "ambient_temp": "TEMPERATE",
+    "beat": 1,
+    "flux": 1,
+    "game_status": "PLAYING",
+    "height": 8,
+    "law_rewrite_used": false,
+    "overwatch_used_this_turn": false,
+    "round": 1,
+    "sequence_rank": 8,
+    "status_reason": "",
+    "width": 8,
+    "wind": "CALM"
+  },
+  "bodies": [
+    {
+      "armor": 2,
+      "death_payload": "METAL_HUSK",
+      "display_name": "深淵磁爐守望者",
+      "faction": "ENEMY",
+      "hp": 16,
+      "id": "boss_furnace",
+      "max_hp": 16,
+      "move_points": 2,
+      "pos": [
+        6,
+        4
+      ],
+      "preset": "BOSS_FURNACE",
+      "short_code": "王",
+      "traits": [
+        "METALLIC",
+        "CONDUCTIVE",
+        "UNSTOPPABLE"
+      ],
+      "weight": "HEAVY"
+    },
+    {
+      "armor": 2,
+      "catalysts_left": 2,
+      "display_name": "卡爾·雷鑄士",
+      "faction": "HERO",
+      "hp": 7,
+      "id": "hero_kael",
+      "max_hp": 7,
+      "move_points": 3,
+      "pos": [
+        2,
+        4
+      ],
+      "preset": "STORM_FORGER",
+      "relics": [
+        "LIGHTNING_PLATE"
+      ],
+      "short_code": "雷",
+      "skills": [
+        "ARC_LANCE",
+        "RAIL_IMPULSE",
+        "IRON_SPIKE"
+      ],
+      "traits": [
+        "ORGANIC",
+        "METALLIC",
+        "CONDUCTIVE"
+      ],
+      "weight": "HEAVY"
+    },
+    {
+      "armor": 0,
+      "catalysts_left": 2,
+      "display_name": "索爾·焚風者",
+      "faction": "HERO",
+      "hp": 6,
+      "id": "hero_sol",
+      "max_hp": 6,
+      "move_points": 4,
+      "pos": [
+        2,
+        6
+      ],
+      "preset": "PYRO_GALE",
+      "short_code": "焚",
+      "skills": [
+        "CINDER_SURGE",
+        "GALE_SHIFT",
+        "OIL_CASK"
+      ],
+      "traits": [
+        "ORGANIC"
+      ],
+      "weight": "LIGHT"
+    },
+    {
+      "armor": 0,
+      "catalysts_left": 2,
+      "display_name": "維拉·霜蝕師",
+      "faction": "HERO",
+      "hp": 5,
+      "id": "hero_vela",
+      "max_hp": 5,
+      "move_points": 4,
+      "pos": [
+        4,
+        5
+      ],
+      "preset": "FROST_ALCHEMIST",
+      "relics": [
+        "GALVANIC_CHALICE"
+      ],
+      "short_code": "霜",
+      "skills": [
+        "RIME_SNAP",
+        "VITRIOL_VIAL",
+        "WATER_FLASK"
+      ],
+      "traits": [
+        "ORGANIC"
+      ],
+      "weight": "LIGHT"
+    }
+  ],
+  "config": {
+    "blaze_flare_damage": 1,
+    "blaze_fuel": 2,
+    "blight_pulse_damage": 1,
+    "boss_stagger_immunity": 1,
+    "brittle_burst_damage": 2,
+    "brittle_duration": 2,
+    "burn_pulse_damage": 1,
+    "coating_duration": 2,
+    "collision_damage": 1,
+    "conductive_range": 4,
+    "drop_slam_damage": 1,
+    "flashover_damage": 2,
+    "flashover_force": 2,
+    "flashover_range": 4,
+    "heat_direct_damage": 1,
+    "ice_decay_pulses": 3,
+    "jolt_damage": 0,
+    "magnet_snap_range": 4,
+    "max_armor": 3,
+    "max_flux": 3,
+    "oil_flare_damage": 2,
+    "overload_damage": 2,
+    "overwatch_duration": 2,
+    "pit_fall_damage": 3,
+    "shard_wave_damage": 1,
+    "shard_wave_range": 2,
+    "smoke_lifespan": 2,
+    "spawn_block_damage": 1,
+    "vapor_lifespan": 3
+  },
+  "intents": [
+    {
+      "damage": 3,
+      "desc": "磁爐吸聚＋3×3重錘 (3傷)",
+      "dir": "N",
+      "enemy_id": "boss_furnace",
+      "force": 1,
+      "kind": "BOSS_MAGNET_SLAM",
+      "order": 1,
+      "range_tiles": 1,
+      "rel_offset": [
+        0,
+        0
+      ],
+      "target_pos": [
+        0,
+        0
+      ]
+    }
+  ],
+  "meta": {
+    "hint": "步驟：① 維拉『蝕骨酸』打(6,4)首領(剝甲+易碎+聖杯自動磁化!) → ② 卡爾『弧槍』打自己(2,4)觸發磁極相吸！",
+    "id": "puzzle_railgun",
+    "max_rounds": 0,
+    "objective": "演示：利用雙封印物（避雷鐵鎧＋銹雷聖杯），2 行動把卡爾當砲彈磁射砸穿 Boss 並破招！",
+    "require_objective_alive": false,
+    "title": "試煉 2：人形磁軌砲"
+  },
+  "schema_version": 5,
+  "surfaces": [],
+  "terrain": []
+}

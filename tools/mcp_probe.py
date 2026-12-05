@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """End-to-end live MCP probe for Element Wars v5 + Godot 4.7 Editor MCP Bridge.
 
-Starts `uvx godot-editor-mcp` over stdio and a temporary headless Godot Editor instance
-with the `godot_mcp` addon active, waits for WebSocket bridge connection, enables the
-`project_tools` toolset, invokes `godot_project_ew_run_smoke_check`, and tears down cleanly.
+Reads the portable MCP launch config directly from .agents/plugins/godot-editor-mcp/mcp_config.json,
+starts `godot-editor-mcp` over stdio alongside a temporary headless Godot Editor instance on an
+isolated probe port (ws://127.0.0.1:19080), verifies all 17 Element Wars @mcp_tool entries register
+with zero rejections, and executes live read-only smoke, preview, and recommend calls.
 """
 import json
 import os
@@ -16,8 +17,16 @@ import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GODOT_DIR = os.path.join(ROOT, "godot")
+MCP_CONFIG_PATH = os.path.join(ROOT, ".agents", "plugins", "godot-editor-mcp", "mcp_config.json")
 GODOT_BIN = os.environ.get("GODOT_BIN", shutil.which("godot") or "/Applications/Godot.app/Contents/MacOS/Godot")
-UVX_BIN = os.environ.get("UVX_BIN", shutil.which("uvx") or os.path.expanduser("~/.local/bin/uvx"))
+MIN_EW_TOOLS = 17
+
+
+def _load_mcp_cmd() -> list[str]:
+    with open(MCP_CONFIG_PATH, encoding="utf-8") as fh:
+        cfg = json.load(fh)
+    srv = cfg["mcpServers"]["godot"]
+    return [srv["command"], *srv.get("args", [])]
 
 
 def send_rpc(proc: subprocess.Popen, req: dict) -> None:
@@ -54,12 +63,29 @@ def read_rpc(proc: subprocess.Popen, expected_id: int, timeout: float = 15.0) ->
     raise TimeoutError(f"Timed out waiting for MCP response id={expected_id}")
 
 
+def call_tool(proc: subprocess.Popen, req_id: int, name: str, arguments: dict, timeout: float = 15.0) -> dict:
+    send_rpc(proc, {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": arguments},
+    })
+    res = read_rpc(proc, req_id, timeout=timeout)
+    txt = res.get("result", {}).get("content", [{}])[0].get("text", "")
+    try:
+        parsed = json.loads(txt)
+        return parsed if isinstance(parsed, dict) else {"raw": txt}
+    except json.JSONDecodeError:
+        return {"raw": txt}
+
+
 def main() -> int:
     probe_env = os.environ.copy()
     probe_env["GODOT_MCP_BRIDGE_URL"] = "ws://127.0.0.1:19080"
 
+    mcp_cmd = _load_mcp_cmd()
     mcp_proc = subprocess.Popen(
-        [UVX_BIN, "godot-editor-mcp"],
+        mcp_cmd,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -82,41 +108,28 @@ def main() -> int:
             "params": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {},
-                "clientInfo": {"name": "ew-mcp-probe", "version": "1.0"},
+                "clientInfo": {"name": "ew-mcp-probe", "version": "2.0"},
             },
         })
         init_res = read_rpc(mcp_proc, 1, timeout=15.0)
         srv_info = init_res.get("result", {}).get("serverInfo", {})
-        print(f"[ok] MCP server initialized: {srv_info.get('name')} v{srv_info.get('version')}")
-
+        print(f"[ok] MCP server initialized via mcp_config.json: {srv_info.get('name')} v{srv_info.get('version')}")
         send_rpc(mcp_proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
 
         # 2. Wait for Godot Editor Addon to connect over isolated probe port ws://127.0.0.1:19080
         connected = False
-        status_payload = {}
+        status_payload: dict = {}
         for _ in range(30):
-            send_rpc(mcp_proc, {
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/call",
-                "params": {"name": "godot_health_check", "arguments": {}},
-            })
-            st_res = read_rpc(mcp_proc, 2, timeout=10.0)
-            content = st_res.get("result", {}).get("content", [])
-            if content and content[0].get("type") == "text":
-                try:
-                    status_payload = json.loads(content[0]["text"])
-                except Exception:
-                    status_payload = {"raw": content[0]["text"]}
-                bridge_state = str(status_payload.get("bridge", "")).lower()
-                if (
-                    status_payload.get("bridge_connected")
-                    or status_payload.get("connected")
-                    or bridge_state == "connected"
-                    or status_payload.get("status") in ("ok", "ready", "healthy")
-                ):
-                    connected = True
-                    break
+            status_payload = call_tool(mcp_proc, 2, "godot_health_check", {}, timeout=10.0)
+            bridge_state = str(status_payload.get("bridge", "")).lower()
+            if (
+                status_payload.get("bridge_connected")
+                or status_payload.get("connected")
+                or bridge_state == "connected"
+                or status_payload.get("status") in ("ok", "ready", "healthy")
+            ):
+                connected = True
+                break
             time.sleep(0.5)
 
         if not connected:
@@ -124,71 +137,56 @@ def main() -> int:
             return 1
         print(f"[ok] Live Godot Editor bridge connected: {json.dumps(status_payload, ensure_ascii=False)}")
 
-        # Fetch server info & active toolsets
-        send_rpc(mcp_proc, {
-            "jsonrpc": "2.0",
-            "id": 21,
-            "method": "tools/call",
-            "params": {"name": "godot_get_server_info", "arguments": {}},
-        })
-        info_res = read_rpc(mcp_proc, 21, timeout=10.0)
-        info_txt = info_res.get("result", {}).get("content", [{}])[0].get("text", "{}")
-        try:
-            info_json = json.loads(info_txt)
-            print(f"[ok] Server contract v{info_json.get('contract_version')}, godot={info_json.get('godot_version')}, scene={info_json.get('active_scene')}")
-        except Exception:
-            print(f"[ok] Server info: {info_txt[:200]}")
+        info_json = call_tool(mcp_proc, 21, "godot_get_server_info", {}, timeout=10.0)
+        print(
+            f"[ok] Server contract v{info_json.get('contract_version')}, "
+            f"godot={info_json.get('godot_version')}, scene={info_json.get('active_scene')}"
+        )
 
-        # 3. Enable `project` toolset -> call `godot_project_scan_tools` -> verify & run `ew_run_smoke_check`!
-        send_rpc(mcp_proc, {
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "tools/call",
-            "params": {"name": "godot_enable_toolset", "arguments": {"category": "project"}},
-        })
-        read_rpc(mcp_proc, 3, timeout=10.0)
-
-        send_rpc(mcp_proc, {
-            "jsonrpc": "2.0",
-            "id": 31,
-            "method": "tools/call",
-            "params": {"name": "godot_project_scan_tools", "arguments": {}},
-        })
-        scan_res = read_rpc(mcp_proc, 31, timeout=10.0)
-        scan_txt = scan_res.get("result", {}).get("content", [{}])[0].get("text", "{}")
-        print(f"[ok] godot_project_scan_tools -> {scan_txt}")
+        # 3. Enable `project` toolset -> call `godot_project_scan_tools` -> verify ALL 17 tools + 0 rejections
+        call_tool(mcp_proc, 3, "godot_enable_toolset", {"category": "project"}, timeout=10.0)
+        scan_json = call_tool(mcp_proc, 31, "godot_project_scan_tools", {}, timeout=10.0)
+        rejected = scan_json.get("rejected", [])
+        print(f"[ok] godot_project_scan_tools -> count={len(scan_json.get('tools', []))}, rejected={len(rejected)}")
+        if rejected:
+            print(f"[fail] Rejected @mcp_tool entries: {rejected}")
+            return 1
 
         send_rpc(mcp_proc, {"jsonrpc": "2.0", "id": 4, "method": "tools/list", "params": {}})
         list_res = read_rpc(mcp_proc, 4, timeout=10.0)
         tools = [t.get("name", "") for t in list_res.get("result", {}).get("tools", [])]
-        ew_tools = [t for t in tools if "ew_" in t]
+        ew_tools = sorted(t for t in tools if "ew_" in t)
         print(f"[ok] Active MCP tools: {len(tools)} total, Element Wars @mcp_tool entries ({len(ew_tools)}): {ew_tools}")
-        if not ew_tools:
-            print("[fail] No Element Wars @mcp_tool functions registered after godot_project_scan_tools!")
+        if len(ew_tools) < MIN_EW_TOOLS:
+            print(f"[fail] Expected >= {MIN_EW_TOOLS} EW MCP tools, got {len(ew_tools)}: {ew_tools}")
             return 1
 
-        if len(ew_tools) < 9:
-            print(f"[fail] Expected all 9 EW MCP tools, got {ew_tools}")
-            return 1
+        # 4. Execute live Element Wars project MCP tools (smoke, preview, recommend)
+        def _find_tool(suffix: str) -> str:
+            return next(t for t in ew_tools if t.endswith(suffix))
 
-        # 4. Execute live Element Wars project MCP smoke tool (`ew_run_smoke_check`)
-        smoke_tool = next((t for t in ew_tools if t.endswith("ew_run_smoke_check")), ew_tools[0])
-        send_rpc(mcp_proc, {
-            "jsonrpc": "2.0",
-            "id": 5,
-            "method": "tools/call",
-            "params": {"name": smoke_tool, "arguments": {}},
-        })
-        call_res = read_rpc(mcp_proc, 5, timeout=15.0)
-        call_txt = call_res.get("result", {}).get("content", [{}])[0].get("text", "")
-        print(f"[ok] Live MCP call {smoke_tool} -> {call_txt}")
-        try:
-            call_json = json.loads(call_txt)
-            if isinstance(call_json, dict) and call_json.get("ok") is False:
-                print(f"[fail] {smoke_tool} returned ok=false: {call_json}")
-                return 1
-        except json.JSONDecodeError:
-            pass
+        def _unwrap(d: dict) -> dict:
+            inner = d.get("result")
+            return inner if isinstance(inner, dict) else d
+
+        smoke_res = _unwrap(call_tool(mcp_proc, 5, _find_tool("ew_run_smoke_check"), {}))
+        if not smoke_res.get("ok"):
+            print(f"[fail] ew_run_smoke_check failed: {smoke_res}")
+            return 1
+        print(f"[ok] Live MCP ew_run_smoke_check -> checked={smoke_res.get('checked')}, failures={smoke_res.get('failures')}")
+
+        prev_res = _unwrap(call_tool(mcp_proc, 6, _find_tool("ew_preview_turn"), {"level": "aqueduct_trial", "include_ascii": False}))
+        if not prev_res.get("ok") or prev_res.get("mode") != "END_TURN_PREVIEW":
+            print(f"[fail] ew_preview_turn failed: {prev_res}")
+            return 1
+        print(f"[ok] Live MCP ew_preview_turn -> mode={prev_res.get('mode')}, events={len(prev_res.get('events', []))}")
+
+        rec_res = _unwrap(call_tool(mcp_proc, 7, _find_tool("ew_recommend_actions"), {"level_or_state": "puzzle_flashover", "top_k": 3}))
+        if not rec_res.get("ok") or not rec_res.get("recommendations"):
+            print(f"[fail] ew_recommend_actions failed: {rec_res}")
+            return 1
+        top = rec_res["recommendations"][0]
+        print(f"[ok] Live MCP ew_recommend_actions -> #1 score={top.get('score')} cmd={top.get('cmd')}")
         return 0
     finally:
         for p in (godot_proc, mcp_proc):

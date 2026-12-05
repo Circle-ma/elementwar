@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+cd "$ROOT_DIR"
+
+echo "[pre-commit] Running static repo audit..."
+python3 tools/repo_check.py
+
+STAGED_GD="$(git diff --cached --name-only --diff-filter=ACM | grep -E '^godot/(scripts|tests)/.*\.gd$' || true)"
+if [[ -n "$STAGED_GD" ]]; then
+  UVX_BIN="${UVX_BIN:-$(command -v uvx 2>/dev/null || printf '%s' "$HOME/.local/bin/uvx")}"
+  if [[ -x "$UVX_BIN" ]]; then
+    echo "[pre-commit] Running gdlint on staged GDScript files..."
+    REL_FILES=()
+    while IFS= read -r f; do
+      REL_FILES+=("${f#godot/}")
+    done <<< "$STAGED_GD"
+    (cd godot && "$UVX_BIN" --from gdtoolkit gdlint "${REL_FILES[@]}")
+  fi
+fi

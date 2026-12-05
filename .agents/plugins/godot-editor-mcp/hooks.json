@@ -1,0 +1,39 @@
+{
+  "guard-res-paths": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/guard_res_paths.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "post-edit-audit": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./hooks/post_edit_audit.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "session-context": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/session_context.py",
+        "timeout": 5
+      }
+    ]
+  }
+}

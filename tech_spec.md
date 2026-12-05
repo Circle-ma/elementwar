@@ -11,23 +11,25 @@
 
 ```gdscript
 EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
-# 回傳: { state, events, flux_earned, chain_name, major_tags, valid, error }
+# 回傳: { state, events, flux_earned, chain_name, major_tags, valid, error, error_code }
 ```
 
 內部模組嚴格按單向依賴分層（絕對禁止反向引用）：
-1. `ew_types.gd` (`EWTypes`)：基礎列舉、座標工具、**宣告式註冊表（`HEROES`, `RELICS`, `PROPS`, `SKILLS`, `ENEMIES`）**
-2. `ew_config.gd` (`EWConfig`)：隔離式平衡參數表（掛載於 `EWState`，禁止全局單例）
-3. `ew_state.gd` (`EWState`)：正規化四層網格、實體狀態、`SpawnTelegraph`、完整雜湊 `compute_hash()`（含材質／水源／逆風鈴／封印物／意圖）、安全座標轉移 `move_body_coord()`（防護已移除實體殘留幽靈 `body_id`）與**通用規則衍生查詢（零硬編碼）**
-4. `ew_sim_ctx.gd` (`EWSimCtx`)：因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥、`primed_spark_tiles` 與跨拍重置 `reset_beat_throttle()`（確保單步 `WORLD_PULSE → ENEMY_EXEC → ADVANCE_ROUND` 與原子 `END_TURN` / `preview_end_turn` 位元級完全等價）
-5. `ew_queries.gd` (`EWQueries`)：純唯讀查詢（攀爬尋路、高地射程 `+1`、Bresenham 實心牆視線阻擋、直線狙擊射線、導電/炭煙 BFS、磁力軸掃描、全隊 4 格轉律範圍、9 類意圖幾何與首領 `pull_targets` / `oil_tiles` 誠實預演）
-6. `ew_matter.gd` (`EWMatter`)：2×3 對稱物質相變、單槽沾染 (`WET`/`OILED`)、可組合熱震（含 `WET` / `ICE` 冰面凍結與穿透炭煙施霜）、火油桶／水缸／冰塊統一碎裂載體 (`shatter_prop` / `_release_shatter_payload`)、力 2 炭煙閃爆 (`Flashover`)、電容蓄能與方向震飛型過載、蝕毒腐蝕與資料驅動建構子
-7. `ew_kinetics.gd` (`EWKinetics`)：三介質動勢 (`STRIKE`/`GUST`/`MAGNET`)、台階碰撞與高台穿甲墜傷 (`Drop Slam`)、冰油滑行、`apply_water_contact` 涉水接觸、`Overwatch` 延時觸發（`shatter_prop` 單向委派至 `EWMatter`）
-8. `ew_turn.gd` (`EWTurn`)：Beat 3 四步快照脈搏（下坡流水呼叫 `apply_water_contact`）、Beat 4 依序敵勢結算（含誠實單次 `CHANNEL_ARC` 放電與 `order` 節拍標記）、回合交界延後清理（含英雄 `chilled_rounds` 歸零）與增援裂隙結算 (`resolve_pending_spawns`)
-9. `ew_ai.gd` (`EWAI`)：Beat 1 霜寒/定身移動結算（含首回合初始化涉水／沾油與 `local_ctx` 事件支援）與高地射線／深淵／延時符／磁吸感知 Utility AI
-10. `ew_sim.gd` (`EWSim`)：嚴格 Beat FSM 守衛、FIFO 佇列排空、統一 1-Flux 速投觸媒、序列 8/7/6 指令派遣、湧現招式命名
-11. `ew_scenarios.gd` (`EWScenarios`)、`ew_campaign.gd` (`EWCampaign`) & `ew_tutorial.gd` (`EWTutorial`)：4 關三大氣候遠征戰役、6 個湧現試煉、6 堂互動教學與戰間封印物構築
-12. `ew_serializer.gd` (`EWSerializer`) & `ew_bot.gd` (`EWBot`)：Schema v5 無損 JSON 編解碼（相容 v3/v4）與 6 軸策略多樣性基準評測
-13. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI 與編輯器 MCP 的 AI 除錯、合法動作查詢、重播與參數掃描引擎（配合 `tools/repo_check.py` 靜態驗證 DAG 無環性）
+1. `ew_types.gd` (`EWTypes`, Tier 0)：基礎列舉、座標工具、**宣告式註冊表（`HEROES`, `RELICS`, `PROPS`, `SKILLS`, `ENEMIES`）**
+2. `ew_config.gd` (`EWConfig`, Tier 1)：隔離式平衡參數表（掛載於 `EWState`，禁止全局單例），提供 `apply_dict_checked()` 與完整 `get_param_specs_with_defaults()`
+3. `ew_state.gd` (`EWState`, Tier 2)：正規化四層網格、實體狀態、`SpawnTelegraph`、完整雜湊 `compute_hash()`（含材質／水源／逆風鈴／封印物／意圖）、安全座標轉移 `move_body_coord()` 與**通用規則衍生查詢（零硬編碼）**
+4. `ew_sim_ctx.gd` (`EWSimCtx`, Tier 3)：因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥、`primed_spark_tiles` 與跨拍重置 `reset_beat_throttle()`
+5. `ew_queries.gd` (`EWQueries`, Tier 4)：純唯讀查詢（攀爬尋路、高地射程 `+1`、Bresenham 實心牆視線阻擋、直線狙擊射線、導電/炭煙 BFS、磁力軸掃描、全隊 4 格轉律範圍、9 類意圖幾何與首領預演）
+6. `ew_matter.gd` (`EWMatter`, Tier 5)：2×3 對稱物質相變、單槽沾染 (`WET`/`OILED`)、可組合熱震、統一碎裂載體 (`shatter_prop`)、力 2 炭煙閃爆 (`Flashover`)、電容蓄能與方向震飛型過載、蝕毒腐蝕與資料驅動建構子
+7. `ew_kinetics.gd` (`EWKinetics`, Tier 6)：三介質動勢 (`STRIKE`/`GUST`/`MAGNET`)、台階碰撞與高台穿甲墜傷 (`Drop Slam`)、冰油滑行、`apply_water_contact` 涉水接觸、`Overwatch` 延時觸發
+8. `ew_turn.gd` (`EWTurn`, Tier 7)：Beat 3 四步快照脈搏、Beat 4 依序敵勢結算、回合交界延後清理與增援裂隙結算 (`resolve_pending_spawns`)
+9. `ew_ai.gd` (`EWAI`, Tier 8)：Beat 1 霜寒/定身移動結算與高地射線／深淵／延時符／磁吸感知 Utility AI
+10. `ew_sim.gd` (`EWSim`, Tier 9)：嚴格 Beat FSM 守衛、穩定機器錯誤碼 `error_code`、FIFO 佇列排空、統一 1-Flux 速投觸媒、序列 8/7/6 指令派遣、湧現招式命名與 `preview_end_turn()`
+11. `ew_serializer.gd` (`EWSerializer`, Tier 10)：嚴格 Schema v5 無損 JSON 編解碼（相容 v3/v4）、結構化事件序列化 `serialize_events()`、緊湊狀態差異 `compute_state_diff()` 與 ASCII 棋盤輸出
+12. `ew_scenarios.gd` (`EWScenarios`, Tier 11)：自 `res://levels/builtin/*.json` 純資料載入全部 10 個官方戰役／試煉關卡＋共用宣告式建構輔助
+13. `ew_campaign.gd` (`EWCampaign`, Tier 12) & `ew_tutorial.gd` (`EWTutorial`, Tier 12)：4 關三大氣候遠征戰役、戰間封印物構築與 6 堂互動教學
+14. `ew_bot.gd` (`EWBot`, Tier 13)：6 軸策略多樣性基準評測與 `recommend_actions()` 戰術排序推演器
+15. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI、常駐 JSONL REPL 與 17 項編輯器 MCP 工具（配合 `tools/repo_check.py` 靜態驗證 DAG、可攜性、檔案行數預算與 MCP 對等性）
 
 ---
 

@@ -1,0 +1,241 @@
+{
+  "air": [],
+  "board": {
+    "ambient_temp": "TEMPERATE",
+    "beat": 1,
+    "flux": 1,
+    "game_status": "PLAYING",
+    "height": 8,
+    "law_rewrite_used": false,
+    "overwatch_used_this_turn": false,
+    "round": 1,
+    "sequence_rank": 8,
+    "status_reason": "",
+    "width": 8,
+    "wind": "CALM"
+  },
+  "bodies": [
+    {
+      "armor": 1,
+      "catalysts_left": 2,
+      "display_name": "卡爾·雷鑄士",
+      "faction": "HERO",
+      "hp": 7,
+      "id": "hero_kael",
+      "max_hp": 7,
+      "move_points": 3,
+      "pos": [
+        1,
+        3
+      ],
+      "preset": "STORM_FORGER",
+      "short_code": "雷",
+      "skills": [
+        "ARC_LANCE",
+        "RAIL_IMPULSE",
+        "IRON_SPIKE"
+      ],
+      "traits": [
+        "ORGANIC",
+        "METALLIC",
+        "CONDUCTIVE"
+      ],
+      "weight": "HEAVY"
+    },
+    {
+      "armor": 0,
+      "catalysts_left": 2,
+      "display_name": "索爾·焚風者",
+      "faction": "HERO",
+      "hp": 6,
+      "id": "hero_sol",
+      "max_hp": 6,
+      "move_points": 4,
+      "pos": [
+        3,
+        1
+      ],
+      "preset": "PYRO_GALE",
+      "short_code": "焚",
+      "skills": [
+        "CINDER_SURGE",
+        "GALE_SHIFT",
+        "OIL_CASK"
+      ],
+      "traits": [
+        "ORGANIC"
+      ],
+      "weight": "LIGHT"
+    },
+    {
+      "armor": 0,
+      "catalysts_left": 2,
+      "display_name": "維拉·霜蝕師",
+      "faction": "HERO",
+      "hp": 5,
+      "id": "hero_vela",
+      "max_hp": 5,
+      "move_points": 4,
+      "pos": [
+        5,
+        3
+      ],
+      "preset": "FROST_ALCHEMIST",
+      "short_code": "霜",
+      "skills": [
+        "RIME_SNAP",
+        "VITRIOL_VIAL",
+        "WATER_FLASK"
+      ],
+      "traits": [
+        "ORGANIC"
+      ],
+      "weight": "LIGHT"
+    },
+    {
+      "armor": 2,
+      "coating": "WET",
+      "coating_rounds": 2,
+      "death_payload": "METAL_HUSK",
+      "display_name": "鐵衛重騎士",
+      "faction": "ENEMY",
+      "hp": 7,
+      "id": "k1",
+      "max_hp": 7,
+      "move_points": 2,
+      "pos": [
+        3,
+        5
+      ],
+      "preset": "IRON_KNIGHT",
+      "short_code": "騎",
+      "traits": [
+        "ORGANIC",
+        "METALLIC",
+        "CONDUCTIVE"
+      ],
+      "weight": "HEAVY"
+    },
+    {
+      "armor": 2,
+      "death_payload": "METAL_HUSK",
+      "display_name": "鐵衛重騎士",
+      "faction": "ENEMY",
+      "hp": 7,
+      "id": "k2",
+      "max_hp": 7,
+      "move_points": 2,
+      "pos": [
+        4,
+        5
+      ],
+      "preset": "IRON_KNIGHT",
+      "short_code": "騎",
+      "traits": [
+        "ORGANIC",
+        "METALLIC",
+        "CONDUCTIVE"
+      ],
+      "weight": "HEAVY"
+    }
+  ],
+  "config": {
+    "blaze_flare_damage": 1,
+    "blaze_fuel": 2,
+    "blight_pulse_damage": 1,
+    "boss_stagger_immunity": 1,
+    "brittle_burst_damage": 2,
+    "brittle_duration": 2,
+    "burn_pulse_damage": 1,
+    "coating_duration": 2,
+    "collision_damage": 1,
+    "conductive_range": 4,
+    "drop_slam_damage": 1,
+    "flashover_damage": 2,
+    "flashover_force": 2,
+    "flashover_range": 4,
+    "heat_direct_damage": 1,
+    "ice_decay_pulses": 3,
+    "jolt_damage": 0,
+    "magnet_snap_range": 4,
+    "max_armor": 3,
+    "max_flux": 3,
+    "oil_flare_damage": 2,
+    "overload_damage": 2,
+    "overwatch_duration": 2,
+    "pit_fall_damage": 3,
+    "shard_wave_damage": 1,
+    "shard_wave_range": 2,
+    "smoke_lifespan": 2,
+    "spawn_block_damage": 1,
+    "vapor_lifespan": 3
+  },
+  "intents": [
+    {
+      "damage": 3,
+      "desc": "重盾斬擊 (↓ 3傷)",
+      "dir": "S",
+      "enemy_id": "k1",
+      "force": 1,
+      "kind": "MELEE_LINE",
+      "order": 1,
+      "range_tiles": 1,
+      "rel_offset": [
+        0,
+        0
+      ],
+      "target_pos": [
+        0,
+        0
+      ]
+    },
+    {
+      "damage": 3,
+      "desc": "重盾斬擊 (↓ 3傷)",
+      "dir": "S",
+      "enemy_id": "k2",
+      "force": 1,
+      "kind": "MELEE_LINE",
+      "order": 2,
+      "range_tiles": 1,
+      "rel_offset": [
+        0,
+        0
+      ],
+      "target_pos": [
+        0,
+        0
+      ]
+    }
+  ],
+  "meta": {
+    "hint": "步驟：① 卡爾『弧槍』打(3,3)積水 → ② 維拉『凝霜印』凍(3,3) → ③ 索爾走到(3,2)『近身推擊』(3,3)向南擊碎！",
+    "id": "puzzle_thunder_ice",
+    "max_rounds": 0,
+    "objective": "演示：積水充雷→結冰封印→索爾往南推擊碎冰，於(3,5)過載暈眩重騎1，同時將(4,5)重騎2向東震入深淵！",
+    "require_objective_alive": false,
+    "title": "試煉 1：封雷碎晶震淵"
+  },
+  "schema_version": 5,
+  "surfaces": [
+    {
+      "phase": 0,
+      "pos": [
+        3,
+        3
+      ],
+      "substance": "WATER"
+    }
+  ],
+  "terrain": [
+    {
+      "elevation": 0,
+      "kind": "PIT",
+      "material": "STONE",
+      "pos": [
+        5,
+        5
+      ]
+    }
+  ]
+}
