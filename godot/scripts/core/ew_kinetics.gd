@@ -68,10 +68,10 @@ static func apply_impulse(ctx: EWSimCtx, pos: Vector2i, dir: int, force: int, me
 					if nc.surface != null and nc.surface.substance == EWTypes.Substance.OIL and nc.surface.phase < 1:
 						nc.surface.phase = 1
 						nc.surface.fuel = EWState.get_effective_blaze_fuel(state)
-						ctx.emit("PHASE_SHIFT", {"pos": nxt, "text": "風助火勢"})
+						ctx.emit("PHASE_SHIFT", {"pos": nxt, "sfx_key": "fire", "substance": "OIL", "text": "風助火勢"})
 					elif nc.terrain.material == EWTypes.TerrainMaterial.WOOD and nc.terrain.kind != EWTypes.TerrainKind.PIT:
 						nc.terrain.burning_fuel = EWState.get_effective_blaze_fuel(state)
-						ctx.emit("PHASE_SHIFT", {"pos": nxt, "text": "風燃木構"})
+						ctx.emit("PHASE_SHIFT", {"pos": nxt, "sfx_key": "fire", "text": "風燃木構"})
 			var b := state.body_at(pos)
 			if b != null:
 				var is_light := EWState.get_effective_weight(b) == EWTypes.WeightClass.LIGHT
@@ -105,7 +105,7 @@ static func apply_impulse(ctx: EWSimCtx, pos: Vector2i, dir: int, force: int, me
 							var nsurf := state.cell_at(nxt).surface
 							if nb != null and nsurf != null and nsurf.substance == EWTypes.Substance.WATER and nsurf.phase == 0:
 								apply_water_contact(ctx, nb, nsurf, nxt)
-						ctx.emit("SURFACE", {"from": pos, "to": nxt, "text": "水浪推移"})
+						ctx.emit("SURFACE", {"from": pos, "to": nxt, "substance": "WATER", "sfx_key": "water", "text": "水浪推移"})
 			if (cell.terrain.durability > 0 or cell.terrain.temp_brittle_rounds > 0) and EWState.get_terrain_traits(cell.terrain).has("BRITTLE"):
 				EWMatter.destroy_terrain(ctx, pos)
 			if b != null:
@@ -154,7 +154,7 @@ static func _shatter_ice_surface(ctx: EWSimCtx, pos: Vector2i, dir: int) -> void
 		var vap := EWState.AirLayer.new()
 		vap.kind = EWTypes.AirKind.VAPOR
 		vap.blight = 1
-		vap.lifespan = state.config.smoke_lifespan
+		vap.lifespan = state.config.vapor_lifespan
 		EWMatter.place_air(ctx, hit_pos, vap)
 
 
@@ -230,7 +230,7 @@ static func push_body(ctx: EWSimCtx, body: EWState.BodyEntity, dir: int, force: 
 
 		# 5. Elevation Drop Slam (falling from High Ground 2 -> Low Ground 1!)
 		if ncell.terrain.elevation < cur_elev:
-			_resolve_drop_slam(ctx, body, next_pos)
+			resolve_drop_slam(ctx, body, next_pos)
 			if body.hp <= 0:
 				ctx.emit("PUSH", {"body_id": body.id, "from": origin, "to": next_pos, "trail": trail})
 				return
@@ -261,9 +261,9 @@ static func push_body(ctx: EWSimCtx, body: EWState.BodyEntity, dir: int, force: 
 	ctx.emit("PUSH", {"body_id": body.id, "from": origin, "to": body.pos, "trail": trail})
 
 
-static func _resolve_drop_slam(ctx: EWSimCtx, body: EWState.BodyEntity, pos: Vector2i) -> void:
+static func resolve_drop_slam(ctx: EWSimCtx, body: EWState.BodyEntity, pos: Vector2i) -> void:
 	ctx.award_reaction_flux("DROP_SLAM", pos, body.faction == EWTypes.Faction.ENEMY)
-	ctx.emit("DROP_SLAM", {"pos": pos, "body_id": body.id, "text": "高台墜撞！"})
+	ctx.emit("DROP_SLAM", {"pos": pos, "body_id": body.id, "sfx_key": "push", "text": "高台墜撞！"})
 	if ctx.state.config.drop_slam_damage > 0:
 		EWMatter.apply_damage(ctx, body, ctx.state.config.drop_slam_damage, true, "DROP_SLAM", false)
 	if body.hp > 0 and EWState.is_collision_brittle(body):
@@ -346,11 +346,18 @@ static func resolve_pit_fall(ctx: EWSimCtx, body: EWState.BodyEntity, safe_fallb
 				ctx.state.move_body_coord(body, rescue)
 	else:
 		var is_enemy := body.faction == EWTypes.Faction.ENEMY
+		var ghost_meta := {
+			"pos": pit_pos, "body_id": body.id, "name": body.display_name,
+			"short_code": body.short_code, "faction": body.faction, "archetype": body.archetype,
+			"is_objective": body.is_objective, "source": "PIT_FALL", "sfx_key": "push",
+		}
 		if is_enemy:
 			ctx.award_reaction_flux("PIT_KILL", pit_pos, true)
-			ctx.emit("PIT_KILL", {"pos": pit_pos, "body_id": body.id, "text": "墜入深淵！"})
+			ghost_meta["text"] = "墜入深淵！"
+			ctx.emit("PIT_KILL", ghost_meta)
 		else:
-			ctx.emit("DEATH", {"pos": pit_pos, "body_id": body.id, "name": body.display_name, "source": "PIT_FALL", "text": body.display_name + "墜淵！"})
+			ghost_meta["text"] = body.display_name + "墜淵！"
+			ctx.emit("DEATH", ghost_meta)
 		body.hp = 0
 		ctx.state.remove_body(body.id)
 

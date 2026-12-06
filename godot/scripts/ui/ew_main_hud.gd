@@ -101,21 +101,22 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 	top_h.add_child(lbl_logo)
 
 	main.btn_tutorial = add_bar_btn(
-		top_h, "📖 新手學院", "", false, true, EWTheme.COLOR_ACCENT_SUCCESS, false,
+		top_h, "📖 學院", "6 堂互動微戰役", false, true, EWTheme.COLOR_ACCENT_SUCCESS, false,
 		func() -> void: main.tutorial_ui.show_lesson_picker(main.tutorial_completed_map),
 		"BtnTutorial"
 	)
+	main.btn_tutorial.theme_type_variation = &"ButtonGhost"
 	main.btn_expedition = add_bar_btn(
-		top_h, "⚔ 遠征(4關)", "", false, true, EWTheme.COLOR_ACCENT_GOLD, false,
+		top_h, "⚔ 遠征", "開始四關連續遠征戰役 (序列 9→6)", false, true, EWTheme.COLOR_ACCENT_GOLD, false,
 		Callable(main, "start_expedition"),
 		"BtnExpedition"
 	)
 
 	main.scenario_opt = OptionButton.new()
 	main.scenario_opt.name = "ScenarioSelector"
-	EWTheme.configure_bounded_option(main.scenario_opt, 180.0)
+	EWTheme.configure_bounded_option(main.scenario_opt, 165.0)
 	main.scenario_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.scenario_opt.size_flags_stretch_ratio = 0.65
+	main.scenario_opt.size_flags_stretch_ratio = 0.55
 	main.call("_rebuild_scenario_dropdown")
 	main.scenario_opt.item_selected.connect(func(idx: int) -> void:
 		main.call("_exit_tutorial_mode")
@@ -124,8 +125,8 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 	)
 	top_h.add_child(main.scenario_opt)
 
-	add_bar_btn(
-		top_h, "重開本關", "", false, false, Color.WHITE, false,
+	var btn_rst := add_bar_btn(
+		top_h, "↺ 重開", "重新開始本關", false, false, Color.WHITE, false,
 		func() -> void:
 			if main.tutorial_active:
 				main.start_tutorial_lesson(main.tutorial_lesson_id)
@@ -135,6 +136,7 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 				main.call("_load_scenario", main.current_scenario_idx),
 		"BtnRestartStage"
 	)
+	btn_rst.theme_type_variation = &"ButtonGhost"
 
 	var spacer1 := Control.new()
 	spacer1.name = "TopSpacer"
@@ -144,7 +146,9 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 
 	main.btn_pulse_preview = Button.new()
 	main.btn_pulse_preview.name = "BtnPulsePreview"
-	main.btn_pulse_preview.text = "[P] 預覽脈搏"
+	main.btn_pulse_preview.text = "[P] 脈搏預覽"
+	main.btn_pulse_preview.tooltip_text = "開關 Beat 3 世界脈搏箭頭預覽 [P]"
+	main.btn_pulse_preview.theme_type_variation = &"ButtonGhost"
 	main.btn_pulse_preview.toggle_mode = true
 	main.btn_pulse_preview.toggled.connect(func(on: bool) -> void:
 		main.board_view.show_pulse_preview = on
@@ -157,16 +161,19 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 	top_h.add_child(main.btn_pulse_preview)
 
 	main.btn_codex = add_bar_btn(
-		top_h, "[H] 圖鑑", "", false, true, EWTheme.COLOR_ACCENT_CYAN, false,
+		top_h, "[H] 圖鑑", "開啟隨身物質與規則圖鑑 [H]", false, true, EWTheme.COLOR_ACCENT_CYAN, false,
 		func() -> void: main.tutorial_ui.toggle_codex(),
 		"BtnCodex"
 	)
+	main.btn_codex.theme_type_variation = &"ButtonGhost"
 
 	main.btn_sandbox = Button.new()
 	main.btn_sandbox.name = "BtnSandbox"
-	main.btn_sandbox.text = "[F2] 沙盒"
+	main.btn_sandbox.text = "✎"
+	main.btn_sandbox.tooltip_text = "開發者沙盒關卡編輯器 [F2]"
+	main.btn_sandbox.theme_type_variation = &"ButtonGhost"
 	main.btn_sandbox.toggle_mode = true
-	main.btn_sandbox.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	main.btn_sandbox.add_theme_color_override("font_color", EWTheme.COLOR_TEXT_MUTED)
 	main.btn_sandbox.toggled.connect(Callable(main, "_on_sandbox_toggled"))
 	top_h.add_child(main.btn_sandbox)
 
@@ -174,6 +181,7 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 	main.btn_mute.name = "BtnMute"
 	main.btn_mute.text = "🔊"
 	main.btn_mute.tooltip_text = "開關程序合成音效"
+	main.btn_mute.theme_type_variation = &"ButtonGhost"
 	main.btn_mute.toggle_mode = true
 	main.btn_mute.toggled.connect(func(off: bool) -> void:
 		if main.get("_syncing_chrome"):
@@ -189,11 +197,13 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 		Callable(main, "_toggle_fullscreen"),
 		"BtnFullscreen"
 	)
+	main.btn_fullscreen.theme_type_variation = &"ButtonGhost"
 	main.btn_settings = add_bar_btn(
 		top_h, "⚙", "顯示比例、介面縮放、音效與節奏設定", false, false, Color.WHITE, false,
 		func() -> void: main.settings.toggle_modal(),
 		"BtnSettings"
 	)
+	main.btn_settings.theme_type_variation = &"ButtonGhost"
 
 	# --- TOP ROW 2: TACTICAL TELEMETRY STRIP ---
 	var status_panel := PanelContainer.new()
@@ -244,7 +254,7 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 static func _build_left_sidebar(main: Control, mid_h: HBoxContainer) -> void:
 	var left_panel := PanelContainer.new()
 	left_panel.name = "LeftSidebar"
-	left_panel.custom_minimum_size = Vector2(276, 0)
+	left_panel.custom_minimum_size = Vector2(236, 0)
 	left_panel.clip_contents = true
 	mid_h.add_child(left_panel)
 	var left_v := VBoxContainer.new()
@@ -331,6 +341,7 @@ static func _build_center_board(main: Control, mid_h: HBoxContainer) -> VBoxCont
 	main.board_view.tile_clicked.connect(Callable(main, "_on_tile_clicked"))
 	main.board_view.tile_drag_aimed.connect(Callable(main, "_on_tile_drag_aimed"))
 	main.board_view.tile_drag_released.connect(Callable(main, "_on_tile_drag_released"))
+	main.board_view.aim_cycle_requested.connect(Callable(main, "_on_aim_cycle_requested"))
 	main.board_view.tile_drag_painted.connect(func(coord: Vector2i, btn_idx: int) -> void:
 		if main.sandbox_open and main.sandbox_editing:
 			main.sandbox_panel.apply_brush(coord, btn_idx)
@@ -408,7 +419,7 @@ static func _build_center_board(main: Control, mid_h: HBoxContainer) -> VBoxCont
 static func _build_right_sidebar(main: Control, mid_h: HBoxContainer) -> void:
 	main.right_panel = PanelContainer.new()
 	main.right_panel.name = "RightSidebar"
-	main.right_panel.custom_minimum_size = Vector2(304, 0)
+	main.right_panel.custom_minimum_size = Vector2(252, 0)
 	main.right_panel.clip_contents = true
 	mid_h.add_child(main.right_panel)
 	var right_v := VBoxContainer.new()
@@ -416,26 +427,45 @@ static func _build_right_sidebar(main: Control, mid_h: HBoxContainer) -> void:
 	right_v.add_theme_constant_override("separation", 5)
 	main.right_panel.add_child(right_v)
 
-	right_v.add_child(EWTheme.make_section_label("四層物質檢視器 (懸停格)"))
+	right_v.add_child(EWTheme.make_section_label("格點物質檢視"))
 	main.lbl_tile_info = RichTextLabel.new()
 	main.lbl_tile_info.name = "LblTileInfo"
-	EWTheme.configure_scrollable_rich_text(main.lbl_tile_info, 100.0, 1.25)
+	EWTheme.configure_scrollable_rich_text(main.lbl_tile_info, 120.0, 1.2)
 	right_v.add_child(main.lbl_tile_info)
 
 	right_v.add_child(HSeparator.new())
-	right_v.add_child(EWTheme.make_section_label("確定性未來預演", EWTheme.COLOR_ACCENT_GOLD))
+	right_v.add_child(EWTheme.make_section_label("未來預演 (含脈搏窺視)", EWTheme.COLOR_ACCENT_GOLD))
 	main.lbl_preview_info = RichTextLabel.new()
 	main.lbl_preview_info.name = "LblPreviewInfo"
-	EWTheme.configure_scrollable_rich_text(main.lbl_preview_info, 85.0, 1.0)
+	EWTheme.configure_scrollable_rich_text(main.lbl_preview_info, 110.0, 1.15)
 	right_v.add_child(main.lbl_preview_info)
 
 	right_v.add_child(HSeparator.new())
-	right_v.add_child(EWTheme.make_section_label("因果事件日誌"))
+	var log_hdr := HBoxContainer.new()
+	log_hdr.add_theme_constant_override("separation", 4)
+	right_v.add_child(log_hdr)
+	var lbl_log_t := EWTheme.make_section_label("因果日誌")
+	lbl_log_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	log_hdr.add_child(lbl_log_t)
+	var btn_log_toggle := Button.new()
+	btn_log_toggle.name = "BtnLogToggle"
+	btn_log_toggle.text = "展開 ▾"
+	btn_log_toggle.theme_type_variation = &"ButtonGhost"
+	btn_log_toggle.toggle_mode = true
+	btn_log_toggle.button_pressed = false
+	btn_log_toggle.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
+	log_hdr.add_child(btn_log_toggle)
+
 	main.log_box = RichTextLabel.new()
 	main.log_box.name = "LogBox"
-	EWTheme.configure_scrollable_rich_text(main.log_box, 100.0, 1.35)
+	EWTheme.configure_scrollable_rich_text(main.log_box, 100.0, 1.0)
 	main.log_box.scroll_following = true
+	main.log_box.visible = false
 	right_v.add_child(main.log_box)
+	btn_log_toggle.toggled.connect(func(on: bool) -> void:
+		main.log_box.visible = on
+		btn_log_toggle.text = "收合 ▴" if on else "展開 ▾"
+	)
 
 	main.sandbox_panel = SandboxPanel.new()
 	main.sandbox_panel.name = "SandboxPanel"
@@ -505,10 +535,10 @@ static func _build_bottom_deck(main: Control, root_vbox: VBoxContainer) -> void:
 
 	main.btn_end_turn = Button.new()
 	main.btn_end_turn.name = "BtnEndTurn"
-	main.btn_end_turn.text = "[Space] 結束回合 → 世界脈搏"
+	main.btn_end_turn.text = "[Space] 結束回合 → 脈搏"
 	main.btn_end_turn.tooltip_text = "懸停可預演本回合 Beat 3 世界脈搏＋Beat 4 敵勢結算完整結果"
-	main.btn_end_turn.custom_minimum_size = Vector2(210, 40)
-	main.btn_end_turn.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
+	main.btn_end_turn.theme_type_variation = &"ButtonEndTurn"
+	main.btn_end_turn.custom_minimum_size = Vector2(204, 40)
 	main.btn_end_turn.pressed.connect(Callable(main, "_on_end_turn"))
 	main.btn_end_turn.mouse_entered.connect(func() -> void:
 		main.end_turn_hovered = true
@@ -536,20 +566,28 @@ static func refresh_action_bar(main: Control) -> void:
 	var hero_ok := (tut_hero == "" or tut_hero == sel_id)
 	var locked: bool = main.is_animating or st.game_status != "PLAYING"
 
-	add_bar_btn(
-		main.action_bar, "[M] 移動 (%d格)" % EWQueries.get_body_move_budget(h), "",
+	var btn_mv := add_bar_btn(
+		main.action_bar, "[M] 移 %d" % EWQueries.get_body_move_budget(h),
+		"提示：平時也可直接點選棋盤上的淡藍格移動！",
 		locked or h.moved_this_turn, main.active_mode == "MOVE", Color(0.45, 0.92, 1.0),
 		hero_ok and tut_act == "MOVE" and main.active_mode != "MOVE",
 		func() -> void: main.call("_set_mode", "MOVE"),
 		"BtnActionMove"
 	)
-	add_bar_btn(
-		main.action_bar, "[F] 靈步 (1靈)", "",
+	if not (hero_ok and tut_act == "MOVE" and main.active_mode != "MOVE") and main.active_mode != "MOVE":
+		btn_mv.theme_type_variation = &"ButtonGhost"
+	var btn_fs := add_bar_btn(
+		main.action_bar, "[F] 靈步 ◆",
+		"消耗 1 靈能額外微調 1 格（移動後也可直接點選相鄰金框格！）",
 		locked or st.flux < 1, main.active_mode == "FLUX_SHIFT", Color(1.0, 0.88, 0.35),
 		hero_ok and tut_act == "FLUX_SHIFT" and main.active_mode != "FLUX_SHIFT",
 		func() -> void: main.call("_set_mode", "FLUX_SHIFT"),
 		"BtnActionFluxShift"
 	)
+	if not (hero_ok and tut_act == "FLUX_SHIFT" and main.active_mode != "FLUX_SHIFT") and main.active_mode != "FLUX_SHIFT":
+		btn_fs.theme_type_variation = &"ButtonGhost"
+
+	main.action_bar.add_child(VSeparator.new())
 
 	var skill_order: Array[String] = []
 	for s in h.skills:
@@ -568,42 +606,50 @@ static func refresh_action_bar(main: Control) -> void:
 		var is_cat: bool = sk["is_catalyst"]
 		var hk: String = hotkeys[i] if i < hotkeys.size() else ""
 		var label := (
-			"[%s] %s ×%d (1靈·免動)" % [hk, sk["name"].replace(" [速投·1靈]", ""), h.catalysts_left]
-			if is_cat else "[%s] %s (%s)" % [hk, sk["name"], sk["verb"]]
+			"[%s] %s ×%d ◆" % [hk, String(sk["name"]).replace(" [速投·1靈]", ""), h.catalysts_left]
+			if is_cat else "[%s] %s" % [hk, String(sk["name"])]
 		)
 		var can_use := not locked and (
 			h.catalysts_left > 0 and not h.catalyst_used_this_turn and st.flux >= 1
 			if is_cat else not h.acted_this_turn
 		)
 		var is_sel: bool = main.active_mode == "SKILL" and main.active_skill_id == sid
-		add_bar_btn(
-			main.action_bar, label, "%s\n%s" % [sk["desc"], sk["empower_desc"]], not can_use,
-			is_sel, sk["color"], hero_ok and want_sid == sid and not is_sel,
+		var glow: bool = hero_ok and want_sid == sid and not is_sel
+		var sb := add_bar_btn(
+			main.action_bar, label, "%s · %s\n%s" % [String(sk["verb"]), String(sk["desc"]), String(sk["empower_desc"])], not can_use,
+			is_sel, sk["color"], glow,
 			func() -> void: main.call("_set_mode", "SKILL", sid),
 			"BtnSkill_" + sid
 		)
+		if is_sel and not glow:
+			sb.theme_type_variation = &"ButtonActive"
 
 	if st.sequence_rank <= 7:
+		main.action_bar.add_child(VSeparator.new())
 		var ow_verb: int = int(EWTypes.HERO_OVERWATCH_VERB.get(h.archetype, EWTypes.Verb.SPARK))
-		add_bar_btn(
-			main.action_bar, "[T] 延時符·%s (1靈·免動)" % EWTypes.VERB_NAMES[ow_verb],
-			"序列7：消耗1靈能（不佔主行動、駐留2輪！），於指定格預埋[%s]符陣，敵方踏入、推入、增援現身或出手時即時攔截！" % EWTypes.VERB_NAMES[ow_verb],
+		var ow_glow: bool = hero_ok and tut_act == "OVERWATCH" and main.active_mode != "OVERWATCH"
+		var btn_ow := add_bar_btn(
+			main.action_bar, "[T] 延時·%s ◆" % EWTypes.VERB_NAMES[ow_verb],
+			"序列7：耗1靈免主行動（駐留2輪），敵方踏入、推入、增援現身或出手時即時攔截！",
 			locked or st.overwatch_used_this_turn or st.flux < 1,
-			main.active_mode == "OVERWATCH", Color(1.0, 0.88, 0.35),
-			hero_ok and tut_act == "OVERWATCH" and main.active_mode != "OVERWATCH",
+			main.active_mode == "OVERWATCH", Color(1.0, 0.90, 0.42), ow_glow,
 			func() -> void: main.call("_set_mode", "OVERWATCH"),
 			"BtnActionOverwatch"
 		)
+		if not ow_glow:
+			btn_ow.theme_type_variation = &"ButtonActive" if main.active_mode == "OVERWATCH" else &"ButtonSequence"
 	if st.sequence_rank <= 6:
-		add_bar_btn(
-			main.action_bar, "[L] 轉律 (1靈·4格)",
-			"序列6：每輪1次免主行動，耗1靈能於英雄4格內臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！",
+		var lw_glow: bool = tut_act == "REWRITE_LAW" and main.active_mode != "REWRITE_LAW"
+		var btn_lw := add_bar_btn(
+			main.action_bar, "[L] 轉律 ◆",
+			"序列6：每輪1次免主行動，耗1靈於英雄4格內臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！",
 			locked or st.law_rewrite_used or st.flux < 1,
-			main.active_mode == "REWRITE_LAW", Color(0.86, 0.56, 1.0),
-			tut_act == "REWRITE_LAW" and main.active_mode != "REWRITE_LAW",
+			main.active_mode == "REWRITE_LAW", Color(0.90, 0.66, 1.0), lw_glow,
 			func() -> void: main.call("_set_mode", "REWRITE_LAW"),
 			"BtnActionRewriteLaw"
 		)
+		if not lw_glow:
+			btn_lw.theme_type_variation = &"ButtonActive" if main.active_mode == "REWRITE_LAW" else &"ButtonSequence"
 	refresh_sub_bar(main, tut_act)
 
 
@@ -645,9 +691,10 @@ static func refresh_sub_bar(main: Control, tut_act: String) -> void:
 			)
 			main.dir_bar.add_child(main.btn_empower)
 
-		if main.active_skill_id == "RAIL_IMPULSE":
+		var dmode := EWQueries.skill_dir_mode(main.active_skill_id, main.empower_on)
+		if dmode == "AXIS_SIGN":
 			add_bar_btn(
-				main.dir_bar, "磁引：" + ("推遠(斥)" if main.magnet_push_mode else "拉近(吸)") + " [可拖曳/右鍵]",
+				main.dir_bar, "磁引：" + ("推遠(斥)" if main.magnet_push_mode else "拉近(吸)") + " [拖曳/滾輪/Tab]",
 				"同軸已磁化目標：隔空推／拉3格；近戰1格未磁化目標：充雷並擊退2格", false, false, Color.WHITE, false,
 				func() -> void:
 					main.magnet_push_mode = not main.magnet_push_mode
@@ -655,10 +702,10 @@ static func refresh_sub_bar(main: Control, tut_act: String) -> void:
 					main.call("_update_hover_preview"),
 				"BtnMagnetMode"
 			)
-		elif EWQueries.skill_needs_dir(main.active_skill_id, main.empower_on):
+		elif dmode == "CARDINAL":
 			main.board_view.hovered_aim_dir = main.chosen_dir
 			var lbl_d := Label.new()
-			lbl_d.text = "方向 [按住拖曳/右鍵]："
+			lbl_d.text = "方向 [拖曳/滾輪/Tab]："
 			lbl_d.add_theme_font_size_override("font_size", 12)
 			main.dir_bar.add_child(lbl_d)
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
@@ -666,6 +713,7 @@ static func refresh_sub_bar(main: Control, tut_act: String) -> void:
 					main.dir_bar, EWTypes.DIR_ARROWS[d], "", false, main.chosen_dir == d, Color(1.0, 0.9, 0.35), false,
 					func() -> void:
 						main.chosen_dir = d
+						main.set("_manual_dir_locked", true)
 						main.board_view.hovered_aim_dir = main.chosen_dir
 						main.call("_refresh_action_bar")
 						main.call("_update_hover_preview"),
@@ -673,14 +721,14 @@ static func refresh_sub_bar(main: Control, tut_act: String) -> void:
 				)
 
 		var lbl_sd := Label.new()
-		lbl_sd.text = "  " + sk["desc"]
+		lbl_sd.text = "  " + String(sk["desc"])
 		EWTheme.configure_clipped_label(lbl_sd, true)
 		lbl_sd.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 		lbl_sd.add_theme_color_override("font_color", EWTheme.COLOR_TEXT_SUBTLE)
 		main.dir_bar.add_child(lbl_sd)
 	else:
 		var lbl_tip := Label.new()
-		lbl_tip.text = "懸停預演確定性未來；方向技可於目標格「按住拖曳」指定方向，右鍵旋轉或取消。"
+		lbl_tip.text = "直接點擊淡藍格移動（移後點金框靈步 -1◆）；雙擊技能鍵或 [Shift] 增幅；右鍵永遠取消。"
 		EWTheme.configure_clipped_label(lbl_tip, true)
 		lbl_tip.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 		lbl_tip.add_theme_color_override("font_color", EWTheme.COLOR_TEXT_MUTED)

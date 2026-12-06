@@ -40,8 +40,12 @@ func start_new(seed_offset: int = -1) -> EWState:
 	else:
 		run_counter = _load_run_counter() + 1
 		_save_run_counter(run_counter)
-	hero_hp = {"hero_kael": 7, "hero_vela": 5, "hero_sol": 6}
-	hero_relics = {"hero_kael": [], "hero_vela": [], "hero_sol": []}
+	hero_hp = {}
+	hero_relics = {}
+	for hdef: Dictionary in EWTypes.HEROES.values():
+		var hid: String = String(hdef["id"])
+		hero_hp[hid] = int(hdef["hp"])
+		hero_relics[hid] = []
 	return build_current_stage_state()
 
 
@@ -141,7 +145,8 @@ func advance_after_victory(won_state: EWState, chosen_relic_id: String, recipien
 	var claiming_relic := chosen_relic_id != "" and EWTypes.RELICS.has(chosen_relic_id) and hero_relics.has(recipient_hero_id)
 	var heal_amt := 2 if claiming_relic else 3
 	var revive_hp := 3 if claiming_relic else 4
-	for hid in ["hero_kael", "hero_vela", "hero_sol"]:
+	for hdef: Dictionary in EWTypes.HEROES.values():
+		var hid: String = String(hdef["id"])
 		if won_state.bodies.has(hid):
 			var hb: EWState.BodyEntity = won_state.bodies[hid]
 			hero_hp[hid] = mini(hb.max_hp, maxi(revive_hp, hb.hp + heal_amt))

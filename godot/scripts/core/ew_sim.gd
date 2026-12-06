@@ -111,16 +111,59 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 
 
 static func _make_result(ctx: EWSimCtx, valid: bool, error: String, error_code: String = "") -> Dictionary:
+	var primary_chain := _detect_chain_name(ctx.major_tags)
+	var parts := _collect_chain_parts(ctx.major_tags)
+	var axes: Array[String] = []
+	for fk in ctx.resonance_axes.keys():
+		axes.append(String(fk))
+	axes.sort()
+	var summary := primary_chain
+	if axes.size() >= 2 and primary_chain != "":
+		summary = "%s · %dx 共鳴" % [primary_chain.trim_suffix("！"), axes.size()]
+	elif parts.size() >= 3 and primary_chain != "":
+		summary = "%s × %s" % [primary_chain.trim_suffix("！"), parts[parts.size() - 1]]
 	return {
 		"state": ctx.state,
 		"events": ctx.events,
 		"flux_earned": ctx.flux_earned,
-		"chain_name": _detect_chain_name(ctx.major_tags),
+		"chain_name": primary_chain,
+		"chain_parts": parts,
+		"chain_summary": summary,
+		"resonance_axes": axes,
+		"flux_overcharged": ctx.flux_overcharged,
 		"major_tags": ctx.major_tags.duplicate(),
 		"valid": valid,
 		"error": error,
 		"error_code": "" if valid else error_code,
 	}
+
+
+static func _collect_chain_parts(tags: Dictionary) -> Array[String]:
+	const TAG_LABELS: Array = [
+		["SHARD_UNSEAL_SPARK", "封雷碎晶"],
+		["MAGNET_SNAP", "磁極相吸"],
+		["FLASHOVER", "炭煙閃爆"],
+		["OVERLOAD", "雷網過載"],
+		["DROP_SLAM", "高台墜撞"],
+		["BRITTLE_BURST", "碎甲爆發"],
+		["PIT_KILL", "墜淵秒殺"],
+		["FRIENDLY_FIRE", "借刀殺人"],
+		["CHANNEL_BREAK", "逆電斷招"],
+		["OVERWATCH_HIT", "延時斷陣"],
+		["SPAWN_BLOCK", "堵門鎮壓"],
+		["CONDENSE_SPARK", "落雷驟雨"],
+		["CONDENSE_BLIGHT", "天降瘴雨"],
+		["WAX_ROOT", "凝脂鎖敵"],
+		["OIL_FLARE", "油火爆燃"],
+		["THERMAL_SHOCK", "急冷熱震"],
+		["BLIGHT_OVERDOSE", "劇毒蝕衰"],
+		["FREEZE", "活體冰雕"],
+	]
+	var out: Array[String] = []
+	for pair: Array in TAG_LABELS:
+		if tags.has(pair[0]):
+			out.append(String(pair[1]))
+	return out
 
 
 static func preview_end_turn(orig_state: EWState) -> Dictionary:
@@ -231,7 +274,7 @@ static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Arra
 			if prev_cell.surface != null and prev_cell.surface.substance == EWTypes.Substance.WATER and prev_cell.surface.phase == 0:
 				prev_cell.surface.phase = -1
 				prev_cell.surface.ice_decay_pulses = EWState.get_effective_ice_decay(state)
-				ctx.emit("PHASE_SHIFT", {"pos": prev_pos, "text": "晶靴結冰"})
+				ctx.emit("PHASE_SHIFT", {"pos": prev_pos, "sfx_key": "frost", "substance": "WATER", "text": "晶靴結冰"})
 		EWKinetics.apply_step_on_tile(ctx, b, step_pos)
 		EWKinetics.drain_queue(ctx)
 		if not state.bodies.has(b.id) or b.hp <= 0 or b.stunned or b.frozen or b.rooted:
@@ -266,7 +309,7 @@ static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -
 		if prev_cell.surface != null and prev_cell.surface.substance == EWTypes.Substance.WATER and prev_cell.surface.phase == 0:
 			prev_cell.surface.phase = -1
 			prev_cell.surface.ice_decay_pulses = EWState.get_effective_ice_decay(state)
-			ctx.emit("PHASE_SHIFT", {"pos": origin, "text": "晶靴結冰"})
+			ctx.emit("PHASE_SHIFT", {"pos": origin, "sfx_key": "frost", "substance": "WATER", "text": "晶靴結冰"})
 	EWKinetics.apply_step_on_tile(ctx, b, target)
 	EWKinetics.drain_queue(ctx)
 	ctx.emit("MOVE", {"body_id": b.id, "from": origin, "to": b.pos, "text": "靈步"})
@@ -502,7 +545,7 @@ static func _exec_skill(
 				tiles.append(p2)
 			for tpos in tiles:
 				EWMatter.splash_liquid(ctx, tpos, EWTypes.Substance.WATER, spread_dir)
-				ctx.emit("SURFACE", {"pos": tpos, "text": "潑水"})
+				ctx.emit("SURFACE", {"pos": tpos, "substance": "WATER", "sfx_key": "water", "text": "潑水"})
 
 		"CINDER_SURGE":
 			EWMatter.apply_thermal(ctx, target, +1)
@@ -544,7 +587,7 @@ static func _exec_skill(
 				tiles.append(p2)
 			for tpos in tiles:
 				EWMatter.splash_liquid(ctx, tpos, EWTypes.Substance.OIL, spread_dir)
-				ctx.emit("SURFACE", {"pos": tpos, "text": "覆油"})
+				ctx.emit("SURFACE", {"pos": tpos, "substance": "OIL", "sfx_key": "water", "text": "覆油"})
 
 	EWKinetics.drain_queue(ctx)
 	ctx.active_actor_id = ""

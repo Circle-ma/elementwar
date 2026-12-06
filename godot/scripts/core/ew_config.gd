@@ -166,8 +166,9 @@ func compute_hash_str() -> String:
 static func _all_keys() -> Array[String]:
 	var keys: Array[String] = []
 	for spec in PARAM_SPECS:
-		keys.append(spec["key"])
-	for extra in ["max_armor", "shard_wave_damage", "blaze_flare_damage", "spawn_block_damage"]:
-		if not keys.has(extra):
-			keys.append(extra)
+		keys.append(String(spec["key"]))
+	for spec in EXTRA_SPECS:
+		var k: String = String(spec["key"])
+		if not keys.has(k):
+			keys.append(k)
 	return keys

@@ -194,7 +194,7 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 			if ws != null and ws.substance == EWTypes.Substance.WATER and ws.phase == 0:
 				ws.phase = -1
 				ws.ice_decay_pulses = EWState.get_effective_ice_decay(state)
-				ctx.emit("PHASE_SHIFT", {"pos": wp, "text": "寒潮結冰"})
+				ctx.emit("PHASE_SHIFT", {"pos": wp, "sfx_key": "frost", "substance": "WATER", "text": "寒潮結冰"})
 	elif state.ambient_temp == EWTypes.AmbientTemp.ARID:
 		for wp in standing_water:
 			var wc := state.cell_at(wp)
@@ -204,8 +204,8 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 				var sp_w := wc.surface.spark
 				var bl_w := wc.surface.blight
 				wc.surface = null
-				EWMatter._emit_vapor(ctx, wp, sp_w, bl_w)
-				ctx.emit("PHASE_SHIFT", {"pos": wp, "text": "燥熱蒸發成霧"})
+				EWMatter.emit_vapor(ctx, wp, sp_w, bl_w)
+				ctx.emit("PHASE_SHIFT", {"pos": wp, "sfx_key": "water", "substance": "WATER", "text": "燥熱蒸發成霧"})
 
 	if state.ambient_temp != EWTypes.AmbientTemp.FROST:
 		var melt_step := 2 if state.ambient_temp == EWTypes.AmbientTemp.ARID else 1
@@ -219,7 +219,8 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 						var sp := s.spark
 						s.phase = 0
 						s.spark = 0
-						ctx.emit("PHASE_SHIFT", {"pos": p, "text": "燥熱融冰" if melt_step > 1 else "冰面自然融解"})
+						var mtxt := "燥熱融冰" if melt_step > 1 else "冰面自然融解"
+						ctx.emit("PHASE_SHIFT", {"pos": p, "sfx_key": "water", "substance": "WATER", "text": mtxt})
 						if sp == 1:
 							EWMatter.trigger_overload(ctx, p, true)
 	EWKinetics.drain_queue(ctx)
@@ -294,7 +295,7 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 						EWKinetics.resolve_pit_fall(ctx, enemy, nxt - dv)
 						break
 					if state.cell_at(nxt).terrain.elevation < cur_elev:
-						EWKinetics._resolve_drop_slam(ctx, enemy, nxt)
+						EWKinetics.resolve_drop_slam(ctx, enemy, nxt)
 						if enemy.hp <= 0:
 							break
 					if EWKinetics.check_overwatch_trigger(ctx, enemy, nxt):
@@ -338,8 +339,9 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 
 			EWTypes.IntentKind.CHANNEL_ARC:
 				# Discharge stored Beat-1 charge along conductive network (never self-overloads!)
+				var arc_edges := EWQueries.collect_conductive_edges(state, enemy.pos, state.config.conductive_range)
 				enemy.spark = 0
-				ctx.emit("SPARK_CHARGE", {"pos": enemy.pos, "tiles": tiles, "text": "蓄雷放電！"})
+				ctx.emit("SPARK_CHARGE", {"pos": enemy.pos, "tiles": tiles, "edges": arc_edges, "sfx_key": "spark", "text": "蓄雷放電！"})
 				for tpos in tiles:
 					var tc := state.cell_at(tpos)
 					if tc.surface != null and EWState.get_surface_traits(tc.surface).has("CONDUCTIVE"):

@@ -1,0 +1,562 @@
+class_name EWBoardFX
+extends RefCounted
+
+## ELEMENT WARS - Causal Timeline FX, Hitstop, Delayed Directional Shake,
+## Ghost Corpses, Procedural Vector Particles & De-Overlapped Combat Floaters.
+
+var hitstop_timer: float = 0.0
+var shake_enabled: bool = true
+var shake_timer: float = 0.0
+var shake_duration: float = 0.22
+var shake_strength: float = 0.0
+var shake_dir: Vector2 = Vector2.ZERO
+var shake_queue: Array[Dictionary] = []
+
+var visual_offsets: Dictionary = {} # body_id -> { "offset": Vector2, "delay": float }
+var body_flashes: Dictionary = {} # body_id -> { "life": float, "max_life": float, "delay": float, "color": Color, "pop": float }
+var ghost_bodies: Array[Dictionary] = [] # killed units visible until fatal frame delay triggers shatter/pit-spiral
+var particles: Array[Dictionary] = []
+var ambient_particles: Array[Dictionary] = []
+var floaters: Array[Dictionary] = []
+var fx_bolts: Array[Dictionary] = []
+var fx_rings: Array[Dictionary] = []
+
+
+func clear() -> void:
+	hitstop_timer = 0.0
+	shake_timer = 0.0
+	shake_strength = 0.0
+	shake_dir = Vector2.ZERO
+	shake_queue.clear()
+	visual_offsets.clear()
+	body_flashes.clear()
+	ghost_bodies.clear()
+	particles.clear()
+	floaters.clear()
+	fx_bolts.clear()
+	fx_rings.clear()
+
+
+func has_active_fx() -> bool:
+	return (
+		hitstop_timer > 0.0 or shake_timer > 0.0 or not shake_queue.is_empty() or
+		not visual_offsets.is_empty() or not body_flashes.is_empty() or
+		not ghost_bodies.is_empty() or not particles.is_empty() or
+		not floaters.is_empty() or not fx_bolts.is_empty() or not fx_rings.is_empty()
+	)
+
+
+func trigger_shake(strength: float = 6.0, duration: float = 0.22, dir: Vector2 = Vector2.ZERO, delay: float = 0.0) -> void:
+	if not shake_enabled:
+		return
+	if delay > 0.005:
+		shake_queue.append({"delay": delay, "strength": strength, "duration": duration, "dir": dir})
+		return
+	shake_strength = maxf(shake_strength, strength)
+	shake_timer = maxf(shake_timer, duration)
+	shake_duration = maxf(0.08, maxf(shake_duration, duration))
+	if dir.length_squared() > 0.01:
+		shake_dir = dir.normalized()
+
+
+func compute_shake_offset(anim_time: float) -> Vector2:
+	if not shake_enabled or shake_timer <= 0.0:
+		return Vector2.ZERO
+	var k := clampf(shake_timer / maxf(0.08, shake_duration), 0.0, 1.0)
+	var decay := k * k
+	var osc := Vector2(sin(anim_time * 74.0), cos(anim_time * 61.0)) * shake_strength * decay
+	if shake_dir.length_squared() > 0.01:
+		osc += shake_dir * sin(anim_time * 52.0) * shake_strength * 0.45 * decay
+	return osc
+
+
+func tick(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void:
+	if hitstop_timer > 0.0:
+		hitstop_timer = maxf(0.0, hitstop_timer - delta)
+		if shake_timer > 0.0:
+			shake_timer = maxf(0.0, shake_timer - delta * 0.5)
+		return
+
+	if shake_timer > 0.0:
+		shake_timer = maxf(0.0, shake_timer - delta)
+		if shake_timer <= 0.0:
+			shake_strength = 0.0
+			shake_dir = Vector2.ZERO
+
+	for i in range(shake_queue.size() - 1, -1, -1):
+		shake_queue[i]["delay"] = float(shake_queue[i]["delay"]) - delta
+		if float(shake_queue[i]["delay"]) <= 0.0:
+			var sq: Dictionary = shake_queue[i]
+			shake_queue.remove_at(i)
+			trigger_shake(float(sq["strength"]), float(sq["duration"]), sq["dir"] as Vector2, 0.0)
+
+	for bid in visual_offsets.keys():
+		var raw_v: Variant = visual_offsets[bid]
+		if raw_v is Dictionary:
+			var vd: Dictionary = raw_v
+			var dly: float = float(vd.get("delay", 0.0))
+			if dly > 0.0:
+				vd["delay"] = maxf(0.0, dly - delta)
+				continue
+			var off: Vector2 = vd.get("offset", Vector2.ZERO)
+			off = off.lerp(Vector2.ZERO, clampf(delta * 18.0, 0.0, 1.0))
+			if off.length() < 0.7:
+				visual_offsets.erase(bid)
+			else:
+				vd["offset"] = off
+		elif raw_v is Vector2:
+			var off2: Vector2 = (raw_v as Vector2).lerp(Vector2.ZERO, clampf(delta * 18.0, 0.0, 1.0))
+			if off2.length() < 0.7:
+				visual_offsets.erase(bid)
+			else:
+				visual_offsets[bid] = off2
+
+	for bid in body_flashes.keys():
+		var bf: Dictionary = body_flashes[bid]
+		var dly: float = float(bf.get("delay", 0.0))
+		if dly > 0.0:
+			bf["delay"] = maxf(0.0, dly - delta)
+			continue
+		bf["life"] = float(bf["life"]) - delta
+		if float(bf["life"]) <= 0.0:
+			body_flashes.erase(bid)
+
+	for i in range(ghost_bodies.size() - 1, -1, -1):
+		var gb: Dictionary = ghost_bodies[i]
+		var dly: float = float(gb.get("delay", 0.0))
+		if dly > 0.0:
+			gb["delay"] = maxf(0.0, dly - delta)
+			continue
+		if not bool(gb.get("burst_done", false)):
+			gb["burst_done"] = true
+			var bcol: Color = gb.get("burst_color", Color(1.0, 0.45, 0.35))
+			spawn_burst(gb["pos_px"] as Vector2, bcol, 14 if not bool(gb.get("pit_fall", false)) else 8, 120.0)
+			if bool(gb.get("hitstop", false)):
+				hitstop_timer = maxf(hitstop_timer, 0.042)
+		gb["life"] = float(gb["life"]) - delta
+		if float(gb["life"]) <= 0.0:
+			ghost_bodies.remove_at(i)
+
+	for i in range(particles.size() - 1, -1, -1):
+		var pt: Dictionary = particles[i]
+		var dly: float = float(pt.get("delay", 0.0))
+		if dly > 0.0:
+			pt["delay"] = maxf(0.0, dly - delta)
+			continue
+		pt["life"] = float(pt["life"]) - delta
+		if float(pt["life"]) <= 0.0:
+			particles.remove_at(i)
+			continue
+		var vel: Vector2 = pt["vel"]
+		vel *= pow(0.18, delta)
+		vel.y += float(pt.get("gravity", 40.0)) * delta
+		pt["vel"] = vel
+		pt["pos"] = (pt["pos"] as Vector2) + vel * delta
+
+	for i in range(floaters.size() - 1, -1, -1):
+		if float(floaters[i].get("delay", 0.0)) > 0.0:
+			floaters[i]["delay"] = maxf(0.0, float(floaters[i]["delay"]) - delta)
+			continue
+		floaters[i]["life"] = float(floaters[i]["life"]) - delta
+		floaters[i]["pos_px"] = (floaters[i]["pos_px"] as Vector2) + Vector2(0, -24.0 * delta)
+		if float(floaters[i]["life"]) <= 0.0:
+			floaters.remove_at(i)
+
+	for i in range(fx_bolts.size() - 1, -1, -1):
+		if float(fx_bolts[i].get("delay", 0.0)) > 0.0:
+			fx_bolts[i]["delay"] = maxf(0.0, float(fx_bolts[i]["delay"]) - delta)
+			continue
+		fx_bolts[i]["life"] = float(fx_bolts[i]["life"]) - delta
+		if float(fx_bolts[i]["life"]) <= 0.0:
+			fx_bolts.remove_at(i)
+
+	for i in range(fx_rings.size() - 1, -1, -1):
+		if float(fx_rings[i].get("delay", 0.0)) > 0.0:
+			fx_rings[i]["delay"] = maxf(0.0, float(fx_rings[i]["delay"]) - delta)
+			continue
+		fx_rings[i]["life"] = float(fx_rings[i]["life"]) - delta
+		if float(fx_rings[i]["life"]) <= 0.0:
+			fx_rings.remove_at(i)
+
+	_tick_ambient_particles(delta, board_rect, ambient_temp, wind)
+
+
+func _tick_ambient_particles(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void:
+	if board_rect.size.x < 10.0 or ambient_temp == EWTypes.AmbientTemp.TEMPERATE:
+		ambient_particles.clear()
+		return
+	var target_count := 16
+	var wv := Vector2(EWTypes.dir_vec(wind)) * 22.0 if wind != EWTypes.Dir.NONE else Vector2.ZERO
+	while ambient_particles.size() < target_count:
+		var is_frost := ambient_temp == EWTypes.AmbientTemp.FROST
+		ambient_particles.append({
+			"pos": board_rect.position + Vector2(randf() * board_rect.size.x, randf() * board_rect.size.y),
+			"vel": (Vector2(randf_range(-8, 8), randf_range(12, 26)) if is_frost else Vector2(randf_range(-10, 10), randf_range(-28, -12))),
+			"sz": randf_range(1.6, 3.0) if is_frost else randf_range(1.5, 2.7),
+			"alpha": randf_range(0.22, 0.50),
+			"phase": randf() * TAU,
+		})
+	for ap: Dictionary in ambient_particles:
+		var p: Vector2 = (ap["pos"] as Vector2) + ((ap["vel"] as Vector2) + wv) * delta
+		if p.x < board_rect.position.x:
+			p.x += board_rect.size.x
+		elif p.x > board_rect.end.x:
+			p.x -= board_rect.size.x
+		if p.y < board_rect.position.y:
+			p.y += board_rect.size.y
+		elif p.y > board_rect.end.y:
+			p.y -= board_rect.size.y
+		ap["pos"] = p
+		ap["phase"] = float(ap["phase"]) + delta * 3.0
+
+
+func spawn_burst(center: Vector2, col: Color, count: int, speed: float, delay: float = 0.0, gravity: float = 45.0) -> void:
+	for i in range(count):
+		var ang := (TAU * float(i) / float(maxi(1, count))) + randf_range(-0.28, 0.28)
+		var spd := speed * randf_range(0.45, 1.18)
+		particles.append({
+			"pos": center + Vector2(cos(ang), sin(ang)) * randf_range(2.0, 6.0),
+			"vel": Vector2(cos(ang), sin(ang)) * spd,
+			"color": col.lightened(randf_range(-0.08, 0.24)),
+			"size": randf_range(2.2, 4.8),
+			"life": randf_range(0.24, 0.48),
+			"max_life": 0.48,
+			"delay": delay,
+			"gravity": gravity,
+		})
+
+
+func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center_fn: Callable) -> void:
+	if state == null:
+		return
+	var cascade_delay := 0.0
+	var enemy_acts_seen := 0
+	var tile_slots: Dictionary = {} # Vector2i -> int for de-overlapped vertical stacking!
+
+	for ev in events:
+		var et: String = String(ev.get("type", ""))
+		match et:
+			"ENEMY_ACT":
+				if enemy_acts_seen > 0:
+					cascade_delay = minf(0.72, cascade_delay + 0.14)
+				enemy_acts_seen += 1
+				var ep: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(ep):
+					add_ring(tile_center_fn.call(ep), Color(1.0, 0.36, 0.38), tile_size * 0.78, 0.30, cascade_delay)
+			"MOVE", "PUSH", "MAGNET_SNAP":
+				var bid: String = String(ev.get("body_id", ""))
+				var fp: Vector2i = ev.get("from", Vector2i(-1, -1))
+				var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
+				if bid != "" and state.in_bounds(fp) and state.in_bounds(tp) and fp != tp:
+					var fp_px: Vector2 = tile_center_fn.call(fp)
+					var tp_px: Vector2 = tile_center_fn.call(tp)
+					var seg_off := fp_px - tp_px
+					if visual_offsets.has(bid) and visual_offsets[bid] is Dictionary:
+						visual_offsets[bid]["offset"] = (visual_offsets[bid]["offset"] as Vector2) + seg_off
+					else:
+						visual_offsets[bid] = {"offset": seg_off, "delay": cascade_delay}
+					if et == "PUSH":
+						spawn_burst(fp_px, Color(0.85, 0.88, 0.94, 0.8), 4, 58.0, cascade_delay, 0.0)
+				if et == "MAGNET_SNAP" and state.in_bounds(fp) and state.in_bounds(tp):
+					var m_from: Vector2 = tile_center_fn.call(fp)
+					var m_to: Vector2 = tile_center_fn.call(tp)
+					add_bolt(m_from, m_to, Color(0.42, 0.90, 1.0), 4.0, 0.48, cascade_delay)
+					add_floater(tp, tile_center_fn.call(tp), "磁極相吸!", Color(0.55, 0.95, 1.0), cascade_delay, tile_slots)
+					spawn_burst(m_to, Color(0.45, 0.92, 1.0), 10, 110.0, cascade_delay)
+					trigger_shake(8.5, 0.24, m_to - m_from, cascade_delay)
+					if cascade_delay <= 0.01:
+						hitstop_timer = maxf(hitstop_timer, 0.038)
+					cascade_delay = minf(0.75, cascade_delay + 0.08)
+			"DAMAGE":
+				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				var bid: String = String(ev.get("body_id", ""))
+				if bid != "":
+					body_flashes[bid] = {
+						"life": 0.14, "max_life": 0.14, "delay": cascade_delay,
+						"color": Color(1.0, 0.96, 0.86), "pop": 0.16,
+					}
+				if state.in_bounds(p):
+					var is_pierce := bool(ev.get("pierce", false))
+					var col := Color(1.0, 0.92, 0.30) if is_pierce else Color(1.0, 0.45, 0.38)
+					add_floater(p, tile_center_fn.call(p), String(ev.get("text", "")), col, cascade_delay, tile_slots)
+					spawn_burst(tile_center_fn.call(p), col, 6, 82.0, cascade_delay)
+			"DEATH", "PIT_KILL", "SHATTER":
+				var dp: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(dp):
+					var is_pit := (et == "PIT_KILL" or String(ev.get("source", "")) == "PIT_FALL")
+					var sc: String = String(ev.get("short_code", ""))
+					var dp_px: Vector2 = tile_center_fn.call(dp)
+					if sc != "":
+						var bcol := Color(0.58, 0.92, 1.0) if et == "SHATTER" else Color(1.0, 0.38, 0.34)
+						ghost_bodies.append({
+							"pos_px": dp_px,
+							"short_code": sc,
+							"faction": int(ev.get("faction", EWTypes.Faction.ENEMY)),
+							"archetype": String(ev.get("archetype", "")),
+							"delay": cascade_delay,
+							"life": 0.26 if is_pit else 0.14,
+							"max_life": 0.26 if is_pit else 0.14,
+							"pit_fall": is_pit,
+							"burst_color": bcol,
+							"burst_done": false,
+							"hitstop": et == "PIT_KILL",
+						})
+					if et == "PIT_KILL":
+						add_ring(dp_px, Color(1.0, 0.30, 0.42), tile_size * 0.95, 0.36, cascade_delay)
+						add_floater(dp, dp_px, "墜淵秒殺!", Color(1.0, 0.38, 0.44), cascade_delay, tile_slots)
+						trigger_shake(7.0, 0.22, Vector2.DOWN, cascade_delay)
+						cascade_delay = minf(0.75, cascade_delay + 0.08)
+					elif et == "SHATTER":
+						spawn_burst(dp_px, Color(0.70, 0.96, 1.0), 10, 105.0, cascade_delay)
+			"OVERLOAD":
+				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				var edges: Array = ev.get("edges", [])
+				if not edges.is_empty():
+					for pair: Array in edges:
+						if pair.size() == 2:
+							add_bolt(tile_center_fn.call(pair[0]), tile_center_fn.call(pair[1]), Color(1.0, 0.94, 0.32), 3.6, 0.48, cascade_delay)
+				else:
+					for t in ev.get("tiles", []):
+						if t is Vector2i and t != org:
+							add_bolt(tile_center_fn.call(org), tile_center_fn.call(t), Color(1.0, 0.94, 0.32), 3.4, 0.48, cascade_delay)
+				if state.in_bounds(org):
+					var opx: Vector2 = tile_center_fn.call(org)
+					add_ring(opx, Color(1.0, 0.94, 0.34), tile_size * 1.45, 0.42, cascade_delay)
+					spawn_burst(opx, Color(1.0, 0.92, 0.30), 14, 130.0, cascade_delay, 10.0)
+					add_floater(org, opx, "⚡ 過載震爆!", Color(1.0, 0.95, 0.38), cascade_delay, tile_slots)
+				trigger_shake(8.5, 0.25, Vector2.ZERO, cascade_delay)
+				if cascade_delay <= 0.01:
+					hitstop_timer = maxf(hitstop_timer, 0.044)
+				cascade_delay = minf(0.75, cascade_delay + 0.09)
+			"FLASHOVER":
+				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				for t in ev.get("tiles", []):
+					if t is Vector2i and state.in_bounds(t):
+						var tpx: Vector2 = tile_center_fn.call(t)
+						add_ring(tpx, Color(1.0, 0.48, 0.14), tile_size * 1.22, 0.44, cascade_delay)
+						spawn_burst(tpx, Color(1.0, 0.56, 0.16), 7, 118.0, cascade_delay, -18.0)
+				if state.in_bounds(org):
+					add_floater(org, tile_center_fn.call(org), "💥 炭煙閃爆!", Color(1.0, 0.66, 0.24), cascade_delay, tile_slots)
+				trigger_shake(9.5, 0.28, Vector2.ZERO, cascade_delay)
+				if cascade_delay <= 0.01:
+					hitstop_timer = maxf(hitstop_timer, 0.048)
+				cascade_delay = minf(0.75, cascade_delay + 0.09)
+			"SPARK_CHARGE":
+				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				var edges: Array = ev.get("edges", [])
+				if not edges.is_empty():
+					for pair: Array in edges:
+						if pair.size() == 2:
+							add_bolt(tile_center_fn.call(pair[0]), tile_center_fn.call(pair[1]), Color(0.45, 0.90, 1.0), 2.3, 0.34, cascade_delay)
+				else:
+					for t in ev.get("tiles", []):
+						if t is Vector2i and t != org:
+							add_bolt(tile_center_fn.call(org), tile_center_fn.call(t), Color(0.45, 0.90, 1.0), 2.2, 0.34, cascade_delay)
+			"SHARD_WAVE":
+				var sf: Vector2i = ev.get("from", Vector2i.ZERO)
+				var st_p: Vector2i = ev.get("to", Vector2i.ZERO)
+				var fpx: Vector2 = tile_center_fn.call(sf)
+				var tpx: Vector2 = tile_center_fn.call(st_p)
+				add_bolt(fpx, tpx, Color(0.72, 0.96, 1.0), 4.0, 0.42, cascade_delay)
+				spawn_burst(tpx, Color(0.76, 0.98, 1.0), 10, 110.0, cascade_delay)
+				add_floater(st_p, tpx, "冰晶飛濺!", Color(0.72, 0.97, 1.0), cascade_delay, tile_slots)
+				trigger_shake(6.0, 0.19, tpx - fpx, cascade_delay)
+				cascade_delay = minf(0.75, cascade_delay + 0.08)
+			"BRITTLE_BURST":
+				var bp: Vector2i = ev.get("pos", Vector2i.ZERO)
+				var bpx: Vector2 = tile_center_fn.call(bp)
+				add_ring(bpx, Color(1.0, 0.48, 0.74), tile_size * 0.96, 0.34, cascade_delay)
+				spawn_burst(bpx, Color(1.0, 0.56, 0.82), 11, 120.0, cascade_delay)
+				add_floater(bp, bpx, "碎甲爆發!", Color(1.0, 0.56, 0.80), cascade_delay, tile_slots)
+				trigger_shake(7.2, 0.21, Vector2.ZERO, cascade_delay)
+				cascade_delay = minf(0.75, cascade_delay + 0.08)
+			"DROP_SLAM":
+				var dp: Vector2i = ev.get("pos", Vector2i.ZERO)
+				var dpx: Vector2 = tile_center_fn.call(dp)
+				add_ring(dpx, Color(0.98, 0.76, 0.36), tile_size * 0.94, 0.34, cascade_delay)
+				spawn_burst(dpx, Color(0.92, 0.78, 0.52), 9, 98.0, cascade_delay, 25.0)
+				add_floater(dp, dpx, "高台墜撞!", Color(1.0, 0.82, 0.42), cascade_delay, tile_slots)
+				trigger_shake(6.5, 0.20, Vector2.DOWN, cascade_delay)
+				cascade_delay = minf(0.75, cascade_delay + 0.07)
+			"RESONANCE_CHAIN":
+				var rp: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(rp):
+					var rpx: Vector2 = tile_center_fn.call(rp)
+					add_ring(rpx, Color(1.0, 0.88, 0.35), tile_size * 1.35, 0.50, cascade_delay)
+					spawn_burst(rpx, Color(1.0, 0.92, 0.45), 12, 95.0, cascade_delay, -25.0)
+					add_floater(rp, rpx, String(ev.get("text", "✦ 雙軸共鳴！")), Color(1.0, 0.94, 0.45), cascade_delay, tile_slots)
+			"OVERWATCH_TRIGGER":
+				var op: Vector2i = ev.get("pos", Vector2i.ZERO)
+				var opx: Vector2 = tile_center_fn.call(op)
+				add_ring(opx, Color(1.0, 0.88, 0.35), tile_size * 1.12, 0.40, cascade_delay)
+				add_floater(op, opx, String(ev.get("text", "延時觸發!")), Color(1.0, 0.92, 0.45), cascade_delay, tile_slots)
+				trigger_shake(5.8, 0.18, Vector2.ZERO, cascade_delay)
+				cascade_delay = minf(0.75, cascade_delay + 0.08)
+			"SPAWN_BLOCK", "SPAWN", "SPAWN_TELEGRAPH":
+				var sp_p: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(sp_p):
+					var scol := Color(1.0, 0.86, 0.32) if et == "SPAWN_BLOCK" else Color(0.95, 0.32, 0.58)
+					var spx: Vector2 = tile_center_fn.call(sp_p)
+					add_ring(spx, scol, tile_size * 1.05, 0.40, cascade_delay)
+					add_floater(sp_p, spx, String(ev.get("text", "")), scol, cascade_delay, tile_slots)
+					if et == "SPAWN_BLOCK":
+						trigger_shake(5.5, 0.17, Vector2.ZERO, cascade_delay)
+						cascade_delay = minf(0.75, cascade_delay + 0.07)
+			"PHASE_SHIFT", "STATUS", "FIRE_SPREAD", "FLUX_GAIN", "FLUX_OVERCHARGE", "INTENT_CANCEL", "OVERWATCH_SET", "LAW_REWRITE":
+				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				var txt: String = String(ev.get("text", ""))
+				if txt != "" and state.in_bounds(p):
+					var col := Color(0.84, 0.95, 1.0)
+					if et in ["FLUX_GAIN", "FLUX_OVERCHARGE"]:
+						col = Color(1.0, 0.88, 0.38)
+					elif String(ev.get("sfx_key", "")) == "fire" or et == "FIRE_SPREAD":
+						col = Color(1.0, 0.68, 0.35)
+					elif String(ev.get("sfx_key", "")) == "frost":
+						col = Color(0.68, 0.96, 1.0)
+					elif String(ev.get("sfx_key", "")) == "blight":
+						col = Color(0.66, 0.98, 0.46)
+					add_floater(p, tile_center_fn.call(p), txt, col, cascade_delay, tile_slots)
+
+
+func add_floater(coord: Vector2i, center_px: Vector2, text: String, col: Color, delay: float, tile_slots: Dictionary) -> void:
+	var slot := int(tile_slots.get(coord, 0))
+	tile_slots[coord] = slot + 1
+	var y_stack := -10.0 - float(slot) * 18.0
+	floaters.append({
+		"pos_px": center_px + Vector2(0.0, y_stack),
+		"text": text,
+		"color": col,
+		"delay": delay,
+		"life": 1.12,
+		"max_life": 1.12,
+	})
+
+
+func add_bolt(from_px: Vector2, to_px: Vector2, col: Color, w: float, dur: float, delay: float = 0.0) -> void:
+	fx_bolts.append({
+		"from_px": from_px,
+		"to_px": to_px,
+		"color": col,
+		"width": w,
+		"delay": delay,
+		"life": dur,
+		"max_life": dur,
+	})
+
+
+func add_ring(center_px: Vector2, col: Color, max_r: float, dur: float, delay: float = 0.0) -> void:
+	fx_rings.append({
+		"center_px": center_px,
+		"color": col,
+		"max_r": max_r,
+		"delay": delay,
+		"life": dur,
+		"max_life": dur,
+	})
+
+
+func get_visual_offset(body_id: String) -> Vector2:
+	if not visual_offsets.has(body_id):
+		return Vector2.ZERO
+	var raw_v: Variant = visual_offsets[body_id]
+	if raw_v is Dictionary:
+		return raw_v.get("offset", Vector2.ZERO)
+	if raw_v is Vector2:
+		return raw_v
+	return Vector2.ZERO
+
+
+func get_flash_alpha(body_id: String) -> float:
+	if not body_flashes.has(body_id):
+		return 0.0
+	var bf: Dictionary = body_flashes[body_id]
+	if float(bf.get("delay", 0.0)) > 0.0:
+		return 0.0
+	return clampf(float(bf["life"]) / maxf(0.01, float(bf["max_life"])), 0.0, 1.0)
+
+
+func get_scale_pop(body_id: String) -> float:
+	var a := get_flash_alpha(body_id)
+	if a <= 0.0:
+		return 1.0
+	return 1.0 + sin(a * PI) * float(body_flashes[body_id].get("pop", 0.14))
+
+
+func draw_ambient(canvas: CanvasItem, ambient_temp: int) -> void:
+	if ambient_particles.is_empty():
+		return
+	var is_frost := ambient_temp == EWTypes.AmbientTemp.FROST
+	for ap: Dictionary in ambient_particles:
+		var a := float(ap["alpha"]) * (0.7 + 0.3 * sin(float(ap["phase"])))
+		var col := Color(0.82, 0.96, 1.0, a) if is_frost else Color(1.0, 0.56, 0.20, a)
+		canvas.draw_circle(ap["pos"] as Vector2, float(ap["sz"]), col)
+
+
+func draw_ghosts(canvas: CanvasItem, font: Font, tile_size: float) -> void:
+	for gb: Dictionary in ghost_bodies:
+		var waiting := float(gb.get("delay", 0.0)) > 0.0
+		var k := 1.0 if waiting else clampf(float(gb["life"]) / maxf(0.01, float(gb["max_life"])), 0.0, 1.0)
+		var scale_f := (0.2 + 0.8 * k) if (bool(gb.get("pit_fall", false)) and not waiting) else (1.0 if waiting else 1.0 + (1.0 - k) * 0.25)
+		var rad := tile_size * 0.32 * scale_f
+		var center: Vector2 = gb["pos_px"]
+		var faction := int(gb.get("faction", EWTypes.Faction.ENEMY))
+		var col := Color(0.72, 0.18, 0.24, k) if faction == EWTypes.Faction.ENEMY else Color(0.55, 0.65, 0.78, k)
+		if not waiting and not bool(gb.get("pit_fall", false)):
+			col = col.lerp(Color(1.0, 0.96, 0.92, k), 0.7)
+		var sides := 4 if faction == EWTypes.Faction.ENEMY else 6
+		var pts := PackedVector2Array()
+		var rot := (1.0 - k) * 3.8 if (bool(gb.get("pit_fall", false)) and not waiting) else 0.0
+		for i in range(sides):
+			var ang := (TAU * float(i) / float(sides)) - PI * 0.5 + rot
+			pts.append(center + Vector2(cos(ang), sin(ang)) * rad)
+		canvas.draw_colored_polygon(pts, col)
+		var fsz := maxi(10, int(roundf(16.0 * scale_f)))
+		canvas.draw_string(font, center + Vector2(-fsz * 0.5, fsz * 0.35), String(gb["short_code"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(1, 1, 1, k))
+
+
+func draw_overlays(canvas: CanvasItem, font: Font) -> void:
+	for ring: Dictionary in fx_rings:
+		if float(ring.get("delay", 0.0)) > 0.0:
+			continue
+		var k: float = clampf(float(ring["life"]) / float(ring["max_life"]), 0.0, 1.0)
+		var col: Color = ring["color"]
+		var rad := float(ring["max_r"]) * (1.0 - k * 0.72)
+		canvas.draw_arc(ring["center_px"] as Vector2, rad, 0, TAU, 32, Color(col.r, col.g, col.b, k), 3.2 * k + 1.0)
+		canvas.draw_arc(ring["center_px"] as Vector2, rad * 0.72, 0, TAU, 24, Color(1, 1, 1, k * 0.45), 1.4 * k + 0.5)
+
+	for bolt: Dictionary in fx_bolts:
+		if float(bolt.get("delay", 0.0)) > 0.0:
+			continue
+		var k: float = clampf(float(bolt["life"]) / float(bolt["max_life"]), 0.0, 1.0)
+		var col: Color = bolt["color"]
+		var p1: Vector2 = bolt["from_px"]
+		var p2: Vector2 = bolt["to_px"]
+		var m1 := p1.lerp(p2, 0.33) + Vector2(randf_range(-6, 6), randf_range(-6, 6))
+		var m2 := p1.lerp(p2, 0.67) + Vector2(randf_range(-6, 6), randf_range(-6, 6))
+		var poly := PackedVector2Array([p1, m1, m2, p2])
+		canvas.draw_polyline(poly, Color(col.r, col.g, col.b, k * 0.38), float(bolt["width"]) * 2.1, true)
+		canvas.draw_polyline(poly, Color(col.r, col.g, col.b, k), float(bolt["width"]), true)
+		canvas.draw_polyline(poly, Color(1.0, 1.0, 1.0, k * 0.72), maxf(1.0, float(bolt["width"]) * 0.38), true)
+
+	for pt: Dictionary in particles:
+		if float(pt.get("delay", 0.0)) > 0.0:
+			continue
+		var k: float = clampf(float(pt["life"]) / float(pt["max_life"]), 0.0, 1.0)
+		var col: Color = pt["color"]
+		col.a *= k
+		var sz := float(pt["size"]) * (0.4 + 0.6 * k)
+		canvas.draw_rect(Rect2((pt["pos"] as Vector2) - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), col, true)
+
+	for fl: Dictionary in floaters:
+		if float(fl.get("delay", 0.0)) > 0.0:
+			continue
+		var k: float = clampf(float(fl["life"]) / float(fl["max_life"]), 0.0, 1.0)
+		var alpha := minf(1.0, k * 2.2)
+		var txt: String = String(fl["text"])
+		var col: Color = fl["color"]
+		col.a = alpha
+		var t_sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var pos: Vector2 = (fl["pos_px"] as Vector2) - Vector2(t_sz.x * 0.5, 0.0)
+		var pill := Rect2(pos + Vector2(-5, -12), Vector2(t_sz.x + 10, 16))
+		canvas.draw_rect(pill, Color(0.04, 0.05, 0.09, alpha * 0.78), true)
+		canvas.draw_string(font, pos + Vector2(0, 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)

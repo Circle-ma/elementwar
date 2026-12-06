@@ -306,6 +306,21 @@ func _run_all() -> void:
 	main.call("_on_undo")
 	_assert(bv.fx_rings.is_empty() and bv.floaters.is_empty(), "UI: Undo clears transient BoardView FX arrays")
 
+	# 7b2. Frictionless Controls: Smart direct-click move in IDLE + Right-click ALWAYS cancels + Tab rotates direction
+	main.call("_set_mode", "SKILL", "WATER_FLASK")
+	var d_before: int = int(main.get("chosen_dir"))
+	main.call("_on_aim_cycle_requested", 1)
+	_assert(int(main.get("chosen_dir")) != d_before, "UI: Mouse-wheel/Tab cycles directional aim")
+	main.call("_on_tile_clicked", Vector2i(2, 5), MOUSE_BUTTON_RIGHT)
+	_assert(String(main.get("active_mode")) == "IDLE", "UI: Right-click always cancels back to IDLE even on directional skill")
+	main.selected_hero_id = "hero_kael"
+	main.call("_set_mode", "IDLE")
+	var smart_keys: Array = bv.smart_reachable_tiles.keys()
+	_assert(not smart_keys.is_empty(), "UI: IDLE mode exposes subtle smart_reachable_tiles for direct-click move")
+	main.call("_on_tile_clicked", smart_keys[0], MOUSE_BUTTON_LEFT)
+	_assert(main.state.bodies["hero_kael"].moved_this_turn, "UI: Direct-click in IDLE moved hero without pressing [M]")
+	main.call("_on_undo")
+
 	# 7c. Team-Wide [L] Law Rewrite works from any living hero & Expedition Defeat offers Restart Expedition!
 	main.call("start_expedition")
 	await process_frame

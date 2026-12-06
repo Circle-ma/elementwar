@@ -47,29 +47,48 @@ static func build_theme(font: Font) -> Theme:
 	th.default_font = font
 	th.default_font_size = FONT_BODY
 
-	# Base PanelContainer (HUD Chrome)
-	var panel_sb := _make_box(Color(0.085, 0.102, 0.142, 0.96), Color(0.24, 0.28, 0.38), 1, 6, 8)
+	# Base PanelContainer (Refined Dark Occult Obsidian Chrome)
+	var panel_sb := _make_box(Color(0.072, 0.086, 0.122, 0.96), Color(0.24, 0.27, 0.36, 0.85), 1, 8, 8)
 	th.set_stylebox("panel", "PanelContainer", panel_sb)
 
 	# PanelContainer Type Variations
-	_register_panel_var(th, "PanelStrip", _make_box(Color(0.072, 0.088, 0.128, 0.96), Color(0.22, 0.27, 0.38), 1, 6, 6, 10))
-	_register_panel_var(th, "PanelModal", _make_box(Color(0.065, 0.085, 0.135, 0.98), Color(0.95, 0.78, 0.35), 2, 10, 16))
-	_register_panel_var(th, "PanelModalInfo", _make_box(Color(0.06, 0.08, 0.125, 0.98), Color(0.45, 0.82, 1.0), 2, 10, 16))
-	_register_panel_var(th, "PanelModalSuccess", _make_box(Color(0.065, 0.09, 0.14, 0.98), Color(0.45, 0.95, 0.62), 2, 10, 18))
-	_register_panel_var(th, "PanelCoach", _make_box(Color(0.08, 0.11, 0.17, 0.98), Color(0.96, 0.80, 0.32), 2, 7, 8))
-	_register_panel_var(th, "PanelBanner", _make_box(Color(0.12, 0.08, 0.04, 0.95), Color(1.0, 0.84, 0.30), 2, 8, 10, 16))
+	_register_panel_var(th, "PanelStrip", _make_box(Color(0.058, 0.070, 0.104, 0.96), Color(0.25, 0.28, 0.38, 0.80), 1, 7, 5, 10))
+	_register_panel_var(th, "PanelModal", _make_box(Color(0.060, 0.078, 0.126, 0.98), Color(0.95, 0.78, 0.35), 2, 10, 16))
+	_register_panel_var(th, "PanelModalInfo", _make_box(Color(0.055, 0.075, 0.120, 0.98), Color(0.45, 0.82, 1.0), 2, 10, 16))
+	_register_panel_var(th, "PanelModalSuccess", _make_box(Color(0.060, 0.088, 0.135, 0.98), Color(0.45, 0.95, 0.62), 2, 10, 18))
+	_register_panel_var(th, "PanelCoach", _make_box(Color(0.075, 0.105, 0.165, 0.98), Color(0.96, 0.80, 0.32), 2, 8, 8))
+	_register_panel_var(th, "PanelBanner", _make_box(Color(0.14, 0.09, 0.03, 0.96), Color(1.0, 0.86, 0.32), 2, 10, 10, 20))
 
 	# Base Button states
-	var btn_norm := _make_box(Color(0.14, 0.17, 0.23), Color(0.32, 0.38, 0.48), 1, 5, 5, 8)
-	var btn_hov := _make_box(Color(0.20, 0.25, 0.34), Color(0.85, 0.72, 0.42), 1, 5, 5, 8)
-	var btn_press := _make_box(Color(0.28, 0.34, 0.46), Color(1.0, 0.85, 0.45), 1, 5, 5, 8)
-	var btn_dis := _make_box(Color(0.09, 0.10, 0.13), Color(0.18, 0.20, 0.25), 1, 5, 5, 8)
-	var btn_focus := _make_box(Color(0.14, 0.17, 0.23, 0.0), Color(0.85, 0.72, 0.42, 0.65), 1, 5, 5, 8)
+	var btn_norm := _make_box(Color(0.125, 0.152, 0.212), Color(0.30, 0.36, 0.47), 1, 6, 5, 9)
+	var btn_hov := _make_box(Color(0.185, 0.232, 0.322), Color(0.92, 0.78, 0.44), 1, 6, 5, 9)
+	var btn_press := _make_box(Color(0.26, 0.32, 0.44), Color(1.0, 0.88, 0.46), 1, 6, 5, 9)
+	var btn_dis := _make_box(Color(0.082, 0.092, 0.122), Color(0.17, 0.19, 0.24), 1, 6, 5, 9)
+	var btn_focus := _make_box(Color(0.125, 0.152, 0.212, 0.0), Color(0.85, 0.72, 0.42, 0.65), 1, 6, 5, 9)
 	th.set_stylebox("normal", "Button", btn_norm)
 	th.set_stylebox("hover", "Button", btn_hov)
 	th.set_stylebox("pressed", "Button", btn_press)
 	th.set_stylebox("disabled", "Button", btn_dis)
 	th.set_stylebox("focus", "Button", btn_focus)
+
+	# Sleek Primary End-Turn Button
+	th.set_type_variation("ButtonEndTurn", "Button")
+	th.set_stylebox("normal", "ButtonEndTurn", _make_box(Color(0.19, 0.15, 0.07), Color(0.92, 0.76, 0.34), 2, 7, 6, 12))
+	th.set_stylebox("hover", "ButtonEndTurn", _make_box(Color(0.28, 0.22, 0.09), Color(1.0, 0.90, 0.46), 2, 7, 6, 12))
+	th.set_stylebox("pressed", "ButtonEndTurn", _make_box(Color(0.34, 0.26, 0.10), Color(1.0, 0.95, 0.62), 2, 7, 6, 12))
+	th.set_color("font_color", "ButtonEndTurn", COLOR_ACCENT_GOLD)
+
+	# Sequence Trump Button (Occult Violet)
+	th.set_type_variation("ButtonSequence", "Button")
+	th.set_stylebox("normal", "ButtonSequence", _make_box(Color(0.16, 0.11, 0.24), Color(0.68, 0.46, 0.94), 1, 6, 5, 9))
+	th.set_stylebox("hover", "ButtonSequence", _make_box(Color(0.24, 0.16, 0.36), Color(0.88, 0.68, 1.0), 2, 6, 5, 9))
+	th.set_stylebox("disabled", "ButtonSequence", btn_dis)
+
+	# Muted Utility Button (Top Chrome)
+	th.set_type_variation("ButtonGhost", "Button")
+	th.set_stylebox("normal", "ButtonGhost", _make_box(Color(0.095, 0.115, 0.162), Color(0.22, 0.26, 0.35), 1, 5, 4, 7))
+	th.set_stylebox("hover", "ButtonGhost", _make_box(Color(0.155, 0.190, 0.265), Color(0.60, 0.70, 0.86), 1, 5, 4, 7))
+	th.set_stylebox("pressed", "ButtonGhost", _make_box(Color(0.18, 0.26, 0.36), Color(0.48, 0.88, 1.0), 1, 5, 4, 7))
 
 	# Tutorial Highlight Button Variation (no text mutation / no width jitter)
 	th.set_type_variation("ButtonTutorialGlow", "Button")

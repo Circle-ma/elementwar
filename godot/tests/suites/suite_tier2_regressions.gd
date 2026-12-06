@@ -9,6 +9,7 @@ static func get_test_names() -> Array[String]:
 		"test_v5_first_principles_upgrades",
 		"test_adversarial_exploit_regressions",
 		"test_v5_1_deep_mechanics_and_loop_fixes",
+		"test_dual_core_audit_upgrades",
 	]
 
 
@@ -535,3 +536,75 @@ static func test_v5_1_deep_mechanics_and_loop_fixes(t: EWTestCtx) -> void:
 			boss_prev = EWQueries.compute_intent_preview(st_boss, it_b)
 	t.check((boss_prev.get("pull_targets", []) as Array).size() >= 1,
 		"Fix9(Boss Preview): BOSS_MAGNET_SLAM exposes axial metallic pull_targets honestly!")
+
+
+static func test_dual_core_audit_upgrades(t: EWTestCtx) -> void:
+	# 1. aqueduct_trial canonical sequence_rank matches [遠征·序9] label
+	var aq := EWScenarios.build("aqueduct_trial")
+	t.check(aq.sequence_rank == 9, "Audit1(Rank): aqueduct_trial starts at sequence_rank=9 matching UI tag")
+
+	# 2. compute_hash() hashes full wave_schedule contents, not merely array length
+	var ha := t.mk_st(5, 5); var hb := t.mk_st(5, 5)
+	ha.wave_schedule = [{"round": 2, "spawns": [{"pos": Vector2i(1, 1), "archetype": "ARSONIST", "id": "a", "hp": 4}]}]
+	hb.wave_schedule = [{"round": 2, "spawns": [{"pos": Vector2i(3, 3), "archetype": "SNIPER", "id": "b", "hp": 4}]}]
+	t.check(ha.compute_hash() != hb.compute_hash(), "Audit2(Hash): compute_hash() distinguishes differing wave_schedule contents")
+
+	# 3. Shattered blighted ice releases vapor with vapor_lifespan (not smoke_lifespan)
+	var sv := t.mk_st(6, 5); sv.config.vapor_lifespan = 5; sv.config.smoke_lifespan = 1
+	EWScenarios._put_ice(sv, Vector2i(2, 2))
+	sv.cell_at(Vector2i(2, 2)).surface.blight = 1
+	sv.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	sv.add_body(EWScenarios._make_knight("e_keep", Vector2i(5, 4), 7))
+	var sv2: EWState = EWSim.simulate(sv, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})["state"]
+	var v_air := sv2.cell_at(Vector2i(4, 2)).air
+	t.check(v_air != null and v_air.kind == EWTypes.AirKind.VAPOR and v_air.lifespan == 5,
+		"Audit3(VaporLifespan): Blighted shard wave vapor uses vapor_lifespan (5), not smoke_lifespan (1)")
+
+	# 4. Dry FROST lays 1-pulse Thin Ice allowing immediate heavy-unit slide shove!
+	var sf := t.mk_st(7, 5)
+	sf.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	sf.add_body(EWScenarios._make_sol(Vector2i(2, 2)))
+	sf.add_body(EWScenarios._make_knight("k_ice", Vector2i(3, 2), 7))
+	var rf := EWSim.simulate(sf, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 2)})
+	var sf_surf := (rf["state"] as EWState).cell_at(Vector2i(3, 2)).surface
+	t.check(sf_surf != null and EWState.is_sealed_surface(sf_surf) and sf_surf.ice_decay_pulses == 1,
+		"Audit4(ThinFrost): Dry RIME_SNAP creates 1-pulse thin ICE beneath target")
+	var sf2: EWState = EWSim.simulate(rf["state"], {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 2)})["state"]
+	t.check(sf2.bodies["k_ice"].pos.x > 3, "Audit4(ThinFrost): Heavy knight immediately slides when shoved off thin ICE!")
+
+	# 5. Multi-axis Resonance Chain awards +2 Flux total on 2+ distinct enemy reaction axes in Beat 2
+	var sr := EWScenarios.build("puzzle_flashover")
+	sr.flux = 0
+	var rr := EWSim.simulate(sr, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(5, 3)})
+	t.check(int(rr["flux_earned"]) == 2 and (rr["resonance_axes"] as Array).size() >= 2,
+		"Audit5(Resonance): Flashover + Pit Kill chains 2 axes and grants +2 Resonance Flux (got %d)" % int(rr["flux_earned"]))
+	t.check(String(rr["chain_summary"]).contains("共鳴"), "Audit5(Resonance): chain_summary highlights multi-axis resonance")
+
+	# 6. Orthogonal conductive edges & read-only AI origin_override preview
+	var se := t.mk_st(6, 5)
+	EWScenarios._put_water(se, Vector2i(1, 2)); EWScenarios._put_water(se, Vector2i(2, 2))
+	EWScenarios._put_water(se, Vector2i(2, 3)); EWScenarios._set_wall(se, Vector2i(1, 3))
+	var edges := EWQueries.collect_conductive_edges(se, Vector2i(1, 2), 4)
+	var all_ortho := edges.size() == 2
+	for pair: Array in edges:
+		if EWTypes.manhattan(pair[0] as Vector2i, pair[1] as Vector2i) != 1:
+			all_ortho = false
+	t.check(all_ortho, "Audit6(ArcEdges): collect_conductive_edges emits strictly orthogonal BFS edges")
+
+	var h_before := aq.compute_hash()
+	var it0: EWState.EnemyIntent = aq.intents[0]
+	var orig_p: Vector2i = (aq.bodies[it0.enemy_id] as EWState.BodyEntity).pos
+	var virt_prev := EWQueries.compute_intent_preview(aq, it0, Vector2i(0, 0))
+	t.check(virt_prev.has("active") and aq.bodies[it0.enemy_id].pos == orig_p and aq.compute_hash() == h_before,
+		"Audit7(ReadOnlyAI): compute_intent_preview(origin_override) leaves state hash untouched")
+
+	# 7. Typed sfx_key / substance emitted on catalyst splashes (zero CJK substring parsing needed)
+	var sc := t.mk_st(6, 5); sc.flux = 2
+	sc.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
+	sc.add_body(EWScenarios._make_knight("e_c", Vector2i(5, 4), 7))
+	var rc := EWSim.simulate(sc, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "OIL_CASK", "target": Vector2i(2, 2), "dir": EWTypes.Dir.E})
+	var has_oil_sub := false
+	for ev: Dictionary in rc["events"]:
+		if String(ev.get("type", "")) == "SURFACE" and String(ev.get("substance", "")) == "OIL" and String(ev.get("sfx_key", "")) != "":
+			has_oil_sub = true
+	t.check(has_oil_sub, "Audit8(TypedEvents): OIL_CASK SURFACE emits typed substance=OIL and sfx_key")

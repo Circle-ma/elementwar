@@ -30,6 +30,7 @@ var active_mode: String = "IDLE" # IDLE, MOVE, FLUX_SHIFT, SKILL, OVERWATCH, REW
 var active_skill_id: String = ""
 var empower_on: bool = false
 var chosen_dir: int = EWTypes.Dir.E
+var _manual_dir_locked: bool = false
 var chosen_law_kind: int = EWTypes.LawKind.CONDUCTIVE
 var magnet_push_mode: bool = false
 var end_turn_hovered: bool = false
@@ -252,7 +253,14 @@ func _exit_tutorial_mode() -> void:
 func _apply_tut_btn_glow(btn: Button, active: bool) -> void:
 	if btn == null:
 		return
-	btn.theme_type_variation = &"ButtonTutorialGlow" if active else &""
+	if active:
+		btn.theme_type_variation = &"ButtonTutorialGlow"
+	elif btn == btn_end_turn:
+		btn.theme_type_variation = &"ButtonEndTurn"
+	elif btn == btn_pulse_preview:
+		btn.theme_type_variation = &"ButtonGhost"
+	else:
+		btn.theme_type_variation = &""
 
 
 func _get_active_tutorial_step() -> Dictionary:
@@ -448,6 +456,7 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 func _set_mode(mode: String, skill_id: String = "") -> void:
 	active_mode = mode
 	active_skill_id = skill_id
+	_manual_dir_locked = false
 	if mode != "SKILL":
 		empower_on = false
 	board_view.active_mode = active_mode
@@ -456,6 +465,7 @@ func _set_mode(mode: String, skill_id: String = "") -> void:
 	board_view.hovered_aim_dir = chosen_dir
 	board_view.preview_result = {}
 	board_view.preview_cmd = {}
+	board_view.secondary_pulse_result = {}
 	_recompute_highlights()
 	_refresh_action_bar()
 	_sync_tutorial_board_and_controls()
@@ -464,6 +474,8 @@ func _set_mode(mode: String, skill_id: String = "") -> void:
 
 func _recompute_highlights() -> void:
 	board_view.reachable_tiles = {}
+	board_view.smart_reachable_tiles = {}
+	board_view.smart_flux_tiles = []
 	board_view.valid_targets = []
 	if state == null:
 		return
@@ -473,7 +485,17 @@ func _recompute_highlights() -> void:
 	if selected_hero_id == "" or not state.bodies.has(selected_hero_id):
 		return
 	var h: EWState.BodyEntity = state.bodies[selected_hero_id]
-	if active_mode == "MOVE" and not h.moved_this_turn:
+	if active_mode == "IDLE" and state.beat == EWTypes.Beat.PLAYER and state.game_status == "PLAYING" and not is_animating:
+		if not h.moved_this_turn:
+			board_view.smart_reachable_tiles = EWQueries.get_reachable_tiles(state, h.id)
+		elif state.flux >= 1 and not h.frozen and not h.stunned and not h.rooted:
+			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+				var p := h.pos + EWTypes.dir_vec(d)
+				if state.in_bounds(p):
+					var c := state.cell_at(p)
+					if c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT and c.body_id == "":
+						board_view.smart_flux_tiles.append(p)
+	elif active_mode == "MOVE" and not h.moved_this_turn:
 		board_view.reachable_tiles = EWQueries.get_reachable_tiles(state, h.id)
 	elif active_mode == "FLUX_SHIFT" and state.flux >= 1:
 		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
@@ -511,14 +533,17 @@ func _refresh_ui() -> void:
 	}
 	lbl_biome.add_theme_color_override("font_color", biome_cols.get(state.ambient_temp, Color(0.75, 0.88, 0.82)))
 
-	var beat_names := ["Beat 1：敵勢鎖定", "Beat 2：我方介入", "Beat 3：世界脈搏", "Beat 4：敵勢結算"]
-	var beat_str: String = beat_names[clampi(state.beat, 0, beat_names.size() - 1)]
+	var beat_steps := ["①預告", "②我方介入", "③世界脈搏", "④敵勢結算"]
+	var beat_idx := clampi(state.beat, 0, beat_steps.size() - 1)
+	var b_parts: PackedStringArray = []
+	for bi in range(beat_steps.size()):
+		b_parts.append("【%s】" % beat_steps[bi] if bi == beat_idx else beat_steps[bi])
 	var max_r_txt := "/%d" % state.max_rounds if state.max_rounds > 0 else ""
-	lbl_round_beat.text = "第 %d%s 回合 ｜ %s" % [state.round, max_r_txt, beat_str]
-	lbl_wind.text = "戰場風向：%s" % EWTypes.DIR_NAMES[state.wind]
+	lbl_round_beat.text = "R%d%s  %s" % [state.round, max_r_txt, " › ".join(b_parts)]
+	lbl_wind.text = "風向：%s" % EWTypes.DIR_NAMES[state.wind]
 	var orbs := "◆ ".repeat(clampi(state.flux, 0, state.config.max_flux))
 	orbs += "◇ ".repeat(maxi(0, state.config.max_flux - state.flux))
-	lbl_flux.text = "共鳴靈能：%s(%d/%d)" % [orbs, state.flux, state.config.max_flux]
+	lbl_flux.text = "靈能 %s(%d/%d)" % [orbs, state.flux, state.config.max_flux]
 
 	var chime_holder := _find_chime_hero()
 	btn_flip_wind.visible = chime_holder != null
@@ -734,6 +759,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				board_view.drag_aim_enabled = EWQueries.skill_needs_dir(active_skill_id, empower_on)
 				_refresh_action_bar()
 				_update_hover_preview()
+		KEY_TAB:
+			_on_aim_cycle_requested(1)
 		KEY_P:
 			btn_pulse_preview.button_pressed = not btn_pulse_preview.button_pressed
 		KEY_Z:
@@ -755,19 +782,61 @@ func _select_skill_by_hotkey(kc: int) -> void:
 			cat_id = s
 		else:
 			non_cat.append(s)
+	var picked := ""
 	match kc:
 		KEY_Q:
-			if non_cat.size() >= 1 and not h.acted_this_turn: _set_mode("SKILL", non_cat[0])
+			if non_cat.size() >= 1 and not h.acted_this_turn: picked = non_cat[0]
 		KEY_W:
-			if non_cat.size() >= 2 and not h.acted_this_turn: _set_mode("SKILL", non_cat[1])
+			if non_cat.size() >= 2 and not h.acted_this_turn: picked = non_cat[1]
 		KEY_E:
-			if not h.acted_this_turn: _set_mode("SKILL", "SHOVE")
+			if not h.acted_this_turn: picked = "SHOVE"
 		KEY_C:
 			if cat_id != "" and h.catalysts_left > 0 and not h.catalyst_used_this_turn and state.flux >= 1:
-				_set_mode("SKILL", cat_id)
+				picked = cat_id
+	if picked == "":
+		return
+	# Double-tap same empowerable skill hotkey to toggle Empower cleanly!
+	if active_mode == "SKILL" and active_skill_id == picked:
+		var can_emp := bool(EWTypes.SKILLS[picked].get("can_empower", false))
+		if can_emp and state.sequence_rank <= 8 and state.flux >= 1:
+			empower_on = not empower_on
+			board_view.drag_aim_enabled = EWQueries.skill_needs_dir(active_skill_id, empower_on)
+			_refresh_action_bar()
+			_update_hover_preview()
+			return
+	_set_mode("SKILL", picked)
+
+
+func _on_aim_cycle_requested(step: int) -> void:
+	if active_mode != "SKILL":
+		return
+	var dmode := EWQueries.skill_dir_mode(active_skill_id, empower_on)
+	if dmode == "AXIS_SIGN":
+		magnet_push_mode = not magnet_push_mode
+		_manual_dir_locked = true
+		_refresh_action_bar()
+		_update_hover_preview()
+	elif dmode == "CARDINAL":
+		chosen_dir = posmod(chosen_dir + (1 if step >= 0 else -1), 4)
+		_manual_dir_locked = true
+		board_view.hovered_aim_dir = chosen_dir
+		_refresh_action_bar()
+		_update_hover_preview()
 
 
 func _on_tile_hovered(coord: Vector2i) -> void:
+	# Smart natural auto-aim direction away from hero until player manually drags/rotates!
+	if (
+		not _manual_dir_locked and active_mode == "SKILL" and
+		EWQueries.skill_dir_mode(active_skill_id, empower_on) == "CARDINAL" and
+		board_view.valid_targets.has(coord) and state.bodies.has(selected_hero_id)
+	):
+		var h: EWState.BodyEntity = state.bodies[selected_hero_id]
+		var natural_d := EWTypes.vec_to_dir(coord - h.pos)
+		if natural_d != EWTypes.Dir.NONE and natural_d != chosen_dir:
+			chosen_dir = natural_d
+			board_view.hovered_aim_dir = chosen_dir
+			_refresh_action_bar()
 	_update_tile_inspector(coord)
 	_update_hover_preview()
 
@@ -775,7 +844,8 @@ func _on_tile_hovered(coord: Vector2i) -> void:
 func _on_tile_drag_aimed(coord: Vector2i, dir: int) -> void:
 	if dir != EWTypes.Dir.NONE:
 		chosen_dir = dir
-		if active_skill_id == "RAIL_IMPULSE" and selected_hero_id != "" and state.bodies.has(selected_hero_id):
+		_manual_dir_locked = true
+		if EWQueries.skill_dir_mode(active_skill_id, empower_on) == "AXIS_SIGN" and state.bodies.has(selected_hero_id):
 			var h: EWState.BodyEntity = state.bodies[selected_hero_id]
 			var toward := EWTypes.vec_to_dir(h.pos - coord)
 			magnet_push_mode = (dir != toward)
@@ -800,7 +870,12 @@ func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
 		cmd = {"type": "REWRITE_LAW", "law_kind": chosen_law_kind, "target": coord, "body_id": ""}
 	elif selected_hero_id != "" and state.bodies.has(selected_hero_id):
 		var h: EWState.BodyEntity = state.bodies[selected_hero_id]
-		if active_mode == "MOVE" and board_view.reachable_tiles.has(coord):
+		if active_mode == "IDLE":
+			if board_view.smart_reachable_tiles.has(coord):
+				cmd = {"type": "MOVE", "body_id": selected_hero_id, "target": coord}
+			elif board_view.smart_flux_tiles.has(coord):
+				cmd = {"type": "FLUX_SHIFT", "body_id": selected_hero_id, "target": coord}
+		elif active_mode == "MOVE" and board_view.reachable_tiles.has(coord):
 			cmd = {"type": "MOVE", "body_id": selected_hero_id, "target": coord}
 		elif active_mode == "FLUX_SHIFT" and board_view.valid_targets.has(coord):
 			cmd = {"type": "FLUX_SHIFT", "body_id": selected_hero_id, "target": coord}
@@ -808,7 +883,7 @@ func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
 			cmd = {"type": "OVERWATCH", "body_id": selected_hero_id, "target": coord}
 		elif active_mode == "SKILL" and board_view.valid_targets.has(coord):
 			var dir_arg := chosen_dir
-			if active_skill_id == "RAIL_IMPULSE":
+			if EWQueries.skill_dir_mode(active_skill_id, empower_on) == "AXIS_SIGN":
 				var toward := EWTypes.vec_to_dir(h.pos - coord)
 				dir_arg = EWTypes.opposite_dir(toward) if magnet_push_mode else toward
 			cmd = {
@@ -837,20 +912,31 @@ func _update_hover_preview() -> void:
 			if not et_res.is_empty():
 				board_view.preview_result = et_res
 				board_view.preview_cmd = {"type": "END_TURN"}
+				board_view.secondary_pulse_result = {}
 				board_view.queue_redraw()
 				lbl_preview_info.text = EWInspectorFormatter.format_end_turn_preview(et_res)
 				return
 		board_view.preview_result = {}
 		board_view.preview_cmd = {}
+		board_view.secondary_pulse_result = {}
 		board_view.queue_redraw()
-		lbl_preview_info.text = "[color=#7b889c]將滑鼠移至高亮格以預演確定性結果；懸停 [結束回合] 可預看脈搏與敵勢結算！[/color]"
+		lbl_preview_info.text = "[color=#7b889c]懸停棋盤可預演結果與 Beat 3 脈搏；懸停 [結束回合] 可預看全回合結算。[/color]"
 		return
 
 	var res := EWSim.simulate(state, cmd)
 	board_view.preview_result = res
 	board_view.preview_cmd = cmd
+	var pulse_peek := {}
+	if bool(res.get("valid", false)):
+		var nxt_st: EWState = res["state"]
+		if nxt_st.game_status == "PLAYING" and nxt_st.beat == EWTypes.Beat.PLAYER:
+			pulse_peek = EWSim.simulate(nxt_st, {"type": "WORLD_PULSE"})
+	board_view.secondary_pulse_result = pulse_peek
 	board_view.queue_redraw()
-	lbl_preview_info.text = EWInspectorFormatter.format_action_preview(state, res)
+	var base_txt := EWInspectorFormatter.format_action_preview(state, res)
+	if bool(res.get("valid", false)):
+		base_txt = EWInspectorFormatter.append_pulse_peek_notes(base_txt, res["state"] as EWState, pulse_peek)
+	lbl_preview_info.text = base_txt
 
 
 func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
@@ -864,15 +950,9 @@ func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
 		return
 
 	if btn_idx == MOUSE_BUTTON_RIGHT:
-		if active_mode == "SKILL" and active_skill_id == "RAIL_IMPULSE":
-			magnet_push_mode = not magnet_push_mode
-			_refresh_action_bar()
-			_update_hover_preview()
-		elif active_mode == "SKILL" and EWQueries.skill_needs_dir(active_skill_id, empower_on):
-			chosen_dir = (chosen_dir + 1) % 4
-			_refresh_action_bar()
-			_update_hover_preview()
-		else:
+		# Consistent frictionless UX: right-click ALWAYS cancels back to IDLE!
+		if active_mode != "IDLE":
+			audio.play("cancel", -2.0)
 			_set_mode("IDLE")
 		return
 
@@ -922,12 +1002,10 @@ func _clear_container(box: Node) -> void:
 
 
 func _clear_transient_fx() -> void:
-	if board_view == null:
-		return
-	board_view.visual_offsets.clear()
-	board_view.floaters.clear()
-	board_view.fx_bolts.clear()
-	board_view.fx_rings.clear()
+	if board_view != null:
+		board_view.clear_fx()
+	if audio != null:
+		audio.clear_scheduled()
 
 
 func _restore_player_snapshot(snap: EWState, log_msg: String) -> void:
@@ -977,8 +1055,9 @@ func _apply_beat_result(res: Dictionary, prefix: String, skip_beat_ev: bool = fa
 		var txt: String = String(ev.get("text", ""))
 		if txt != "" and (not skip_beat_ev or String(ev.get("type", "")) != "BEAT"):
 			_append_log("  %s %s" % [prefix, txt])
-	if res["chain_name"] != "":
-		_show_chain_banner(res["chain_name"])
+	var banner_txt := String(res.get("chain_summary", res.get("chain_name", "")))
+	if banner_txt != "":
+		_show_chain_banner(banner_txt)
 
 
 func _on_end_turn() -> void:

@@ -630,8 +630,19 @@ func compute_hash() -> int:
 			tp.x, tp.y, String(td.get("caster_id", "")), int(td.get("verb", 0)), int(td.get("ttl", 1))
 		])
 	for sp in pending_spawns:
-		parts.append("SP:%d,%d=%s:%s:%d" % [sp.pos.x, sp.pos.y, sp.id, sp.archetype, sp.rounds_until])
-	parts.append("WS:%d" % wave_schedule.size())
+		parts.append("SP:%d,%d=%s:%s:%d:%d" % [sp.pos.x, sp.pos.y, sp.id, sp.archetype, sp.rounds_until, sp.hp_override])
+	var ws_parts: PackedStringArray = []
+	for w: Dictionary in wave_schedule:
+		var sp_items: PackedStringArray = []
+		for raw_s in w.get("spawns", []):
+			if raw_s is Dictionary:
+				var sd: Dictionary = raw_s
+				var wp: Vector2i = sd.get("pos", Vector2i(-1, -1))
+				sp_items.append("%d,%d:%s:%s:%d" % [
+					wp.x, wp.y, String(sd.get("archetype", "")), String(sd.get("id", "")), int(sd.get("hp", -1))
+				])
+		ws_parts.append("r%d[%s]" % [int(w.get("round", 0)), ";".join(sp_items)])
+	parts.append("WS:%d(%s)" % [wave_schedule.size(), ",".join(ws_parts)])
 
 	for y in range(height):
 		for x in range(width):

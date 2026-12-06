@@ -39,6 +39,7 @@ CORE_DAG: list[tuple[str, str, int]] = [
 NON_CORE_CLASSES = [
     "MainController",
     "BoardView",
+    "EWBoardFX",
     "EWTheme",
     "EWSettings",
     "TutorialUI",

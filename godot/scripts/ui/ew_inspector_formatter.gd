@@ -143,12 +143,16 @@ static func format_action_preview(state: EWState, res: Dictionary) -> String:
 	if not bool(res.get("valid", false)):
 		return "[color=#ef6060]不可執行：%s[/color]" % String(res.get("error", ""))
 	var lines: PackedStringArray = []
-	var chain_name: String = String(res.get("chain_name", ""))
+	var chain_name: String = String(res.get("chain_summary", res.get("chain_name", "")))
 	if chain_name != "":
 		lines.append("[color=#ffe45c][b]✦ 觸發連鎖：%s[/b][/color]" % chain_name)
+	var axes: Array = res.get("resonance_axes", [])
 	var flux_earned: int = int(res.get("flux_earned", 0))
 	if flux_earned > 0:
-		lines.append("[color=#ffda55]+%d 共鳴靈能回饋！[/color]" % flux_earned)
+		var bonus_note := "（%d軸共鳴！）" % axes.size() if axes.size() >= 2 else ""
+		lines.append("[color=#ffda55]+%d 共鳴靈能回饋%s[/color]" % [flux_earned, bonus_note])
+	elif bool(res.get("flux_overcharged", false)):
+		lines.append("[color=#ffe484]◆ 靈能已滿（超頻共鳴）[/color]")
 	for ev in res.get("events", []):
 		var txt: String = String(ev.get("text", ""))
 		if txt != "":
@@ -175,6 +179,23 @@ static func format_action_preview(state: EWState, res: Dictionary) -> String:
 	if lines.is_empty():
 		lines.append("[color=#99b8d8]預演：無直接傷害，執行純位移/佈局。[/color]")
 	return "\n".join(lines)
+
+
+static func append_pulse_peek_notes(base_bbcode: String, after_action_st: EWState, pulse_res: Dictionary) -> String:
+	if pulse_res.is_empty() or not bool(pulse_res.get("valid", false)):
+		return base_bbcode
+	var post_p: EWState = pulse_res["state"]
+	var notes: PackedStringArray = []
+	for bid: String in after_action_st.bodies.keys():
+		var b2: EWState.BodyEntity = after_action_st.bodies[bid]
+		var is_ally := b2.faction == EWTypes.Faction.HERO or b2.is_objective
+		if not post_p.bodies.has(bid):
+			notes.append(("[color=#ff7a7a]⚠ 脈搏致死：%s[/color]" if is_ally else "[color=#ffb85c]🔥 脈搏收割：%s[/color]") % b2.display_name)
+		elif is_ally and post_p.bodies[bid].hp < b2.hp:
+			notes.append("[color=#ff8a8a]⚠ 脈搏灼/毒：%s -%dHP[/color]" % [b2.display_name, b2.hp - post_p.bodies[bid].hp])
+	if notes.is_empty():
+		return base_bbcode
+	return base_bbcode + "\n" + "\n".join(notes)
 
 
 static func format_hero_card(slot_num: int, h: EWState.BodyEntity) -> Dictionary:

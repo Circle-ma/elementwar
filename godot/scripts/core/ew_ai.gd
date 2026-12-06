@@ -79,14 +79,8 @@ static func generate_telegraphs(state: EWState, ctx: EWSimCtx = null) -> void:
 
 
 static func _ai_priority(arch: String) -> int:
-	match arch:
-		"SNIPER": return 1
-		"GALE_PRIEST": return 2
-		"ARSONIST": return 2
-		"STORM_HOUND": return 3
-		"TIMBER_WARDEN": return 4
-		"IRON_KNIGHT": return 4
-		"BOSS_FURNACE": return 5
+	if EWTypes.ENEMIES.has(arch):
+		return int(EWTypes.ENEMIES[arch].get("ai_priority", 3))
 	return 3
 
 
@@ -192,6 +186,10 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 
 static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, pos: Vector2i, targets: Array[EWState.BodyEntity]) -> Array[EWState.EnemyIntent]:
 	var res: Array[EWState.EnemyIntent] = []
+	var edef: Dictionary = EWTypes.ENEMIES.get(enemy.archetype, {})
+	var base_dmg: int = int(edef.get("intent_damage", 2))
+	var base_force: int = int(edef.get("intent_force", 0))
+	var base_range: int = int(edef.get("intent_range", 1))
 	match enemy.archetype:
 		"IRON_KNIGHT":
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
@@ -199,47 +197,47 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 				it.enemy_id = enemy.id
 				it.kind = EWTypes.IntentKind.CHARGE
 				it.dir = d
-				it.damage = 3
-				it.force = 2
-				it.range_tiles = 2
-				it.desc = "重盾衝鋒 (%s 2格, 3傷+力2推)" % EWTypes.DIR_ARROWS[d]
+				it.damage = base_dmg
+				it.force = base_force
+				it.range_tiles = base_range
+				it.desc = "重盾衝鋒 (%s %d格, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_range, base_dmg, base_force]
 				res.append(it)
 
 		"SNIPER":
-			var s_range := 7 if state.cell_at(pos).terrain.elevation >= 2 else 6
+			var s_range := EWQueries.get_sniper_range(state, pos)
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 				var it := EWState.EnemyIntent.new()
 				it.enemy_id = enemy.id
 				it.kind = EWTypes.IntentKind.RANGED_SNIPE
 				it.dir = d
 				it.range_tiles = s_range
-				it.damage = 3
-				it.force = 0
-				it.desc = "直線狙擊 (%s 3傷·推位改道/雲霧遮蔽)" % EWTypes.DIR_ARROWS[d]
+				it.damage = base_dmg
+				it.force = base_force
+				it.desc = "直線狙擊 (%s %d傷·推位改道/雲霧遮蔽)" % [EWTypes.DIR_ARROWS[d], base_dmg]
 				res.append(it)
 
 		"ARSONIST":
 			for t in targets:
 				var d := EWTypes.manhattan(pos, t.pos)
-				if d >= 1 and d <= 3:
+				if d >= 1 and d <= base_range:
 					var it := EWState.EnemyIntent.new()
 					it.enemy_id = enemy.id
 					it.kind = EWTypes.IntentKind.FIREBOMB
 					it.rel_offset = t.pos - pos
 					it.target_pos = t.pos
 					it.dir = EWTypes.vec_to_dir(it.rel_offset)
-					it.damage = 2
-					it.force = 0
-					it.desc = "投擲火球 (2傷+加熱點燃/引爆炭煙)"
+					it.damage = base_dmg
+					it.force = base_force
+					it.desc = "投擲火球 (%d傷+加熱點燃/引爆炭煙)" % base_dmg
 					res.append(it)
 
 		"STORM_HOUND":
 			var it := EWState.EnemyIntent.new()
 			it.enemy_id = enemy.id
 			it.kind = EWTypes.IntentKind.CHANNEL_ARC
-			it.damage = 2
-			it.force = 0
-			it.desc = "蓄力放電 (導電4格2穿甲·電震可打斷)"
+			it.damage = base_dmg
+			it.force = base_force
+			it.desc = "蓄力放電 (導電%d格%d穿甲·電震可打斷)" % [state.config.conductive_range, base_dmg]
 			res.append(it)
 
 		"GALE_PRIEST":
@@ -248,8 +246,8 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 				it.enemy_id = enemy.id
 				it.kind = EWTypes.IntentKind.WIND_SHIFT
 				it.dir = d
-				it.damage = 0
-				it.force = 1
+				it.damage = base_dmg
+				it.force = base_force
 				it.desc = "蓄力改風 (%s 吹動全場雲火與輕目標·電震可斷)" % EWTypes.DIR_NAMES[d]
 				res.append(it)
 
@@ -263,19 +261,19 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 						it_w.enemy_id = enemy.id
 						it_w.kind = EWTypes.IntentKind.BUILD_WALL
 						it_w.dir = d
-						it_w.damage = 2
-						it_w.force = 1
-						it_w.desc = "築起木柵 (%s 空地建牆/有人2傷+推)" % EWTypes.DIR_ARROWS[d]
+						it_w.damage = base_dmg
+						it_w.force = base_force
+						it_w.desc = "築起木柵 (%s 空地建牆/有人%d傷+推)" % [EWTypes.DIR_ARROWS[d], base_dmg]
 						res.append(it_w)
 					elif tb.faction == EWTypes.Faction.HERO or tb.is_objective:
 						var it_m := EWState.EnemyIntent.new()
 						it_m.enemy_id = enemy.id
 						it_m.kind = EWTypes.IntentKind.MELEE_LINE
 						it_m.dir = d
-						it_m.damage = 2
-						it_m.force = 1
-						it_m.range_tiles = 1
-						it_m.desc = "木盾猛擊 (%s, 2傷+力1推)" % EWTypes.DIR_ARROWS[d]
+						it_m.damage = base_dmg
+						it_m.force = base_force
+						it_m.range_tiles = base_range
+						it_m.desc = "木盾猛擊 (%s, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_dmg, base_force]
 						res.append(it_m)
 
 		"BOSS_FURNACE":
@@ -283,14 +281,15 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 			it.enemy_id = enemy.id
 			if state.round % 2 == 1:
 				it.kind = EWTypes.IntentKind.BOSS_MAGNET_SLAM
-				it.damage = 3
-				it.force = 1
-				it.desc = "磁爐吸聚＋周身3×3重錘 (3傷·踉蹌可破)"
+				it.damage = base_dmg
+				it.force = base_force
+				it.desc = "磁爐吸聚＋周身3×3重錘 (%d傷·踉蹌可破)" % base_dmg
 			else:
+				var vdmg: int = int(edef.get("vent_damage", 2))
 				it.kind = EWTypes.IntentKind.BOSS_VENT_ERUPTION
-				it.damage = 2
+				it.damage = vdmg
 				it.force = 0
-				it.desc = "熔爐噴油＋四向烈焰衝擊 (2傷+點燃/閃爆)"
+				it.desc = "熔爐噴油＋四向烈焰衝擊 (%d傷+點燃/閃爆)" % vdmg
 			res.append(it)
 
 		_:
@@ -299,22 +298,18 @@ static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, po
 				it.enemy_id = enemy.id
 				it.kind = EWTypes.IntentKind.MELEE_LINE
 				it.dir = d
-				it.damage = 2
-				it.force = 1
-				it.range_tiles = 1
-				it.desc = "猛擊 (%s, 2傷+力1推)" % EWTypes.DIR_ARROWS[d]
+				it.damage = base_dmg
+				it.force = maxi(1, base_force)
+				it.range_tiles = base_range
+				it.desc = "猛擊 (%s, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_dmg, maxi(1, base_force)]
 				res.append(it)
 	return res
 
 
 static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: Vector2i, intent: EWState.EnemyIntent) -> int:
-	var orig_pos := enemy.pos
-	var swapped := false
-	if cand_pos != orig_pos and state.cell_at(cand_pos).body_id == "":
-		state.move_body_coord(enemy, cand_pos)
-		swapped = true
-
-	var prev := EWQueries.compute_intent_preview(state, intent)
+	# Pure read-only evaluation via origin_override (zero in-place mutation of state!)
+	var use_virt := (cand_pos != enemy.pos and state.cell_at(cand_pos).body_id == "")
+	var prev := EWQueries.compute_intent_preview(state, intent, cand_pos if use_virt else enemy.pos)
 	var score := 0
 	if prev["active"]:
 		var tiles: Array = prev["tiles"]
@@ -341,7 +336,8 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 					score += 18
 			elif intent.kind == EWTypes.IntentKind.WIND_SHIFT:
 				var np: Vector2i = p + EWTypes.dir_vec(intent.dir)
-				var tb_here := state.body_at(p)
+				var raw_tb := state.body_at(p)
+				var tb_here: EWState.BodyEntity = enemy if (use_virt and p == cand_pos) else (null if (use_virt and raw_tb == enemy) else raw_tb)
 				var is_light_or_oil := tb_here != null and (
 					EWState.get_effective_weight(tb_here) == EWTypes.WeightClass.LIGHT or
 					EWState.get_effective_coating(tb_here) == EWTypes.Coating.OILED
@@ -356,7 +352,8 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 					elif is_light_or_oil and tb_here.faction == EWTypes.Faction.ENEMY:
 						if nc.terrain.kind == EWTypes.TerrainKind.PIT:
 							score -= 35
-					var nb := state.body_at(np)
+					var raw_nb := state.body_at(np)
+					var nb: EWState.BodyEntity = enemy if (use_virt and np == cand_pos) else (null if (use_virt and raw_nb == enemy) else raw_nb)
 					if is_light_or_oil and tb_here.faction == EWTypes.Faction.HERO and nb != null:
 						score += 16
 					if nb != null and (nb.faction == EWTypes.Faction.HERO or nb.is_objective):
@@ -421,15 +418,13 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 		elif intent.kind == EWTypes.IntentKind.WIND_SHIFT and score == 0:
 			score += 2 if grp_dot > 0 else -1
 
-	if swapped:
-		state.move_body_coord(enemy, orig_pos)
 	return score
 
 
 static func _has_clear_snipe_ray(state: EWState, from: Vector2i, to: Vector2i, self_id: String) -> bool:
 	if from == to or (from.x != to.x and from.y != to.y):
 		return false
-	var max_r := 7 if state.cell_at(from).terrain.elevation >= 2 else 6
+	var max_r := EWQueries.get_sniper_range(state, from)
 	var dist := EWTypes.manhattan(from, to)
 	if dist > max_r:
 		return false
