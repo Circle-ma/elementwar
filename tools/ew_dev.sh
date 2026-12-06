@@ -43,7 +43,7 @@ Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
   play          Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
-  quick         Fast AI dev gate (8-check static audit + lint + boot + smoke)
+  quick         Fast AI dev gate (14-check static audit + lint + boot + smoke)
   check         Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
   audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
   smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
@@ -59,7 +59,7 @@ Commands:
   snap          Capture visual PNG screenshot + pure-JSON UI layout & defect telemetry ([--level=...] [--size=WxH] [--out=png] [--headless-audit])
   install-hooks Install portable git pre-commit and pre-push verification hooks
   doctor        Run environment, repo_check & live godot-editor-mcp diagnostics [--json]
-  mcp-probe     Run live end-to-end MCP JSON-RPC + Godot 4.7 Editor bridge handshake test (verifies all 17 EW tools)
+  mcp-probe     Run live end-to-end MCP JSON-RPC + Godot 4.7 Editor bridge handshake test (verifies all 20 EW tools)
   lsp           Start headless GDScript Language Server on 127.0.0.1:6005 for IDE support
   editor        Open the project in Godot Editor (auto-connects MCP addon)
 EOF

@@ -5,6 +5,8 @@ extends RefCounted
 ## Supports Schema v5 (and backwards-compatible v3/v4 import), validation, presets, and ASCII view.
 
 const SCHEMA_VERSION: int = 5
+const RUN_SAVE_SCHEMA_VERSION: int = 5
+const REPLAY_SCHEMA_VERSION: int = 5
 const LEVELS_DIR: String = "res://levels"
 
 const DIR_TO_STR := {
@@ -655,43 +657,197 @@ static func from_json_string(json_text: String, auto_telegraph_if_missing: bool 
 	return from_dict(parsed, auto_telegraph_if_missing)
 
 
-static func save_json(st: EWState, path: String, include_runtime_state: bool = false) -> Dictionary:
-	var abs_dir := ProjectSettings.globalize_path(path.get_base_dir())
-	DirAccess.make_dir_recursive_absolute(abs_dir)
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return {"ok": false, "error": "Cannot write file: " + path}
-	f.store_string(to_json_string(st, include_runtime_state))
-	f.close()
-	return {"ok": true, "path": path}
+# ==============================================================================
+# PURE VERSIONED RUN SAVE & DETERMINISTIC COMMAND REPLAY CODECS (ZERO I/O)
+# ==============================================================================
+
+static func deserialize_cmd(raw_cmd: Dictionary) -> Dictionary:
+	var out: Dictionary = raw_cmd.duplicate(true)
+	if out.has("type"):
+		out["type"] = String(out["type"]).strip_edges().to_upper()
+	if out.has("skill_id") and out["skill_id"] is String:
+		out["skill_id"] = String(out["skill_id"]).strip_edges().to_upper()
+	if out.has("target"):
+		var tv: Variant = out["target"]
+		if tv is Array:
+			var ta: Array = tv
+			out["target"] = Vector2i(int(ta[0]), int(ta[1])) if ta.size() >= 2 else Vector2i(-1, -1)
+		elif tv is Dictionary:
+			var td: Dictionary = tv
+			out["target"] = Vector2i(int(td.get("x", -1)), int(td.get("y", -1)))
+	if out.has("dir"):
+		var dv: Variant = out["dir"]
+		if dv is String:
+			out["dir"] = int(STR_TO_DIR.get(String(dv).strip_edges().to_upper(), EWTypes.Dir.NONE))
+		else:
+			out["dir"] = int(dv)
+	if out.has("law_kind"):
+		var lv: Variant = out["law_kind"]
+		if lv is String:
+			var lk_s := String(lv).strip_edges().to_upper()
+			if STR_TO_LAW.has(lk_s):
+				out["law_kind"] = int(STR_TO_LAW[lk_s])
+			elif lk_s.is_valid_int():
+				out["law_kind"] = lk_s.to_int()
+			else:
+				out["law_kind"] = EWTypes.LawKind.CONDUCTIVE
+		else:
+			out["law_kind"] = int(lv)
+	return out
 
 
-static func load_json(path: String, auto_telegraph_if_missing: bool = true) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {"valid": false, "state": null, "errors": ["File not found: " + path]}
-	var txt := FileAccess.get_file_as_string(path)
-	return from_json_string(txt, auto_telegraph_if_missing)
+static func run_save_to_dict(
+	campaign_dict: Dictionary,
+	current_state: EWState,
+	stage_initial_dict: Dictionary = {},
+	command_log: Array = []
+) -> Dictionary:
+	var norm_cmds: Array = []
+	for raw_c in command_log:
+		if raw_c is Dictionary:
+			norm_cmds.append(serialize_cmd(raw_c as Dictionary))
+	return {
+		"schema_version": RUN_SAVE_SCHEMA_VERSION,
+		"kind": "ew_run_save",
+		"campaign": campaign_dict.duplicate(true),
+		"state": to_dict(current_state, true),
+		"state_hash_hex": current_state.compute_hash_hex(),
+		"stage_initial": stage_initial_dict.duplicate(true) if not stage_initial_dict.is_empty() else to_dict(current_state, true),
+		"command_log": norm_cmds,
+	}
 
 
-static func list_custom_levels(dir_path: String = LEVELS_DIR) -> Array[Dictionary]:
-	var res: Array[Dictionary] = []
-	var d := DirAccess.open(dir_path)
-	if d == null:
-		return res
-	d.list_dir_begin()
-	var fname := d.get_next()
-	while fname != "":
-		if not d.current_is_dir() and fname.ends_with(".json"):
-			var full := dir_path.path_join(fname)
-			var title := fname.get_basename()
-			var parsed = JSON.parse_string(FileAccess.get_file_as_string(full))
-			if parsed is Dictionary and parsed.has("meta"):
-				title = String(parsed["meta"].get("title", title))
-			res.append({"path": full, "filename": fname, "title": title})
-		fname = d.get_next()
-	d.list_dir_end()
-	res.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["filename"]) < String(b["filename"]))
-	return res
+static func run_save_from_dict(data: Dictionary) -> Dictionary:
+	var errors: Array[String] = []
+	if String(data.get("kind", "ew_run_save")) != "ew_run_save":
+		errors.append("Unexpected run save kind: " + String(data.get("kind", "")))
+	var sv := int(data.get("schema_version", 0))
+	if sv != RUN_SAVE_SCHEMA_VERSION:
+		errors.append("Unsupported run save schema_version: %d (expected %d)" % [sv, RUN_SAVE_SCHEMA_VERSION])
+	if not (data.get("campaign") is Dictionary):
+		errors.append("Missing campaign object in run save")
+	if not (data.get("state") is Dictionary):
+		errors.append("Missing state object in run save")
+	if not errors.is_empty():
+		return {"valid": false, "errors": errors}
+	var st_res := from_dict(data["state"] as Dictionary, false)
+	if not bool(st_res.get("valid", false)):
+		return {"valid": false, "errors": st_res.get("errors", ["Invalid battle state in run save"])}
+	var st: EWState = st_res["state"]
+	var actual_hex := st.compute_hash_hex()
+	var expected_hex := String(data.get("state_hash_hex", ""))
+	var hash_ok := expected_hex == "" or expected_hex == actual_hex
+	if not hash_ok:
+		errors.append("Run save state_hash_hex mismatch: expected %s got %s" % [expected_hex, actual_hex])
+		return {"valid": false, "errors": errors, "hash_match": false, "state_hash_hex": actual_hex}
+	var cmds_raw: Variant = data.get("command_log", [])
+	var cmds: Array = cmds_raw.duplicate(true) if cmds_raw is Array else []
+	var init_raw: Variant = data.get("stage_initial", {})
+	var stage_init: Dictionary = init_raw.duplicate(true) if init_raw is Dictionary else {}
+	return {
+		"valid": true,
+		"errors": [],
+		"hash_match": hash_ok,
+		"state_hash_hex": actual_hex,
+		"campaign_dict": (data["campaign"] as Dictionary).duplicate(true),
+		"state": st,
+		"stage_initial": stage_init,
+		"command_log": cmds,
+	}
+
+
+static func replay_to_dict(
+	initial_state_or_dict: Variant,
+	commands: Array,
+	final_state: EWState = null,
+	meta: Dictionary = {}
+) -> Dictionary:
+	var init_dict: Dictionary = {}
+	var init_hex := ""
+	if initial_state_or_dict is EWState:
+		var ist: EWState = initial_state_or_dict
+		init_dict = to_dict(ist, true)
+		init_hex = ist.compute_hash_hex()
+	elif initial_state_or_dict is Dictionary:
+		init_dict = (initial_state_or_dict as Dictionary).duplicate(true)
+		var parsed := from_dict(init_dict, false)
+		if bool(parsed.get("valid", false)):
+			init_hex = (parsed["state"] as EWState).compute_hash_hex()
+	var norm_cmds: Array = []
+	for raw_c in commands:
+		if raw_c is Dictionary:
+			norm_cmds.append(serialize_cmd(raw_c as Dictionary))
+	var out: Dictionary = {
+		"schema_version": REPLAY_SCHEMA_VERSION,
+		"kind": "ew_replay",
+		"meta": meta.duplicate(true),
+		"initial_state": init_dict,
+		"initial_hash_hex": init_hex,
+		"commands": norm_cmds,
+	}
+	if final_state != null:
+		out["expected_final_hash_hex"] = final_state.compute_hash_hex()
+		out["expected_status"] = final_state.game_status
+		out["expected_round"] = final_state.round
+	return out
+
+
+static func verify_replay_dict(replay_data: Dictionary) -> Dictionary:
+	## Pure deterministic verifier for both ew_replay and ew_run_save envelopes.
+	var kind := String(replay_data.get("kind", "ew_replay"))
+	var init_raw: Variant = replay_data.get("stage_initial") if kind == "ew_run_save" else replay_data.get("initial_state")
+	var cmds_raw: Variant = replay_data.get("command_log") if kind == "ew_run_save" else replay_data.get("commands")
+	var expected_hex := String(
+		replay_data.get("state_hash_hex", "") if kind == "ew_run_save" else replay_data.get("expected_final_hash_hex", "")
+	)
+	if not (init_raw is Dictionary):
+		return {"ok": false, "valid": false, "hash_match": false, "errors": ["Missing initial_state/stage_initial object"]}
+	if not (cmds_raw is Array):
+		return {"ok": false, "valid": false, "hash_match": false, "errors": ["Missing commands/command_log array"]}
+	var loaded := from_dict(init_raw as Dictionary, true)
+	if not bool(loaded.get("valid", false)):
+		return {"ok": false, "valid": false, "hash_match": false, "errors": loaded.get("errors", ["Invalid initial state"])}
+	var st: EWState = loaded["state"]
+	var init_hex := st.compute_hash_hex()
+	var exp_init := String(replay_data.get("initial_hash_hex", ""))
+	var errors: Array[String] = []
+	if exp_init != "" and exp_init != init_hex:
+		errors.append("initial_hash_hex mismatch: expected %s got %s" % [exp_init, init_hex])
+	var steps_run := 0
+	for i in range((cmds_raw as Array).size()):
+		var raw_c: Variant = (cmds_raw as Array)[i]
+		if not (raw_c is Dictionary):
+			errors.append("Command #%d is not an object" % i)
+			break
+		var cmd := deserialize_cmd(raw_c as Dictionary)
+		var res := EWSim.simulate(st, cmd)
+		if not bool(res.get("valid", false)):
+			errors.append("Command #%d (%s) rejected [%s]: %s" % [
+				i, String(cmd.get("type", "")), String(res.get("error_code", "")), String(res.get("error", ""))
+			])
+			break
+		st = res["state"]
+		steps_run += 1
+	var final_hex := st.compute_hash_hex()
+	var hash_match := expected_hex == "" or expected_hex == final_hex
+	if not hash_match:
+		errors.append("final_hash_hex mismatch: expected %s got %s" % [expected_hex, final_hex])
+	var ok := errors.is_empty() and hash_match
+	return {
+		"ok": ok,
+		"valid": ok,
+		"kind": kind,
+		"steps_run": steps_run,
+		"command_count": (cmds_raw as Array).size(),
+		"initial_hash_hex": init_hex,
+		"final_hash_hex": final_hex,
+		"expected_final_hash_hex": expected_hex,
+		"hash_match": hash_match,
+		"final_status": st.game_status,
+		"final_round": st.round,
+		"errors": errors,
+		"final_state": st,
+	}
 
 
 static func to_ascii(st: EWState) -> String:

@@ -3,9 +3,7 @@ extends RefCounted
 
 ## ELEMENT WARS v5 - Interactive Beginner Tutorial Academy (6 Progressive Lessons)
 ## 100% pure data + stateless predicate evaluation. Runs on unmodified EWSim.
-## Zero UI dependencies so every lesson can be deterministically verified headlessly.
-
-const PROGRESS_PATH: String = "user://ew_tutorial_progress.json"
+## Zero UI and zero filesystem I/O (progress persistence lives in EWStorage).
 
 
 static func get_lesson_list() -> Array[Dictionary]:
@@ -817,28 +815,3 @@ static func _check_stuck(step: Dictionary, state: EWState) -> Dictionary:
 		elif h.acted_this_turn:
 			hint = "💡 這位英雄本輪行動已用完！按 [Z] 悔棋 回到上一步再試！"
 	return {"stuck": hint != "", "hint": hint}
-
-
-# ==============================================================================
-# LOCAL PROGRESS PERSISTENCE (Safe Fallback in Headless/Sandboxed Mode)
-# ==============================================================================
-
-static func load_completed_lessons() -> Dictionary:
-	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(PROGRESS_PATH):
-		return {}
-	var txt := FileAccess.get_file_as_string(PROGRESS_PATH)
-	if txt == "":
-		return {}
-	var parsed: Variant = JSON.parse_string(txt)
-	if parsed is Dictionary:
-		return parsed as Dictionary
-	return {}
-
-
-static func save_completed_lessons(done: Dictionary) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var f := FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(done))
-		f.close()

@@ -1,6 +1,6 @@
 # AGENTS.md — Element Wars v5 AI-Native Engineering & Debugging Guide
 
-> **Start here if you are an AI coding agent.** This repository is architected from first principles as a **Full-Stack Agent-Native** Godot 4.7 game: pure deterministic simulation core, 100% JSON data-driven built-in scenarios, unified CLI / persistent JSONL REPL / 17-tool Editor MCP facade, multimodal PNG screenshot & layout telemetry, modular filterable JSON test suites, portable lifecycle hooks, and CI enforcement.
+> **Start here if you are an AI coding agent.** This repository is architected from first principles as a **Full-Stack Agent-Native** Godot 4.7 game: 100% pure zero-I/O deterministic simulation core with 64-bit FNV-1a hashing, 100% JSON data-driven built-in scenarios, unified CLI / persistent JSONL REPL / 20-tool Editor MCP facade, versioned Run Save & Command Replay verification, unified causal A/V timeline, swappable skin & coordinate projection, `zh_TW`/`en` i18n service, multimodal PNG screenshot & layout telemetry, modular filterable JSON test suites, portable lifecycle hooks, and CI enforcement.
 
 ---
 
@@ -20,8 +20,8 @@
 │   └── skills/               # elementwars-toolchain, godot-expert, godot-getting-started, godot-playtest-and-debug
 ├── tools/
 │   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package
-│   ├── repo_check.py         # 10-check static DAG, headless core purity, presentation isolation, UID, MCP parity, file-budget, portability & JSON audit (<0.1s)
-│   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 17 EW tools live)
+│   ├── repo_check.py         # 14-check static DAG, headless/zero-IO/zero-sfx core purity, relic hygiene, services & presentation isolation, UID, MCP parity, file-budget, portability & JSON audit (<0.1s)
+│   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 20 EW tools live)
 │   └── hooks/                # Portable git pre-commit & pre-push hooks (`./tools/ew_dev.sh install-hooks`)
 └── godot/                    # Godot 4.7 project root (res://)
     ├── levels/
@@ -29,10 +29,11 @@
     │   └── bridge_ambush.json # Example custom Schema v5 level
     ├── scenes/Main.tscn      # Single root Control scene
     ├── scripts/
-    │   ├── core/             # 100% pure headless, zero-UI, zero-Color, zero-RNG acyclic simulation DAG (see §2)
-    │   ├── presentation/     # Strictly read-only swappable art/asset layer (EWVisualPack, EWPresentationFrame, EWBoardSkin, EWSchematicSkin, EWBoardFX)
-    │   ├── tools/            # EWAgentTools (shared CLI/REPL/MCP service) + EWMCPTools (17 @mcp_tool entries)
-    │   └── ui/               # Thin input/layout shell: MainController, EWMainHUD, BoardView (~325 LOC delegating to EWBoardSkin), EWAudio (asset-overridable synth), CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel
+    │   ├── core/             # 100% pure headless, zero-IO, zero-sfx, zero-UI, zero-Color, zero-RNG acyclic simulation DAG (see §2)
+    │   ├── services/         # Thin I/O & i18n adapters: EWStorage (all FileAccess/DirAccess/DisplayServer + auto-save/replay) & EWLocale (zh_TW/en)
+    │   ├── presentation/     # Strictly read-only swappable art/projection/timeline layer (EWVisualPack, EWPresentationFrame, EWBoardSkin, EWSchematicSkin, EWTimeline, EWBoardFX)
+    │   ├── tools/            # EWAgentTools (shared CLI/REPL/MCP service) + EWMCPTools (20 @mcp_tool entries)
+    │   └── ui/               # Modular input/flow/layout shell: MainController, EWBattleInput (pure input FSM), EWAppFlow (screen router + lockstep undo/replay/auto-save), EWMainHUD, BoardView (delegating projection + render to EWBoardSkin), EWAudio (EWTimeline consumer), CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel
     └── tests/                # agent_cli.gd (CLI + JSONL REPL), test_runner.gd + suites/*, ui_smoke_test.gd, ui_snapshot.gd, playability_bench.gd
 ```
 
@@ -42,26 +43,26 @@
 
 **Strict one-way dependency order** (`core/` must NEVER reference `ui/` or `tools/`):
 
-1. `ew_types.gd` (`EWTypes`, tier 0) — Enums + single declarative registries (`HEROES`, `ENEMIES`, `PROPS`, `RELICS`, `SKILLS`, `BIOME_*`).
-2. `ew_config.gd` (`EWConfig`, tier 1) — Per-state balance table (`EWState.config`), `apply_dict_checked()`, and `get_param_specs_with_defaults()`.
-3. `ew_state.gd` (`EWState`, tier 2) — 4-layer grid (`terrain`, `surface`, `air`, `body_id`), `SpawnTelegraph`, `overwatch_traps`, full-fidelity `compute_hash()`, orphan-safe `move_body_coord()`, and derived trait queries (`get_*_traits()`, `get_effective_coating()`, `has_relic_hook()`).
-4. `ew_sim_ctx.gd` (`EWSimCtx`, tier 3) — Ephemeral event log, bounded FIFO queue (`MAX_QUEUE_OPS=64`), single-action Flux throttle, `primed_spark_tiles`, and `reset_beat_throttle()`.
-5. `ew_queries.gd` (`EWQueries`, tier 4) — Pure read-only queries (BFS movement, high-ground range `+1`, Bresenham LOS, cardinal Sniper rays, conductive/smoke BFS, team-wide 4-tile Law Rewrite targets, honest intent & Boss previews).
+1. `ew_types.gd` (`EWTypes`, tier 0) — Enums + single declarative registries (`HEROES`, `ENEMIES` with declarative `ai_role`/`intent_mode`/`phases`, `PROPS`, `RELICS`, `SKILLS`, `BIOME_*`).
+2. `ew_config.gd` (`EWConfig`, tier 1) & `ew_events.gd` (`EWEvents`, tier 1) — Per-state balance table (`mix_hash64()`, `apply_dict_checked()`) & canonical 43-type semantic event, domain element (`ELEM_*`), and `chain_id` catalog (zero `sfx_key`).
+3. `ew_state.gd` (`EWState`, tier 2) — 4-layer grid (`terrain`, `surface`, `air`, `body_id`), `SpawnTelegraph`, `overwatch_traps`, allocation-free 64-bit FNV-1a `compute_hash()` + lossless 16-char `compute_hash_hex()`, orphan-safe `move_body_coord()`, and derived trait queries.
+4. `ew_sim_ctx.gd` (`EWSimCtx`, tier 3) — Catalog-asserted ephemeral event log, bounded FIFO queue (`MAX_QUEUE_OPS=64`), single-action Flux throttle, `primed_spark_tiles`, and `reset_beat_throttle()`.
+5. `ew_queries.gd` (`EWQueries`, tier 4) & `ew_relics.gd` (`EWRelics`, tier 4) — Pure read-only queries + single-source intent geometry resolvers (shared by preview & `EWTurn`) and centralized declarative Relic Trigger/Hook Pipeline (`HOOK_REGISTRY`, zero scattered `has_relic_hook()`).
 6. `ew_matter.gd` (`EWMatter`, tier 5) — 2×3 Water/Oil phase transitions, composable Thermal Shock, Flashover (Force-2), Capacitance & directional Overload, Blight, canonical `shatter_prop()`, and declarative entity constructors.
 7. `ew_kinetics.gd` (`EWKinetics`, tier 6) — FIFO queue drain, 3 impulse media (`STRIKE`/`GUST`/`MAGNET`), elevation ledge & piercing `DROP_SLAM`, ice/oil sliding, `apply_water_contact()`, Overwatch triggers.
-8. `ew_turn.gd` (`EWTurn`, tier 7) — Beat 3 4-step snapshot pulse, Beat 4 ordered enemy intents, end-of-round cleanup, and telegraphed Spawn Portal resolution (`resolve_pending_spawns`).
-9. `ew_ai.gd` (`EWAI`, tier 8) — Beat 1 movement (preserving enemy `chilled_rounds` & `rooted`) and terrain/LOS/pit/Overwatch/magnet-aware Utility AI.
-10. `ew_sim.gd` (`EWSim`, tier 9) — Pure deterministic facade: `EWSim.simulate(orig_state, cmd)` emitting stable machine-readable `error_code` + `preview_end_turn()`.
-11. `ew_serializer.gd` (`EWSerializer`, tier 10) — Strict Schema v5 JSON codec & validator, JSON-safe `serialize_events()`, compact `compute_state_diff()`, `serialize_cmd()`, and ASCII board renderer (`to_ascii`).
-12. `ew_scenarios.gd` (`EWScenarios`, tier 11) — Pure Schema v5 JSON loader for all 10 official stages (`res://levels/builtin/*.json`) + shared declarative factory helpers.
-13. `ew_campaign.gd` (`EWCampaign`, tier 12) & `ew_tutorial.gd` (`EWTutorial`, tier 12) — 4-stage Expedition progression (`Seq 9 -> 6`) & 6 interactive lessons.
+8. `ew_turn.gd` (`EWTurn`, tier 7) — Beat 3 4-step snapshot pulse, Beat 4 ordered enemy intents (sharing `EWQueries` geometry helpers), end-of-round cleanup, and telegraphed Spawn Portal resolution (`resolve_pending_spawns`).
+9. `ew_ai.gd` (`EWAI`, tier 8) — Beat 1 movement (preserving enemy `chilled_rounds` & `rooted`) and 100% declarative `ai_role`/`intent_mode`/`phases` Utility AI (zero archetype `match`).
+10. `ew_sim.gd` (`EWSim`, tier 9) — Pure deterministic facade: `EWSim.simulate(orig_state, cmd)` emitting stable `error_code`, semantic `chain_id`, `simulate_stepped_enemy_exec()`, and `preview_end_turn()`.
+11. `ew_serializer.gd` (`EWSerializer`, tier 10) — Pure in-memory (zero-I/O) Schema v5 JSON codec for battle states, `ew_run_save` envelopes, and deterministic `ew_replay` verification (`verify_replay_dict()`), plus `deserialize_cmd()`, `serialize_events()`, `compute_state_diff()`, and ASCII board renderer.
+12. `ew_scenarios.gd` (`EWScenarios`, tier 11) — Pure in-memory/dependency-injected Schema v5 scenario registry & cached loader (`set_json_provider()` supplied by `EWStorage`, or diskless `register_scenario_dict()`).
+13. `ew_campaign.gd` (`EWCampaign`, tier 12) & `ew_tutorial.gd` (`EWTutorial`, tier 12) — Pure zero-I/O 4-stage Expedition manager (with `to_dict()`/`from_dict()`) & 6 interactive lessons.
 14. `ew_bot.gd` (`EWBot`, tier 13) — Naive vs Systemic policies, 6-axis anti-monoculture telemetry, and `recommend_actions()` tactical oracle.
 
 ### Non-Negotiable Engineering Rules
 - **Path Boundary**: `res://` maps to `<repo-root>/godot/`. Filesystem tools (`read_file`/`write_file`/`edit_file`) MUST use filesystem paths (`godot/...`), NEVER `res://...` (enforced by PreToolUse hook). Godot MCP tools (`godot_*`) use `res://...`.
 - **Zero Hardcoded Home Paths**: Never commit machine-local absolute home paths (enforced by `tools/repo_check.py` portability check).
 - **Pure Simulation**: `EWSim.simulate(state, cmd)` must never mutate `state`, use RNG, or call UI/SceneTree APIs; all rejections must supply a stable `error_code`.
-- **Headless Core & Read-Only Presentation**: `scripts/core/` must contain ZERO `Color(`, `Texture`, `Sprite`, `Shader`, `CanvasItem`, `Control`, `Audio*`, `draw_*`, or emoji icon tables (enforced by `repo_check.py` `core_headless`). `scripts/presentation/` must stay strictly read-only with ZERO `EWSim`/`EWAI`/`MainController` calls (enforced by `pres_isolation`). Swap art incrementally via `EWVisualPack.register_texture()` / `register_texture_manifest()`, toggle flat blueprint mode via `EWVisualPack.create_wireframe()`, or replace `BoardView`'s renderer via `set_skin(EWBoardSkin)`. Override audio keys incrementally via `EWAudio.register_stream()` / `register_audio_manifest()`.
+- **Headless, Zero-I/O Core & Read-Only Presentation**: `scripts/core/` must contain ZERO UI/render/Color APIs (`core_headless`), ZERO `FileAccess`/`DirAccess`/`DisplayServer`/`ProjectSettings`/`ConfigFile`/`OS`/`ResourceLoader`/`SceneTree` (`core_no_io` — put I/O in `EWStorage`), ZERO `"sfx_key"` literals (`core_no_sfx` — emit `EWEvents.ELEM_*`), and ZERO scattered `has_relic_hook()` calls outside `ew_state.gd`/`ew_relics.gd` (`relic_hygiene`). `scripts/services/` must not import UI/presentation (`services_bound`). `scripts/presentation/` must stay strictly read-only (`pres_isolation`). Swap art incrementally via `EWVisualPack.register_texture()` / `register_texture_manifest()`, toggle flat blueprint mode via `EWVisualPack.create_wireframe()`, or replace `BoardView`'s renderer AND coordinate projection (e.g. isometric 2.5D) via `set_skin(EWBoardSkin)`. Both `EWBoardFX` and `EWAudio` consume one compiled `EWTimeline` for guaranteed A/V sync.
 - **Single Source of Truth**: Define static entities in `EWTypes` and built-in stages in `godot/levels/builtin/*.json`.
 - **Strict Beat FSM**: `Beat.PLAYER` accepts hero actions / `WORLD_PULSE` / `END_TURN`; `PULSE` accepts `ENEMY_EXEC`; `ENEMY_EXEC` accepts `ADVANCE_ROUND`.
 - **Typed GDScript 4.7 & Size Hygiene**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`). Pass `gdlint` (`max-line-length: 160`, `max-file-lines: 1600`) and stay within `tools/repo_check.py`'s agent ceiling (`<= 1500` lines/file). Keep `@mcp_tool` declarations in `ew_mcp_tools.gd` single-line and delegating solely through `EWAgentTools`.
@@ -73,9 +74,10 @@
 
 ### A. Verification Gates & Targeted JSON Testing
 ```bash
-./tools/ew_dev.sh quick                           # Fast loop (<3s): 8-check repo_check + gdlint + headless boot + smoke
+./tools/ew_dev.sh quick                           # Fast loop (<3s): 14-check repo_check + gdlint + headless boot + smoke
 ./tools/ew_dev.sh check                           # Full 6-stage gate: audit -> gdlint -> boot -> ui-test -> 4-tier fuzz -> 6-axis bench
-./tools/ew_dev.sh test --list                     # List all 6 modular suites & 44 test cases
+./tools/ew_dev.sh test --list                     # List all 6 modular suites & 48 test cases
+./tools/ew_dev.sh cli --mode=audit-contracts      # Live in-engine architecture & registry contract audit
 ./tools/ew_dev.sh test --tier=toolchain --json    # Pure JSON targeted suite execution
 ./tools/ew_dev.sh test --filter=relic --json      # Sub-second single-test JSON feedback
 ./tools/ew_dev.sh doctor --json                   # Pure JSON workspace & toolchain health check
@@ -117,19 +119,19 @@ All JSON flags accept inline strings, `@path/to/file.json`, or `-` (stdin):
 ./tools/ew_dev.sh snap --level=boss_furnace --size=1600x900 --pulse-preview --hover=5,4 --out=/tmp/boss.png
 ```
 
-### D. Live Godot Editor MCP Tools (`ew_mcp_tools.gd` — 17 Tools, 100% Parity)
+### D. Live Godot Editor MCP Tools (`ew_mcp_tools.gd` — 20 Tools, 100% Parity)
 1. Enable toolsets with `godot_enable_toolset(category="project")` and discover project tools with `godot_project_scan_tools()`.
 2. Exposed tools (`godot_project_ew_mcp_tools_ew_*`):
-   - **Read-only (12)**: `ew_get_schema`, `ew_list_levels`, `ew_inspect_level`, `ew_step_state`, `ew_preview_turn`, `ew_recommend_actions`, `ew_validate_level`, `ew_bench_level`, `ew_simulate_campaign`, `ew_sweep_param`, `ew_replay_commands`, `ew_run_smoke_check`.
+   - **Read-only (15)**: `ew_get_schema`, `ew_list_levels`, `ew_inspect_level`, `ew_step_state`, `ew_preview_turn`, `ew_recommend_actions`, `ew_validate_level`, `ew_bench_level`, `ew_simulate_campaign`, `ew_sweep_param`, `ew_replay_commands`, `ew_verify_replay`, `ew_inspect_save`, `ew_audit_contracts`, `ew_run_smoke_check`.
    - **Mutating (4)**: `ew_create_level`, `ew_patch_level`, `ew_export_level`, `ew_session_cmd`.
    - **Destructive (1)**: `ew_delete_level` (strictly scoped to `res://levels/<id>.json`, supports `dry_run=true`).
-3. Verify the live MCP bridge + all 17 tools anytime with `./tools/ew_dev.sh mcp-probe`.
+3. Verify the live MCP bridge + all 20 tools anytime with `./tools/ew_dev.sh mcp-probe`.
 
 ---
 
 ## 4. Common Extension Checklists
 
-- **Add a Relic**: Add entry to `EWTypes.RELICS` → add to `EWCampaign.RELIC_POOL_ORDER` if draftable → handle any new hook in `EWMatter`/`EWSim`/`EWTurn` → test blessing & curse in `godot/tests/suites/suite_tier2_mechanics.gd`.
-- **Add an Enemy / Intent**: Add entry to `EWTypes.ENEMIES` & `IntentKind` → add serialization string in `EWSerializer` → add AI scoring in `EWAI` → add preview in `EWQueries.compute_intent_preview` → add execution in `EWTurn.exec_enemy_intents` & draw style in `BoardView`.
+- **Add a Relic**: Add entry to `EWTypes.RELICS` → add to `EWCampaign.RELIC_POOL_ORDER` if draftable → register & implement any brand-new hook solely inside `EWRelics` (`HOOK_REGISTRY`) → add English name to `EWLocale.RELIC_EN` → test blessing & curse in `godot/tests/suites/suite_tier2_mechanics.gd`.
+- **Add an Enemy / Intent**: Add entry to `EWTypes.ENEMIES` with declarative `ai_role` & `intent_mode` (or `phases[]`) → if reusing an existing `intent_mode`, **ZERO `EWAI`/`EWTurn` edits needed**! Only if introducing a brand-new `IntentKind`: add single-source geometry helper in `EWQueries`, execution in `EWTurn`, draw style in `EWSchematicSkin`, and string in `EWSerializer` + `EWLocale`.
 - **Add / Edit a Built-In Scenario**: Edit or add `godot/levels/builtin/<id>.json` (Schema v5), register in `EWScenarios.SCENARIO_LIST`, validate via `./tools/ew_dev.sh cli --mode=validate --level=res://levels/builtin/<id>.json --bench`.
-- **Add a Balance Constant**: Add var + `PARAM_SPECS` (or `EXTRA_SPECS`) entry in `EWConfig` → read via `state.config.<key>` inside core modules.
+- **Add a Balance Constant**: Add var + `PARAM_SPECS` (or `EXTRA_SPECS`) + `mix_hash64()` line in `EWConfig` (verified automatically by `audit-contracts`!) → read via `state.config.<key>` inside core modules.

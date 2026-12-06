@@ -41,6 +41,7 @@ var active_actor_id: String = ""
 
 
 func emit(ev_type: String, data: Dictionary = {}) -> void:
+	assert(EWEvents.is_known_type(ev_type), "Unregistered EW event type: " + ev_type)
 	var ev: Dictionary = data.duplicate()
 	ev["type"] = ev_type
 	events.append(ev)
@@ -75,7 +76,10 @@ func award_reaction_flux(tag: String, pos: Vector2i = Vector2i(-1, -1), grant_fl
 		if state.flux < state.config.max_flux:
 			state.flux += 1
 			flux_earned += 1
-			emit("FLUX_GAIN", {"pos": pos, "amount": 1, "tag": tag, "family": fam, "sfx_key": "flux", "text": "+1 靈能"})
+			emit("FLUX_GAIN", {
+				"pos": pos, "amount": 1, "tag": tag, "family": fam,
+				"element": EWEvents.ELEM_ARCANE, "text": "+1 靈能",
+			})
 		else:
 			flux_overcharged = true
 			emit("FLUX_OVERCHARGE", {"pos": pos, "tag": tag, "family": fam, "text": "靈能滿溢"})
@@ -89,12 +93,12 @@ func award_reaction_flux(tag: String, pos: Vector2i = Vector2i(-1, -1), grant_fl
 			state.flux += 1
 			flux_earned += 1
 			emit("RESONANCE_CHAIN", {
-				"pos": pos, "amount": 1, "axes": axes, "sfx_key": "resonance",
+				"pos": pos, "amount": 1, "axes": axes, "element": EWEvents.ELEM_ARCANE,
 				"text": "✦ 雙軸共鳴 +1靈能！"
 			})
 		else:
 			flux_overcharged = true
 			emit("RESONANCE_CHAIN", {
-				"pos": pos, "amount": 0, "axes": axes, "sfx_key": "resonance",
+				"pos": pos, "amount": 0, "axes": axes, "element": EWEvents.ELEM_ARCANE,
 				"text": "✦ 雙軸共鳴！"
 			})

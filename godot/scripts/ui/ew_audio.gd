@@ -2,13 +2,12 @@ class_name EWAudio
 extends Node
 
 ## ELEMENT WARS - Swappable Audio Bank with Zero-Asset 8-Voice Procedural Synth Fallback
-## Uses typed event sfx_key (zero CJK substring coupling), domino-synced cascade timing,
-## and ascending pentatonic pitch escalation for multi-reaction chains.
+## Consumes compiled EWTimeline audio cues (zero duplicated delay math, zero CJK/sfx_key coupling)
+## with ascending pentatonic pitch escalation for multi-reaction chains.
 ## Override any key incrementally via register_stream() or register_audio_manifest().
 
 const SAMPLE_RATE: int = 22050
 const POOL_SIZE: int = 8
-const PENTATONIC_SEMITONES: Array[float] = [0.0, 2.0, 4.0, 7.0, 9.0, 12.0, 14.0]
 
 var enabled: bool = true
 var muted: bool = false
@@ -110,88 +109,23 @@ func clear_scheduled() -> void:
 	_scheduled.clear()
 
 
-func _combo_pitch(step_idx: int) -> float:
-	var semi: float = PENTATONIC_SEMITONES[clampi(step_idx, 0, PENTATONIC_SEMITONES.size() - 1)]
-	return pow(2.0, semi / 12.0)
+func play_timeline(timeline: Dictionary) -> void:
+	## Schedules audio cues directly from a compiled EWTimeline (bit-exact sync with EWBoardFX).
+	if not enabled or muted:
+		return
+	for raw_cue in timeline.get("audio_cues", []):
+		if not (raw_cue is Dictionary):
+			continue
+		var cue: Dictionary = raw_cue
+		var sid := String(cue.get("id", ""))
+		if sid != "" and _streams.has(sid):
+			schedule_play(sid, float(cue.get("time", 0.0)), float(cue.get("vol_db", 0.0)), float(cue.get("pitch", 1.0)))
 
 
 func play_for_events(events: Array, chain_name: String = "") -> void:
 	if not enabled or muted:
 		return
-	var delay := 0.0
-	var combo_step := 0
-	var enemy_acts := 0
-	var seen_in_slice: Dictionary = {}
-
-	for ev in events:
-		var et: String = String(ev.get("type", ""))
-		var skey: String = String(ev.get("sfx_key", ""))
-		if et == "ENEMY_ACT":
-			if enemy_acts > 0:
-				delay = minf(0.72, delay + 0.14)
-				seen_in_slice.clear()
-			enemy_acts += 1
-			continue
-
-		var resolved := ""
-		var vol := 0.0
-		var escalate := false
-		var step_delay := 0.0
-
-		if skey != "" and _streams.has(skey):
-			resolved = skey
-			if skey in ["overload", "flashover", "magnet", "resonance", "flux"]:
-				escalate = true
-				vol = 1.8 if skey in ["overload", "flashover", "resonance"] else 0.8
-				step_delay = 0.08 if skey in ["overload", "flashover", "magnet"] else 0.0
-			else:
-				vol = -1.2
-		else:
-			match et:
-				"OVERLOAD":
-					resolved = "overload"; vol = 2.0; escalate = true; step_delay = 0.09
-				"FLASHOVER":
-					resolved = "flashover"; vol = 2.4; escalate = true; step_delay = 0.09
-				"MAGNET_SNAP":
-					resolved = "magnet"; vol = 1.5; escalate = true; step_delay = 0.08
-				"SHARD_WAVE", "BRITTLE_BURST", "SHATTER":
-					resolved = "frost"; vol = 1.0; escalate = true; step_delay = 0.08
-				"RESONANCE_CHAIN":
-					resolved = "resonance"; vol = 2.2; escalate = true
-				"FLUX_GAIN":
-					resolved = "flux"; vol = 0.2; escalate = true
-				"OVERWATCH_SET", "OVERWATCH_TRIGGER":
-					resolved = "overwatch"; vol = 0.6; step_delay = 0.07 if et == "OVERWATCH_TRIGGER" else 0.0
-				"LAW_REWRITE":
-					resolved = "law"; vol = 1.0
-				"SPAWN_BLOCK", "SPAWN", "SPAWN_TELEGRAPH":
-					resolved = "portal"; vol = 0.4; step_delay = 0.07 if et == "SPAWN_BLOCK" else 0.0
-				"SPARK_CHARGE":
-					resolved = "spark"; vol = -1.0
-				"COLLISION", "DROP_SLAM", "PIT_KILL", "PUSH":
-					resolved = "push"; vol = 0.4 if et in ["DROP_SLAM", "PIT_KILL"] else -0.4
-					escalate = et in ["DROP_SLAM", "PIT_KILL"]
-					step_delay = 0.07 if et in ["DROP_SLAM", "PIT_KILL"] else 0.0
-				"FIRE_SPREAD":
-					resolved = "fire"; vol = -1.2
-				"FLOW":
-					resolved = "water"; vol = -2.2
-				"MOVE":
-					if seen_in_slice.is_empty():
-						resolved = "move"; vol = -4.0
-
-		if resolved != "" and not seen_in_slice.has(resolved):
-			seen_in_slice[resolved] = true
-			var pitch := _combo_pitch(combo_step) if escalate else 1.0
-			schedule_play(resolved, delay, vol, pitch)
-			if escalate:
-				combo_step += 1
-		if step_delay > 0.0:
-			delay = minf(0.75, delay + step_delay)
-			seen_in_slice.clear()
-
-	if chain_name != "":
-		schedule_play("chain", minf(0.80, delay + 0.04), 0.8, _combo_pitch(mini(combo_step, 4)))
+	play_timeline(EWTimeline.compile(events, chain_name))
 
 
 func _build_bank() -> void:

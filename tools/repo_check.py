@@ -14,16 +14,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GODOT_DIR = ROOT / "godot"
 SOFT_MAX_FILE_LINES = 1500
-MIN_EXPECTED_MCP_TOOLS = 17
+MIN_EXPECTED_MCP_TOOLS = 20
 
 # Strict Acyclic Core DAG: (filename, class_name, tier)
 # Peer modules sharing the same tier must not cross-depend.
 CORE_DAG: list[tuple[str, str, int]] = [
     ("ew_types.gd", "EWTypes", 0),
     ("ew_config.gd", "EWConfig", 1),
+    ("ew_events.gd", "EWEvents", 1),
     ("ew_state.gd", "EWState", 2),
     ("ew_sim_ctx.gd", "EWSimCtx", 3),
     ("ew_queries.gd", "EWQueries", 4),
+    ("ew_relics.gd", "EWRelics", 4),
     ("ew_matter.gd", "EWMatter", 5),
     ("ew_kinetics.gd", "EWKinetics", 6),
     ("ew_turn.gd", "EWTurn", 7),
@@ -37,8 +39,13 @@ CORE_DAG: list[tuple[str, str, int]] = [
 ]
 
 NON_CORE_CLASSES = [
+    "EWStorage",
+    "EWLocale",
     "MainController",
+    "EWBattleInput",
+    "EWAppFlow",
     "BoardView",
+    "EWTimeline",
     "EWBoardFX",
     "EWVisualPack",
     "EWPresentationFrame",
@@ -67,7 +74,37 @@ CORE_FORBIDDEN_PRESENTATION_RE = re.compile(
     r")\b"
 )
 
+CORE_FORBIDDEN_IO_RE = re.compile(
+    r"\b(?:"
+    r"FileAccess|DirAccess|DisplayServer|ProjectSettings|ConfigFile|"
+    r"OS|ResourceLoader|HTTPRequest|SceneTree"
+    r")\b"
+)
+
+SERVICES_FORBIDDEN_CLASSES = [
+    "MainController",
+    "EWBattleInput",
+    "EWAppFlow",
+    "BoardView",
+    "EWTimeline",
+    "EWBoardFX",
+    "EWVisualPack",
+    "EWPresentationFrame",
+    "EWBoardSkin",
+    "EWSchematicSkin",
+    "EWTheme",
+    "EWSettings",
+    "TutorialUI",
+    "SandboxPanel",
+    "EWAudio",
+    "EWInspectorFormatter",
+    "EWMainHUD",
+    "CampaignDraftUI",
+]
+
 PRESENTATION_FORBIDDEN_CLASSES = [
+    "EWStorage",
+    "EWLocale",
     "EWSim",
     "EWMatter",
     "EWKinetics",
@@ -80,6 +117,8 @@ PRESENTATION_FORBIDDEN_CLASSES = [
     "EWScenarios",
     "EWSerializer",
     "MainController",
+    "EWBattleInput",
+    "EWAppFlow",
     "EWMainHUD",
     "SandboxPanel",
     "TutorialUI",
@@ -168,6 +207,69 @@ def check_core_headless_purity() -> list[str]:
             if m:
                 errors.append(
                     f"HeadlessCore: {gd.relative_to(ROOT)}:{lineno} must not use presentation token '{m.group(0).strip()}'"
+                )
+    return errors
+
+
+def check_core_no_io() -> list[str]:
+    """Ensure scripts/core/ performs zero filesystem, DisplayServer, ProjectSettings, or OS I/O."""
+    errors: list[str] = []
+    core_dir = GODOT_DIR / "scripts" / "core"
+    for gd in sorted(core_dir.glob("*.gd")):
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(code.splitlines(), 1):
+            m = CORE_FORBIDDEN_IO_RE.search(line)
+            if m:
+                errors.append(
+                    f"CoreNoIO: {gd.relative_to(ROOT)}:{lineno} must not reference engine/IO token '{m.group(0)}' (move to EWStorage)"
+                )
+    return errors
+
+
+def check_core_no_sfx_leak() -> list[str]:
+    """Ensure scripts/core/ emits pure domain semantics (element/substance), never audio sfx_key."""
+    errors: list[str] = []
+    core_dir = GODOT_DIR / "scripts" / "core"
+    for gd in sorted(core_dir.glob("*.gd")):
+        if gd.name == "ew_events.gd":
+            continue
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(code.splitlines(), 1):
+            if '"sfx_key"' in line:
+                errors.append(
+                    f"CoreNoSfx: {gd.relative_to(ROOT)}:{lineno} must emit domain 'element', not presentation 'sfx_key'"
+                )
+    return errors
+
+
+def check_relic_hook_hygiene() -> list[str]:
+    """Ensure has_relic_hook() is centralized inside EWState / EWRelics, never scattered across gameplay/UI."""
+    errors: list[str] = []
+    allowed = {"ew_state.gd", "ew_relics.gd"}
+    for gd in sorted((GODOT_DIR / "scripts").rglob("*.gd")):
+        if gd.name in allowed:
+            continue
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(code.splitlines(), 1):
+            if "has_relic_hook(" in line:
+                errors.append(
+                    f"RelicHook: {gd.relative_to(ROOT)}:{lineno} must call EWRelics pipeline instead of raw has_relic_hook()"
+                )
+    return errors
+
+
+def check_services_boundary() -> list[str]:
+    """Ensure scripts/services/ never imports UI or presentation renderers."""
+    errors: list[str] = []
+    svc_dir = GODOT_DIR / "scripts" / "services"
+    if not svc_dir.exists():
+        return ["Services: missing godot/scripts/services/ directory"]
+    for gd in sorted(svc_dir.glob("*.gd")):
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"))
+        for bad in SERVICES_FORBIDDEN_CLASSES:
+            if re.search(rf"\b{re.escape(bad)}\b", code):
+                errors.append(
+                    f"Services: {gd.relative_to(ROOT)} must not reference UI/presentation class {bad}"
                 )
     return errors
 
@@ -358,6 +460,10 @@ def main() -> int:
     checks = {
         "core_dag": check_core_dag(),
         "core_headless": check_core_headless_purity(),
+        "core_no_io": check_core_no_io(),
+        "core_no_sfx": check_core_no_sfx_leak(),
+        "relic_hygiene": check_relic_hook_hygiene(),
+        "services_bound": check_services_boundary(),
         "pres_isolation": check_presentation_isolation(),
         "uid_hygiene": check_uid_hygiene(),
         "mcp_facade": check_mcp_facade(),

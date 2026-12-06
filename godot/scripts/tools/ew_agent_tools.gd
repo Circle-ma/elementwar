@@ -8,11 +8,12 @@ const SESSIONS_DIR: String = "user://ew_sessions"
 
 
 static func get_schema() -> Dictionary:
+	EWStorage.install_scenario_loader()
 	var builtin_ids: Array[String] = []
 	for sc in EWScenarios.get_scenario_list():
 		builtin_ids.append(String(sc["id"]))
 	var custom_files: Array[String] = []
-	for cl in EWSerializer.list_custom_levels():
+	for cl in EWStorage.list_custom_levels():
 		custom_files.append(String(cl["path"]))
 	var presets: Array[String] = ["hero_kael", "hero_vela", "hero_sol"]
 	for e_key in EWTypes.ENEMIES.keys():
@@ -23,6 +24,10 @@ static func get_schema() -> Dictionary:
 		"ok": true,
 		"game_version": "v5",
 		"schema_version": EWSerializer.SCHEMA_VERSION,
+		"run_save_schema_version": EWSerializer.RUN_SAVE_SCHEMA_VERSION,
+		"replay_schema_version": EWSerializer.REPLAY_SCHEMA_VERSION,
+		"hash_algorithm": "fnv1a_64",
+		"locales": EWLocale.SUPPORTED_LOCALES,
 		"builtin_scenarios": builtin_ids,
 		"campaign_stages": EWCampaign.STAGES,
 		"custom_levels": custom_files,
@@ -34,6 +39,11 @@ static func get_schema() -> Dictionary:
 		"body_presets": presets,
 		"relics": EWTypes.RELICS.keys(),
 		"relics_detail": EWTypes.RELICS,
+		"relic_hooks": EWRelics.HOOK_REGISTRY,
+		"ai_roles": EWTypes.AI_ROLES,
+		"enemy_intent_modes": EWTypes.ENEMY_INTENT_MODES,
+		"events_catalog": EWEvents.CATALOG,
+		"chain_ids": EWEvents.CHAIN_LABELS.keys(),
 		"skills": EWTypes.SKILLS.keys(),
 		"skills_detail": EWTypes.SKILLS,
 		"directions": ["CALM", "N", "E", "S", "W"],
@@ -84,11 +94,12 @@ static func get_schema() -> Dictionary:
 
 
 static func list_levels() -> Dictionary:
+	EWStorage.install_scenario_loader()
 	var builtin: Array = []
 	for sc in EWScenarios.get_scenario_list():
 		builtin.append(sc)
 	var custom: Array = []
-	for cl in EWSerializer.list_custom_levels():
+	for cl in EWStorage.list_custom_levels():
 		custom.append(cl)
 	return {
 		"ok": true,
@@ -101,6 +112,7 @@ static func list_levels() -> Dictionary:
 
 
 static func load_level(level: String = "aqueduct_trial", config_json: String = "{}") -> Dictionary:
+	EWStorage.install_scenario_loader()
 	var st: EWState = null
 	var trimmed := level.strip_edges()
 	if trimmed.begins_with("{"):
@@ -115,7 +127,7 @@ static func load_level(level: String = "aqueduct_trial", config_json: String = "
 			if FileAccess.file_exists(custom_path):
 				candidate = custom_path
 		if candidate.ends_with(".json") or candidate.begins_with("res://") or candidate.begins_with("/") or candidate.begins_with("user://"):
-			var res := EWSerializer.load_json(candidate, true)
+			var res := EWStorage.load_level(candidate, true)
 			if not res["valid"]:
 				return {"ok": false, "errors": res["errors"]}
 			st = res["state"]
@@ -224,7 +236,7 @@ static func list_legal_actions(st: EWState) -> Dictionary:
 				ow_pts.append([tp.x, tp.y])
 			if not ow_pts.is_empty():
 				available_cmds["OVERWATCH"] = true
-		var flip_ok := can_act_body and EWState.has_relic_hook(h, "FREE_FLIP_WIND") and not h.free_wind_used
+		var flip_ok := can_act_body and EWRelics.can_free_flip_wind(h)
 		if flip_ok:
 			available_cmds["FLIP_WIND"] = true
 		heroes_out[h.id] = {
@@ -276,6 +288,7 @@ static func inspect_level(level: String = "aqueduct_trial", config_json: String 
 	var out: Dictionary = {
 		"ok": true,
 		"hash": st.compute_hash(),
+		"hash_hex": st.compute_hash_hex(),
 		"ascii": EWSerializer.to_ascii(st),
 		"state": EWSerializer.to_dict(st, true),
 	}
@@ -339,26 +352,7 @@ static func validate_level_json(level_json: String, run_bench: bool = false) -> 
 
 
 static func normalize_cmd(raw: Dictionary) -> Dictionary:
-	var c := raw.duplicate(true)
-	if c.has("type"):
-		c["type"] = String(c["type"]).strip_edges().to_upper()
-	if c.has("target") and c["target"] is Array:
-		var a: Array = c["target"]
-		if a.size() >= 2:
-			c["target"] = Vector2i(int(a[0]), int(a[1]))
-		else:
-			c["target"] = Vector2i(-1, -1)
-	if c.has("dir") and c["dir"] is String:
-		c["dir"] = EWSerializer.STR_TO_DIR.get(String(c["dir"]).strip_edges().to_upper(), EWTypes.Dir.NONE)
-	if c.has("law_kind") and c["law_kind"] is String:
-		var lk_s := String(c["law_kind"]).strip_edges().to_upper()
-		if EWSerializer.STR_TO_LAW.has(lk_s):
-			c["law_kind"] = EWSerializer.STR_TO_LAW[lk_s]
-		elif lk_s.is_valid_int():
-			c["law_kind"] = lk_s.to_int()
-	if c.has("skill_id") and c["skill_id"] is String:
-		c["skill_id"] = String(c["skill_id"]).strip_edges().to_upper()
-	return c
+	return EWSerializer.deserialize_cmd(raw)
 
 
 static func _extract_event_texts(events: Array) -> Array[String]:
@@ -398,6 +392,7 @@ static func step_state(
 		"error": String(res["error"]),
 		"error_code": String(res.get("error_code", "")),
 		"cmd": EWSerializer.serialize_cmd(cmd),
+		"chain_id": String(res.get("chain_id", "")),
 		"chain_name": String(res["chain_name"]),
 		"major_tags": _extract_tag_list(res["major_tags"]),
 		"flux_earned": int(res["flux_earned"]),
@@ -407,7 +402,9 @@ static func step_state(
 		"game_status": next_st.game_status,
 		"status_reason": next_st.status_reason,
 		"hash_before": st.compute_hash(),
+		"hash_before_hex": st.compute_hash_hex(),
 		"hash": next_st.compute_hash(),
+		"hash_hex": next_st.compute_hash_hex(),
 		"events": EWSerializer.serialize_events(res["events"]),
 		"event_texts": _extract_event_texts(res["events"]),
 		"diff": EWSerializer.compute_state_diff(st, next_st),
@@ -450,6 +447,7 @@ static func preview_action(
 		"cmd": EWSerializer.serialize_cmd(norm_cmd),
 		"error": String(res["error"]),
 		"error_code": String(res.get("error_code", "")),
+		"chain_id": String(res.get("chain_id", "")),
 		"chain_name": String(res["chain_name"]),
 		"major_tags": _extract_tag_list(res["major_tags"]),
 		"flux_earned": int(res["flux_earned"]),
@@ -458,6 +456,7 @@ static func preview_action(
 		"final_round": next_st.round,
 		"final_flux": next_st.flux,
 		"hash": next_st.compute_hash(),
+		"hash_hex": next_st.compute_hash_hex(),
 		"events": EWSerializer.serialize_events(res["events"]),
 		"event_texts": _extract_event_texts(res["events"]),
 		"diff": EWSerializer.compute_state_diff(st, next_st),
@@ -503,6 +502,7 @@ static func replay_commands(
 			"valid": valid,
 			"error": String(res["error"]),
 			"error_code": String(res.get("error_code", "")),
+			"chain_id": String(res.get("chain_id", "")),
 			"chain_name": String(res["chain_name"]),
 			"major_tags": _extract_tag_list(res["major_tags"]),
 			"flux_earned": int(res["flux_earned"]),
@@ -511,6 +511,7 @@ static func replay_commands(
 			"flux": next_st.flux,
 			"game_status": next_st.game_status,
 			"hash": next_st.compute_hash(),
+			"hash_hex": next_st.compute_hash_hex(),
 			"events": EWSerializer.serialize_events(res["events"]),
 			"event_texts": _extract_event_texts(res["events"]),
 			"diff": EWSerializer.compute_state_diff(st, next_st),
@@ -537,6 +538,13 @@ static func replay_commands(
 		"final_beat": String(EWSerializer.BEAT_TO_STR.get(st.beat, str(st.beat))),
 		"final_flux": st.flux,
 		"final_hash": st.compute_hash(),
+		"final_hash_hex": st.compute_hash_hex(),
+		"replay_envelope": EWSerializer.replay_to_dict(
+			initial_st,
+			cmds if all_valid else cmds.slice(0, maxi(0, failed_step - 1)),
+			st,
+			{"scenario_id": initial_st.scenario_id}
+		),
 		"total_diff": EWSerializer.compute_state_diff(initial_st, st),
 		"ascii": EWSerializer.to_ascii(st),
 		"trace": trace,
@@ -571,6 +579,7 @@ static func simulate_campaign(
 	max_rounds: int = 10,
 	seed_offset: int = 0
 ) -> Dictionary:
+	EWStorage.install_scenario_loader()
 	var cfg_dict: Dictionary = {}
 	if config_json != "" and config_json != "{}":
 		var parsed_cfg: Variant = JSON.parse_string(config_json)
@@ -810,7 +819,7 @@ static func create_level(level_id: String, level_json: String, dry_run: bool = f
 			"hash": st.compute_hash(),
 			"ascii": EWSerializer.to_ascii(st),
 		}
-	var saved := EWSerializer.save_json(st, out_path, false)
+	var saved := EWStorage.save_level(st, out_path, false)
 	if not saved.get("ok", false):
 		return saved
 	return {
@@ -830,7 +839,7 @@ static func export_level(level: String, out_path: String, include_runtime: bool 
 	if not loaded["ok"]:
 		return loaded
 	var st: EWState = loaded["state"]
-	var saved := EWSerializer.save_json(st, out_path, include_runtime)
+	var saved := EWStorage.save_level(st, out_path, include_runtime)
 	if not saved.get("ok", false):
 		return saved
 	return {"ok": true, "path": out_path, "hash": st.compute_hash()}
@@ -1160,19 +1169,156 @@ static func dispatch_rpc(req: Dictionary) -> Dictionary:
 			return session_cmd(String(req.get("action", "inspect")), String(req.get("session_id", "default")), req)
 		"smoke":
 			return run_smoke_check()
+		"verify_replay", "verify-replay":
+			var rep_in := JSON.stringify(req["replay"]) if req.get("replay", null) is Dictionary else String(req.get("replay", ""))
+			return verify_replay(rep_in)
+		"inspect_save", "inspect-save":
+			var sv_in := JSON.stringify(req["save"]) if req.get("save", null) is Dictionary else String(req.get("save", EWStorage.ACTIVE_RUN_PATH))
+			return inspect_save(sv_in, bool(req.get("verify_replay", false)))
+		"audit_contracts", "audit-contracts":
+			return audit_contracts()
 		_:
 			return {
 				"ok": false,
 				"error": "Unknown op: " + op,
 				"supported_ops": [
 					"ping", "schema", "list", "inspect", "step", "preview", "recommend",
-					"replay", "validate", "create", "patch", "delete", "export",
+					"replay", "verify_replay", "inspect_save", "audit_contracts",
+					"validate", "create", "patch", "delete", "export",
 					"bench", "campaign", "sweep", "session", "smoke", "quit"
 				],
 			}
 
 
+static func _parse_json_or_file(path_or_json: String) -> Dictionary:
+	var trimmed := path_or_json.strip_edges()
+	if trimmed.is_empty():
+		return {"ok": false, "error": "Empty path_or_json input"}
+	if trimmed.begins_with("{"):
+		var parsed: Variant = JSON.parse_string(trimmed)
+		if not (parsed is Dictionary):
+			return {"ok": false, "error": "Invalid inline JSON object"}
+		return {"ok": true, "data": parsed as Dictionary, "source": "inline"}
+	var loaded := EWStorage.read_json_file(trimmed)
+	if not bool(loaded.get("ok", false)):
+		return loaded
+	return {"ok": true, "data": loaded["data"] as Dictionary, "source": trimmed}
+
+
+static func verify_replay(replay_path_or_json: String) -> Dictionary:
+	## Deterministically replays an ew_replay or ew_run_save JSON envelope and checks 64-bit hash parity.
+	EWStorage.install_scenario_loader()
+	var src := _parse_json_or_file(replay_path_or_json)
+	if not bool(src.get("ok", false)):
+		return {"ok": false, "valid": false, "errors": [String(src.get("error", "Read failed"))]}
+	var res := EWSerializer.verify_replay_dict(src["data"] as Dictionary)
+	res.erase("final_state")
+	res["source"] = src["source"]
+	return res
+
+
+static func inspect_save(save_path_or_json: String = EWStorage.ACTIVE_RUN_PATH, check_replay: bool = false) -> Dictionary:
+	## Validates and summarizes an ew_run_save Expedition save file or inline JSON payload.
+	EWStorage.install_scenario_loader()
+	var src := _parse_json_or_file(save_path_or_json)
+	if not bool(src.get("ok", false)):
+		return {"ok": false, "valid": false, "errors": [String(src.get("error", "Save not found"))]}
+	var raw_dict: Dictionary = src["data"] as Dictionary
+	var loaded := EWSerializer.run_save_from_dict(raw_dict)
+	if not bool(loaded.get("valid", false)):
+		return {"ok": false, "valid": false, "errors": loaded.get("errors", []), "source": src["source"]}
+	var camp := EWCampaign.from_dict(loaded["campaign_dict"] as Dictionary)
+	var st: EWState = loaded["state"] as EWState
+	var cmds: Array = loaded.get("command_log", [])
+	var out: Dictionary = {
+		"ok": true,
+		"valid": true,
+		"source": src["source"],
+		"hash_match": bool(loaded.get("hash_match", true)),
+		"state_hash_hex": String(loaded.get("state_hash_hex", "")),
+		"scenario_id": st.scenario_id,
+		"round": st.round,
+		"game_status": st.game_status,
+		"sequence_rank": st.sequence_rank,
+		"command_log_len": cmds.size(),
+		"campaign": camp.to_dict(),
+	}
+	if check_replay:
+		var rep := EWSerializer.verify_replay_dict(raw_dict)
+		rep.erase("final_state")
+		out["replay_verification"] = rep
+		out["ok"] = bool(rep.get("ok", false))
+	return out
+
+
+static func audit_contracts() -> Dictionary:
+	## Live in-engine architecture contract verifier covering registries, hooks, 64-bit hash,
+	## EWEvents catalog purity, EWLocale coverage, and EWTimeline A/V determinism.
+	EWStorage.install_scenario_loader()
+	var errors: Array[String] = []
+	errors.append_array(EWRelics.validate_registry())
+
+	for ek_raw in EWTypes.ENEMIES.keys():
+		var ek := String(ek_raw)
+		var ed: Dictionary = EWTypes.ENEMIES[ek]
+		var role := String(ed.get("ai_role", ""))
+		var mode := String(ed.get("intent_mode", ""))
+		if not (role in EWTypes.AI_ROLES):
+			errors.append("Enemy '%s' has unknown ai_role '%s'" % [ek, role])
+		if not (mode in EWTypes.ENEMY_INTENT_MODES):
+			errors.append("Enemy '%s' has unknown intent_mode '%s'" % [ek, mode])
+		if mode == "ALTERNATING_PHASES" and (ed.get("phases", []) as Array).is_empty():
+			errors.append("Enemy '%s' uses ALTERNATING_PHASES with empty phases[]" % ek)
+
+	# 64-bit config hash sensitivity across every registered config key
+	var base_cfg := EWConfig.new()
+	var base_ch := base_cfg.mix_hash64(12345)
+	for spec in EWConfig.get_param_specs_with_defaults():
+		var k := String(spec["key"])
+		var c2 := base_cfg.clone()
+		var cur := int(c2.get(k))
+		var alt := cur + 1 if cur < int(spec["max"]) else cur - 1
+		c2.set(k, alt)
+		if c2.mix_hash64(12345) == base_ch:
+			errors.append("EWConfig.mix_hash64() insensitive to key '%s'" % k)
+
+	# EWLocale English coverage for every machine error_code & chain_id
+	for ec in EWSim.ERROR_CODES:
+		if not EWLocale.ERROR_EN.has(ec):
+			errors.append("EWLocale.ERROR_EN missing error_code '%s'" % ec)
+	for cid in EWEvents.CHAIN_LABELS.keys():
+		if not EWLocale.CHAIN_EN.has(cid):
+			errors.append("EWLocale.CHAIN_EN missing chain_id '%s'" % String(cid))
+
+	# Event catalog purity & timeline compilation on live END_TURN across all built-in scenarios
+	var events_audited := 0
+	for sc in EWScenarios.get_scenario_list():
+		var sid := String(sc["id"])
+		var st := EWScenarios.build(sid)
+		var er := EWSim.simulate(st, {"type": "END_TURN"})
+		var evs: Array = er.get("events", [])
+		events_audited += evs.size()
+		for e_err in EWEvents.validate_events(evs):
+			errors.append("%s: %s" % [sid, e_err])
+		var tl := EWTimeline.compile(evs, String(er.get("chain_name", "")))
+		if (tl["cues"] as Array).size() != evs.size():
+			errors.append("%s: EWTimeline cue count mismatch" % sid)
+
+	return {
+		"ok": errors.is_empty(),
+		"error_count": errors.size(),
+		"errors": errors,
+		"relic_hooks_count": EWRelics.HOOK_REGISTRY.size(),
+		"enemy_archetypes_count": EWTypes.ENEMIES.size(),
+		"event_types_count": EWEvents.CATALOG.size(),
+		"config_keys_verified": EWConfig.get_param_specs_with_defaults().size(),
+		"events_audited": events_audited,
+		"locales": EWLocale.SUPPORTED_LOCALES,
+	}
+
+
 static func run_smoke_check() -> Dictionary:
+	EWStorage.install_scenario_loader()
 	var checks: Array = []
 	var failures: Array = []
 	for sc in EWScenarios.get_scenario_list():
@@ -1180,10 +1326,10 @@ static func run_smoke_check() -> Dictionary:
 		var st := EWScenarios.build(sc_id)
 		var roundtrip := EWSerializer.from_json_string(EWSerializer.to_json_string(st, true), false)
 		var ok: bool = bool(roundtrip["valid"]) and roundtrip["state"].compute_hash() == st.compute_hash()
-		checks.append({"scenario": sc_id, "roundtrip_ok": ok, "hash": st.compute_hash()})
+		checks.append({"scenario": sc_id, "roundtrip_ok": ok, "hash": st.compute_hash(), "hash_hex": st.compute_hash_hex()})
 		if not ok:
 			failures.append(sc_id)
-	for cl in EWSerializer.list_custom_levels():
+	for cl in EWStorage.list_custom_levels():
 		var cl_path := String(cl["path"])
 		var custom := validate_level_file(cl_path)
 		var ok := bool(custom.get("valid", false))

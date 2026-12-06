@@ -122,3 +122,21 @@ func ew_session_cmd(action: String = "inspect", session_id: String = "default", 
 ## @mcp_tool safety=read_only
 func ew_run_smoke_check() -> Dictionary:
 	return EWAgentTools.run_smoke_check()
+
+
+## Deterministically verify an ew_replay or ew_run_save JSON file/string and confirm 64-bit hash parity.
+## @mcp_tool safety=read_only
+func ew_verify_replay(replay_path_or_json: String) -> Dictionary:
+	return EWAgentTools.verify_replay(replay_path_or_json)
+
+
+## Validate and summarize an Expedition ew_run_save file or inline JSON payload (optionally replaying command_log).
+## @mcp_tool safety=read_only
+func ew_inspect_save(save_path_or_json: String = "user://ew_active_run.json", check_replay: bool = false) -> Dictionary:
+	return EWAgentTools.inspect_save(save_path_or_json, check_replay)
+
+
+## Run live architecture contract audit (registries, relic hooks, 64-bit hash sensitivity, EWEvents, EWLocale, EWTimeline).
+## @mcp_tool safety=read_only
+func ew_audit_contracts() -> Dictionary:
+	return EWAgentTools.audit_contracts()

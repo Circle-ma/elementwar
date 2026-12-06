@@ -16,6 +16,7 @@ func _get_suites() -> Array[Dictionary]:
 
 
 func _init() -> void:
+	EWStorage.install_scenario_loader()
 	var args := _parse_args(OS.get_cmdline_user_args())
 	var json_mode := args.has("json")
 	var tier_filter := String(args.get("tier", "")).to_lower()

@@ -163,6 +163,42 @@ func compute_hash_str() -> String:
 	return ",".join(parts)
 
 
+func mix_hash64(seed_h: int) -> int:
+	## Allocation-free 64-bit FNV-1a mix of every balance parameter in canonical order.
+	const FNV_PRIME: int = 1099511628211
+	var h: int = seed_h
+	h = (h ^ max_flux) * FNV_PRIME
+	h = (h ^ max_armor) * FNV_PRIME
+	h = (h ^ conductive_range) * FNV_PRIME
+	h = (h ^ flashover_range) * FNV_PRIME
+	h = (h ^ magnet_snap_range) * FNV_PRIME
+	h = (h ^ shard_wave_range) * FNV_PRIME
+	h = (h ^ collision_damage) * FNV_PRIME
+	h = (h ^ drop_slam_damage) * FNV_PRIME
+	h = (h ^ brittle_burst_damage) * FNV_PRIME
+	h = (h ^ overload_damage) * FNV_PRIME
+	h = (h ^ jolt_damage) * FNV_PRIME
+	h = (h ^ flashover_damage) * FNV_PRIME
+	h = (h ^ flashover_force) * FNV_PRIME
+	h = (h ^ oil_flare_damage) * FNV_PRIME
+	h = (h ^ heat_direct_damage) * FNV_PRIME
+	h = (h ^ shard_wave_damage) * FNV_PRIME
+	h = (h ^ pit_fall_damage) * FNV_PRIME
+	h = (h ^ spawn_block_damage) * FNV_PRIME
+	h = (h ^ burn_pulse_damage) * FNV_PRIME
+	h = (h ^ blight_pulse_damage) * FNV_PRIME
+	h = (h ^ blaze_flare_damage) * FNV_PRIME
+	h = (h ^ vapor_lifespan) * FNV_PRIME
+	h = (h ^ smoke_lifespan) * FNV_PRIME
+	h = (h ^ blaze_fuel) * FNV_PRIME
+	h = (h ^ ice_decay_pulses) * FNV_PRIME
+	h = (h ^ brittle_duration) * FNV_PRIME
+	h = (h ^ coating_duration) * FNV_PRIME
+	h = (h ^ overwatch_duration) * FNV_PRIME
+	h = (h ^ boss_stagger_immunity) * FNV_PRIME
+	return h
+
+
 static func _all_keys() -> Array[String]:
 	var keys: Array[String] = []
 	for spec in PARAM_SPECS:

@@ -111,8 +111,10 @@ static func simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary:
 
 
 static func _make_result(ctx: EWSimCtx, valid: bool, error: String, error_code: String = "") -> Dictionary:
-	var primary_chain := _detect_chain_name(ctx.major_tags)
-	var parts := _collect_chain_parts(ctx.major_tags)
+	var chain_id := EWEvents.detect_chain_id(ctx.major_tags)
+	var primary_chain := EWEvents.get_chain_label(chain_id)
+	var parts := EWEvents.collect_chain_parts(ctx.major_tags)
+	var part_ids := EWEvents.collect_chain_part_ids(ctx.major_tags)
 	var axes: Array[String] = []
 	for fk in ctx.resonance_axes.keys():
 		axes.append(String(fk))
@@ -126,7 +128,9 @@ static func _make_result(ctx: EWSimCtx, valid: bool, error: String, error_code: 
 		"state": ctx.state,
 		"events": ctx.events,
 		"flux_earned": ctx.flux_earned,
+		"chain_id": chain_id,
 		"chain_name": primary_chain,
+		"chain_part_ids": part_ids,
 		"chain_parts": parts,
 		"chain_summary": summary,
 		"resonance_axes": axes,
@@ -136,34 +140,6 @@ static func _make_result(ctx: EWSimCtx, valid: bool, error: String, error_code: 
 		"error": error,
 		"error_code": "" if valid else error_code,
 	}
-
-
-static func _collect_chain_parts(tags: Dictionary) -> Array[String]:
-	const TAG_LABELS: Array = [
-		["SHARD_UNSEAL_SPARK", "封雷碎晶"],
-		["MAGNET_SNAP", "磁極相吸"],
-		["FLASHOVER", "炭煙閃爆"],
-		["OVERLOAD", "雷網過載"],
-		["DROP_SLAM", "高台墜撞"],
-		["BRITTLE_BURST", "碎甲爆發"],
-		["PIT_KILL", "墜淵秒殺"],
-		["FRIENDLY_FIRE", "借刀殺人"],
-		["CHANNEL_BREAK", "逆電斷招"],
-		["OVERWATCH_HIT", "延時斷陣"],
-		["SPAWN_BLOCK", "堵門鎮壓"],
-		["CONDENSE_SPARK", "落雷驟雨"],
-		["CONDENSE_BLIGHT", "天降瘴雨"],
-		["WAX_ROOT", "凝脂鎖敵"],
-		["OIL_FLARE", "油火爆燃"],
-		["THERMAL_SHOCK", "急冷熱震"],
-		["BLIGHT_OVERDOSE", "劇毒蝕衰"],
-		["FREEZE", "活體冰雕"],
-	]
-	var out: Array[String] = []
-	for pair: Array in TAG_LABELS:
-		if tags.has(pair[0]):
-			out.append(String(pair[1]))
-	return out
 
 
 static func simulate_stepped_enemy_exec(orig_state: EWState) -> Dictionary:
@@ -214,58 +190,6 @@ static func preview_end_turn(orig_state: EWState) -> Dictionary:
 	return _make_result(ctx, true, "")
 
 
-static func _detect_chain_name(tags: Dictionary) -> String:
-	if tags.has("SHARD_UNSEAL_SPARK") or (tags.has("SHATTER") and tags.has("OVERLOAD")):
-		return "封雷碎晶！"
-	if tags.has("MAGNET_SNAP") and (tags.has("BRITTLE_BURST") or tags.has("OVERLOAD")):
-		return "磁軌轟鳴！"
-	if tags.has("MAGNET_SNAP"):
-		return "磁極轟撞！"
-	if tags.has("FLASHOVER") and tags.has("PIT_KILL"):
-		return "閃爆墜淵！"
-	if tags.has("SPAWN_BLOCK") and (tags.has("BRITTLE_BURST") or tags.has("PIT_KILL")):
-		return "裂隙鎮殺！"
-	if tags.has("OVERLOAD") and tags.has("CHANNEL_BREAK"):
-		return "逆電反噬！"
-	if tags.has("FLASHOVER"):
-		return "炭煙閃爆！"
-	if tags.has("DROP_SLAM") and tags.has("BRITTLE_BURST"):
-		return "高台墜碎！"
-	if tags.has("CONDENSE_BLIGHT"):
-		return "天降瘴雨！"
-	if tags.has("CONDENSE_SPARK"):
-		return "落雷驟雨！"
-	if tags.has("FRIENDLY_FIRE") and tags.has("PIT_KILL"):
-		return "冰滑借刀斬！"
-	if tags.has("FRIENDLY_FIRE"):
-		return "借刀殺人！"
-	if tags.has("WIND_FIRE_KILL"):
-		return "借風焚城！"
-	if tags.has("OVERWATCH_HIT"):
-		return "延時斷陣！"
-	if tags.has("SPAWN_BLOCK"):
-		return "堵門鎮壓！"
-	if tags.has("WAX_ROOT"):
-		return "凝脂鎖敵！"
-	if tags.has("OIL_FLARE"):
-		return "油火爆燃！"
-	if tags.has("PIT_KILL") and tags.has("SLIDE"):
-		return "冰滑墜淵！"
-	if tags.has("THERMAL_SHOCK") and tags.has("BRITTLE_BURST"):
-		return "熱震碎甲！"
-	if tags.has("OVERLOAD"):
-		return "電網震爆！"
-	if tags.has("BRITTLE_BURST"):
-		return "碎甲爆發！"
-	if tags.has("THERMAL_SHOCK"):
-		return "急冷熱震！"
-	if tags.has("BLIGHT_OVERDOSE"):
-		return "劇毒蝕衰！"
-	if tags.has("DROP_SLAM"):
-		return "高台墜撞！"
-	return ""
-
-
 # ==============================================================================
 # BEAT 2 HERO COMMANDS
 # ==============================================================================
@@ -288,12 +212,7 @@ static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Arra
 	for step_pos in path:
 		var prev_pos := b.pos
 		state.move_body_coord(b, step_pos)
-		if EWState.has_relic_hook(b, "FREEZE_VACATED_WATER"):
-			var prev_cell := state.cell_at(prev_pos)
-			if prev_cell.surface != null and prev_cell.surface.substance == EWTypes.Substance.WATER and prev_cell.surface.phase == 0:
-				prev_cell.surface.phase = -1
-				prev_cell.surface.ice_decay_pulses = EWState.get_effective_ice_decay(state)
-				ctx.emit("PHASE_SHIFT", {"pos": prev_pos, "sfx_key": "frost", "substance": "WATER", "text": "晶靴結冰"})
+		EWRelics.on_tile_vacated(ctx, b, prev_pos)
 		EWKinetics.apply_step_on_tile(ctx, b, step_pos)
 		EWKinetics.drain_queue(ctx)
 		if not state.bodies.has(b.id) or b.hp <= 0 or b.stunned or b.frozen or b.rooted:
@@ -323,12 +242,7 @@ static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -
 	state.flux -= 1
 	var origin := b.pos
 	state.move_body_coord(b, target)
-	if EWState.has_relic_hook(b, "FREEZE_VACATED_WATER"):
-		var prev_cell := state.cell_at(origin)
-		if prev_cell.surface != null and prev_cell.surface.substance == EWTypes.Substance.WATER and prev_cell.surface.phase == 0:
-			prev_cell.surface.phase = -1
-			prev_cell.surface.ice_decay_pulses = EWState.get_effective_ice_decay(state)
-			ctx.emit("PHASE_SHIFT", {"pos": origin, "sfx_key": "frost", "substance": "WATER", "text": "晶靴結冰"})
+	EWRelics.on_tile_vacated(ctx, b, origin)
 	EWKinetics.apply_step_on_tile(ctx, b, target)
 	EWKinetics.drain_queue(ctx)
 	ctx.emit("MOVE", {"body_id": b.id, "from": origin, "to": b.pos, "text": "靈步"})
@@ -344,7 +258,7 @@ static func _exec_flip_wind(ctx: EWSimCtx, body_id: String) -> Array:
 		return [false, "僅能操作我方英雄", "NOT_HERO"]
 	if b.frozen or b.stunned:
 		return [false, "該英雄目前無法啟動逆風風鈴", "BODY_INCAPACITATED"]
-	if not EWState.has_relic_hook(b, "FREE_FLIP_WIND"):
+	if not EWRelics.has_free_flip_wind(b):
 		return [false, "未裝備《2-54 逆風風鈴》", "MISSING_RELIC"]
 	if b.free_wind_used:
 		return [false, "本輪已使用過逆風風鈴", "ALREADY_USED"]
@@ -501,15 +415,7 @@ static func _dispatch_skill_op(
 			var push_dir := EWTypes.vec_to_dir(target - b.pos)
 			var f := 2 if empowered else 1
 			var shoved_b := state.body_at(target)
-			if (
-				shoved_b != null and shoved_b.faction != EWTypes.Faction.HERO and
-				EWState.has_relic_hook(b, "GALVANIC_CORROSION") and
-				EWState.get_body_traits(shoved_b).has("METALLIC") and
-				not EWState.is_immune_blight(shoved_b)
-			):
-				if shoved_b.armor > 0:
-					shoved_b.armor -= 1
-				ctx.emit("STATUS", {"pos": target, "body_id": shoved_b.id, "sfx_key": "blight", "text": "銹雷聖杯·推蝕剝甲充雷！"})
+			if EWRelics.try_galvanic_shove_prep(ctx, b, shoved_b, target):
 				EWMatter.apply_spark(ctx, target)
 				EWKinetics.drain_queue(ctx)
 			EWKinetics.apply_impulse(ctx, target, push_dir, f, EWTypes.ImpulseMedium.STRIKE)
@@ -547,7 +453,7 @@ static func _dispatch_skill_op(
 			var pid := "%s_%d_%d_%d" % [pkey.to_lower(), state.round, target.x, target.y]
 			var prop := EWMatter.create_prop_from_def(pkey, pid, target)
 			state.add_body(prop)
-			ctx.emit("SPAWN", {"pos": target, "body_id": prop.id, "sfx_key": "push", "text": String(sk.get("spawn_text", "放置物件"))})
+			ctx.emit("SPAWN", {"pos": target, "body_id": prop.id, "element": EWEvents.ELEM_KINETIC, "text": String(sk.get("spawn_text", "放置物件"))})
 
 		"THERMAL":
 			var delta := int(sk.get("thermal_delta", 1))
@@ -591,7 +497,8 @@ static func _dispatch_skill_op(
 				tiles.append(p2)
 			for tpos in tiles:
 				EWMatter.splash_liquid(ctx, tpos, sub, spread_dir)
-				ctx.emit("SURFACE", {"pos": tpos, "substance": sub_name, "sfx_key": "water", "text": s_txt})
+				var elem := EWEvents.ELEM_OIL if sub == EWTypes.Substance.OIL else EWEvents.ELEM_WATER
+				ctx.emit("SURFACE", {"pos": tpos, "substance": sub_name, "element": elem, "text": s_txt})
 
 		"GALE_SHIFT":
 			var gdir := dir if dir != EWTypes.Dir.NONE else EWTypes.vec_to_dir(target - b.pos)
@@ -607,11 +514,7 @@ static func _dispatch_skill_op(
 				var np := target + EWTypes.dir_vec(gdir)
 				if state.in_bounds(np):
 					area.append(np)
-			var dv := EWTypes.dir_vec(gdir)
-			area.sort_custom(func(a: Vector2i, c: Vector2i) -> bool:
-				return (a.x * dv.x + a.y * dv.y) > (c.x * dv.x + c.y * dv.y)
-			)
-			for tpos in area:
+			for tpos in EWQueries.sort_tiles_downwind(area, gdir):
 				EWKinetics.apply_impulse(ctx, tpos, gdir, 2 if empowered else 1, EWTypes.ImpulseMedium.GUST)
 			state.wind = gdir
 			ctx.emit("WIND_CHANGE", {"wind": gdir, "pos": target, "text": "風向：" + EWTypes.DIR_NAMES[gdir]})

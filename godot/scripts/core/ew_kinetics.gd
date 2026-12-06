@@ -68,10 +68,10 @@ static func apply_impulse(ctx: EWSimCtx, pos: Vector2i, dir: int, force: int, me
 					if nc.surface != null and nc.surface.substance == EWTypes.Substance.OIL and nc.surface.phase < 1:
 						nc.surface.phase = 1
 						nc.surface.fuel = EWState.get_effective_blaze_fuel(state)
-						ctx.emit("PHASE_SHIFT", {"pos": nxt, "sfx_key": "fire", "substance": "OIL", "text": "風助火勢"})
+						ctx.emit("PHASE_SHIFT", {"pos": nxt, "element": EWEvents.ELEM_FIRE, "substance": "OIL", "text": "風助火勢"})
 					elif nc.terrain.material == EWTypes.TerrainMaterial.WOOD and nc.terrain.kind != EWTypes.TerrainKind.PIT:
 						nc.terrain.burning_fuel = EWState.get_effective_blaze_fuel(state)
-						ctx.emit("PHASE_SHIFT", {"pos": nxt, "sfx_key": "fire", "text": "風燃木構"})
+						ctx.emit("PHASE_SHIFT", {"pos": nxt, "element": EWEvents.ELEM_FIRE, "text": "風燃木構"})
 			var b := state.body_at(pos)
 			if b != null:
 				var is_light := EWState.get_effective_weight(b) == EWTypes.WeightClass.LIGHT
@@ -105,7 +105,7 @@ static func apply_impulse(ctx: EWSimCtx, pos: Vector2i, dir: int, force: int, me
 							var nsurf := state.cell_at(nxt).surface
 							if nb != null and nsurf != null and nsurf.substance == EWTypes.Substance.WATER and nsurf.phase == 0:
 								apply_water_contact(ctx, nb, nsurf, nxt)
-						ctx.emit("SURFACE", {"from": pos, "to": nxt, "substance": "WATER", "sfx_key": "water", "text": "水浪推移"})
+						ctx.emit("SURFACE", {"from": pos, "to": nxt, "substance": "WATER", "element": EWEvents.ELEM_WATER, "text": "水浪推移"})
 			if (cell.terrain.durability > 0 or cell.terrain.temp_brittle_rounds > 0) and EWState.get_terrain_traits(cell.terrain).has("BRITTLE"):
 				EWMatter.destroy_terrain(ctx, pos)
 			if b != null:
@@ -263,7 +263,7 @@ static func push_body(ctx: EWSimCtx, body: EWState.BodyEntity, dir: int, force: 
 
 static func resolve_drop_slam(ctx: EWSimCtx, body: EWState.BodyEntity, pos: Vector2i) -> void:
 	ctx.award_reaction_flux("DROP_SLAM", pos, body.faction == EWTypes.Faction.ENEMY)
-	ctx.emit("DROP_SLAM", {"pos": pos, "body_id": body.id, "sfx_key": "push", "text": "高台墜撞！"})
+	ctx.emit("DROP_SLAM", {"pos": pos, "body_id": body.id, "element": EWEvents.ELEM_KINETIC, "text": "高台墜撞！"})
 	if ctx.state.config.drop_slam_damage > 0:
 		EWMatter.apply_damage(ctx, body, ctx.state.config.drop_slam_damage, true, "DROP_SLAM", false)
 	if body.hp > 0 and EWState.is_collision_brittle(body):
@@ -349,7 +349,7 @@ static func resolve_pit_fall(ctx: EWSimCtx, body: EWState.BodyEntity, safe_fallb
 		var ghost_meta := {
 			"pos": pit_pos, "body_id": body.id, "name": body.display_name,
 			"short_code": body.short_code, "faction": body.faction, "archetype": body.archetype,
-			"is_objective": body.is_objective, "source": "PIT_FALL", "sfx_key": "push",
+			"is_objective": body.is_objective, "source": "PIT_FALL", "element": EWEvents.ELEM_KINETIC,
 		}
 		if is_enemy:
 			ctx.award_reaction_flux("PIT_KILL", pit_pos, true)

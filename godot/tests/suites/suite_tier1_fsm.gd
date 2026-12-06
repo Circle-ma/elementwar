@@ -125,7 +125,7 @@ static func test_serializer_roundtrip_validation_and_config(t: EWTestCtx) -> voi
 		t.check(back["valid"], "Serializer(%s): round-trip parse valid" % sc_id)
 		t.check(back["state"].compute_hash() == h1, "Serializer(%s): bit-exact v5 hash round-trip match!" % sc_id)
 
-	var cl := EWSerializer.load_json("res://levels/bridge_ambush.json", true)
+	var cl := EWStorage.load_level("res://levels/bridge_ambush.json", true)
 	t.check(cl["valid"], "Serializer: bridge_ambush.json valid: " + str(cl["errors"]))
 	if cl["valid"]:
 		t.check_invariants(cl["state"], "bridge_ambush")

@@ -226,20 +226,39 @@ func spawn_burst(center: Vector2, col: Color, count: int, speed: float, delay: f
 		})
 
 
-func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center_fn: Callable) -> void:
+func spawn_event_fx(
+	state: EWState,
+	events: Array,
+	tile_size: float,
+	tile_center_fn: Callable,
+	text_formatter: Callable = Callable()
+) -> void:
+	play_timeline(state, EWTimeline.compile(events), tile_size, tile_center_fn, text_formatter)
+
+
+func play_timeline(
+	state: EWState,
+	timeline: Dictionary,
+	tile_size: float,
+	tile_center_fn: Callable,
+	text_formatter: Callable = Callable()
+) -> void:
+	## Executes visual FX directly from a compiled EWTimeline (bit-exact sync with EWAudio).
 	if state == null:
 		return
-	var cascade_delay := 0.0
-	var enemy_acts_seen := 0
 	var tile_slots: Dictionary = {} # Vector2i -> int for de-overlapped vertical stacking!
+	var cues: Array = timeline.get("cues", [])
 
-	for ev in events:
-		var et: String = String(ev.get("type", ""))
+	for raw_cue in cues:
+		if not (raw_cue is Dictionary):
+			continue
+		var cue: Dictionary = raw_cue
+		var cascade_delay: float = float(cue.get("time", 0.0))
+		var ev: Dictionary = cue.get("event", {})
+		var et: String = String(cue.get("type", ev.get("type", "")))
+		var elem: String = String(cue.get("element", ev.get("element", "")))
 		match et:
 			"ENEMY_ACT":
-				if enemy_acts_seen > 0:
-					cascade_delay = minf(0.72, cascade_delay + 0.14)
-				enemy_acts_seen += 1
 				var ep: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(ep):
 					add_ring(tile_center_fn.call(ep), Color(1.0, 0.36, 0.38), tile_size * 0.78, 0.30, cascade_delay)
@@ -261,12 +280,11 @@ func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center
 					var m_from: Vector2 = tile_center_fn.call(fp)
 					var m_to: Vector2 = tile_center_fn.call(tp)
 					add_bolt(m_from, m_to, Color(0.42, 0.90, 1.0), 4.0, 0.48, cascade_delay)
-					add_floater(tp, tile_center_fn.call(tp), "磁極相吸!", Color(0.55, 0.95, 1.0), cascade_delay, tile_slots)
+					add_floater(tp, tile_center_fn.call(tp), _ev_label(ev, "磁極相吸!", text_formatter), Color(0.55, 0.95, 1.0), cascade_delay, tile_slots)
 					spawn_burst(m_to, Color(0.45, 0.92, 1.0), 10, 110.0, cascade_delay)
 					trigger_shake(8.5, 0.24, m_to - m_from, cascade_delay)
 					if cascade_delay <= 0.01:
 						hitstop_timer = maxf(hitstop_timer, 0.038)
-					cascade_delay = minf(0.75, cascade_delay + 0.08)
 			"DAMAGE":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				var bid: String = String(ev.get("body_id", ""))
@@ -278,7 +296,7 @@ func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center
 				if state.in_bounds(p):
 					var is_pierce := bool(ev.get("pierce", false))
 					var col := Color(1.0, 0.92, 0.30) if is_pierce else Color(1.0, 0.45, 0.38)
-					add_floater(p, tile_center_fn.call(p), String(ev.get("text", "")), col, cascade_delay, tile_slots)
+					add_floater(p, tile_center_fn.call(p), _ev_label(ev, "", text_formatter), col, cascade_delay, tile_slots)
 					spawn_burst(tile_center_fn.call(p), col, 6, 82.0, cascade_delay)
 			"DEATH", "PIT_KILL", "SHATTER":
 				var dp: Vector2i = ev.get("pos", Vector2i(-1, -1))
@@ -303,9 +321,8 @@ func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center
 						})
 					if et == "PIT_KILL":
 						add_ring(dp_px, Color(1.0, 0.30, 0.42), tile_size * 0.95, 0.36, cascade_delay)
-						add_floater(dp, dp_px, "墜淵秒殺!", Color(1.0, 0.38, 0.44), cascade_delay, tile_slots)
+						add_floater(dp, dp_px, _ev_label(ev, "墜淵秒殺!", text_formatter), Color(1.0, 0.38, 0.44), cascade_delay, tile_slots)
 						trigger_shake(7.0, 0.22, Vector2.DOWN, cascade_delay)
-						cascade_delay = minf(0.75, cascade_delay + 0.08)
 					elif et == "SHATTER":
 						spawn_burst(dp_px, Color(0.70, 0.96, 1.0), 10, 105.0, cascade_delay)
 			"OVERLOAD":
@@ -323,11 +340,10 @@ func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center
 					var opx: Vector2 = tile_center_fn.call(org)
 					add_ring(opx, Color(1.0, 0.94, 0.34), tile_size * 1.45, 0.42, cascade_delay)
 					spawn_burst(opx, Color(1.0, 0.92, 0.30), 14, 130.0, cascade_delay, 10.0)
-					add_floater(org, opx, "⚡ 過載震爆!", Color(1.0, 0.95, 0.38), cascade_delay, tile_slots)
+					add_floater(org, opx, "⚡ " + _ev_label(ev, "過載震爆!", text_formatter), Color(1.0, 0.95, 0.38), cascade_delay, tile_slots)
 				trigger_shake(8.5, 0.25, Vector2.ZERO, cascade_delay)
 				if cascade_delay <= 0.01:
 					hitstop_timer = maxf(hitstop_timer, 0.044)
-				cascade_delay = minf(0.75, cascade_delay + 0.09)
 			"FLASHOVER":
 				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				for t in ev.get("tiles", []):
@@ -336,11 +352,10 @@ func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center
 						add_ring(tpx, Color(1.0, 0.48, 0.14), tile_size * 1.22, 0.44, cascade_delay)
 						spawn_burst(tpx, Color(1.0, 0.56, 0.16), 7, 118.0, cascade_delay, -18.0)
 				if state.in_bounds(org):
-					add_floater(org, tile_center_fn.call(org), "💥 炭煙閃爆!", Color(1.0, 0.66, 0.24), cascade_delay, tile_slots)
+					add_floater(org, tile_center_fn.call(org), "💥 " + _ev_label(ev, "炭煙閃爆!", text_formatter), Color(1.0, 0.66, 0.24), cascade_delay, tile_slots)
 				trigger_shake(9.5, 0.28, Vector2.ZERO, cascade_delay)
 				if cascade_delay <= 0.01:
 					hitstop_timer = maxf(hitstop_timer, 0.048)
-				cascade_delay = minf(0.75, cascade_delay + 0.09)
 			"SPARK_CHARGE":
 				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				var edges: Array = ev.get("edges", [])
@@ -359,63 +374,69 @@ func spawn_event_fx(state: EWState, events: Array, tile_size: float, tile_center
 				var tpx: Vector2 = tile_center_fn.call(st_p)
 				add_bolt(fpx, tpx, Color(0.72, 0.96, 1.0), 4.0, 0.42, cascade_delay)
 				spawn_burst(tpx, Color(0.76, 0.98, 1.0), 10, 110.0, cascade_delay)
-				add_floater(st_p, tpx, "冰晶飛濺!", Color(0.72, 0.97, 1.0), cascade_delay, tile_slots)
+				add_floater(st_p, tpx, _ev_label(ev, "冰晶飛濺!", text_formatter), Color(0.72, 0.97, 1.0), cascade_delay, tile_slots)
 				trigger_shake(6.0, 0.19, tpx - fpx, cascade_delay)
-				cascade_delay = minf(0.75, cascade_delay + 0.08)
 			"BRITTLE_BURST":
 				var bp: Vector2i = ev.get("pos", Vector2i.ZERO)
 				var bpx: Vector2 = tile_center_fn.call(bp)
 				add_ring(bpx, Color(1.0, 0.48, 0.74), tile_size * 0.96, 0.34, cascade_delay)
 				spawn_burst(bpx, Color(1.0, 0.56, 0.82), 11, 120.0, cascade_delay)
-				add_floater(bp, bpx, "碎甲爆發!", Color(1.0, 0.56, 0.80), cascade_delay, tile_slots)
+				add_floater(bp, bpx, _ev_label(ev, "碎甲爆發!", text_formatter), Color(1.0, 0.56, 0.80), cascade_delay, tile_slots)
 				trigger_shake(7.2, 0.21, Vector2.ZERO, cascade_delay)
-				cascade_delay = minf(0.75, cascade_delay + 0.08)
 			"DROP_SLAM":
 				var dp: Vector2i = ev.get("pos", Vector2i.ZERO)
 				var dpx: Vector2 = tile_center_fn.call(dp)
 				add_ring(dpx, Color(0.98, 0.76, 0.36), tile_size * 0.94, 0.34, cascade_delay)
 				spawn_burst(dpx, Color(0.92, 0.78, 0.52), 9, 98.0, cascade_delay, 25.0)
-				add_floater(dp, dpx, "高台墜撞!", Color(1.0, 0.82, 0.42), cascade_delay, tile_slots)
+				add_floater(dp, dpx, _ev_label(ev, "高台墜撞!", text_formatter), Color(1.0, 0.82, 0.42), cascade_delay, tile_slots)
 				trigger_shake(6.5, 0.20, Vector2.DOWN, cascade_delay)
-				cascade_delay = minf(0.75, cascade_delay + 0.07)
 			"RESONANCE_CHAIN":
 				var rp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(rp):
 					var rpx: Vector2 = tile_center_fn.call(rp)
 					add_ring(rpx, Color(1.0, 0.88, 0.35), tile_size * 1.35, 0.50, cascade_delay)
 					spawn_burst(rpx, Color(1.0, 0.92, 0.45), 12, 95.0, cascade_delay, -25.0)
-					add_floater(rp, rpx, String(ev.get("text", "✦ 雙軸共鳴！")), Color(1.0, 0.94, 0.45), cascade_delay, tile_slots)
+					add_floater(rp, rpx, _ev_label(ev, "✦ 雙軸共鳴！", text_formatter), Color(1.0, 0.94, 0.45), cascade_delay, tile_slots)
 			"OVERWATCH_TRIGGER":
 				var op: Vector2i = ev.get("pos", Vector2i.ZERO)
 				var opx: Vector2 = tile_center_fn.call(op)
 				add_ring(opx, Color(1.0, 0.88, 0.35), tile_size * 1.12, 0.40, cascade_delay)
-				add_floater(op, opx, String(ev.get("text", "延時觸發!")), Color(1.0, 0.92, 0.45), cascade_delay, tile_slots)
+				add_floater(op, opx, _ev_label(ev, "延時觸發!", text_formatter), Color(1.0, 0.92, 0.45), cascade_delay, tile_slots)
 				trigger_shake(5.8, 0.18, Vector2.ZERO, cascade_delay)
-				cascade_delay = minf(0.75, cascade_delay + 0.08)
 			"SPAWN_BLOCK", "SPAWN", "SPAWN_TELEGRAPH":
 				var sp_p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(sp_p):
 					var scol := Color(1.0, 0.86, 0.32) if et == "SPAWN_BLOCK" else Color(0.95, 0.32, 0.58)
 					var spx: Vector2 = tile_center_fn.call(sp_p)
 					add_ring(spx, scol, tile_size * 1.05, 0.40, cascade_delay)
-					add_floater(sp_p, spx, String(ev.get("text", "")), scol, cascade_delay, tile_slots)
+					add_floater(sp_p, spx, _ev_label(ev, "", text_formatter), scol, cascade_delay, tile_slots)
 					if et == "SPAWN_BLOCK":
 						trigger_shake(5.5, 0.17, Vector2.ZERO, cascade_delay)
-						cascade_delay = minf(0.75, cascade_delay + 0.07)
 			"PHASE_SHIFT", "STATUS", "FIRE_SPREAD", "FLUX_GAIN", "FLUX_OVERCHARGE", "INTENT_CANCEL", "OVERWATCH_SET", "LAW_REWRITE":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
-				var txt: String = String(ev.get("text", ""))
+				var txt := _ev_label(ev, "", text_formatter)
 				if txt != "" and state.in_bounds(p):
 					var col := Color(0.84, 0.95, 1.0)
 					if et in ["FLUX_GAIN", "FLUX_OVERCHARGE"]:
 						col = Color(1.0, 0.88, 0.38)
-					elif String(ev.get("sfx_key", "")) == "fire" or et == "FIRE_SPREAD":
+					elif elem == EWEvents.ELEM_FIRE or et == "FIRE_SPREAD":
 						col = Color(1.0, 0.68, 0.35)
-					elif String(ev.get("sfx_key", "")) == "frost":
+					elif elem == EWEvents.ELEM_FROST:
 						col = Color(0.68, 0.96, 1.0)
-					elif String(ev.get("sfx_key", "")) == "blight":
+					elif elem == EWEvents.ELEM_BLIGHT:
 						col = Color(0.66, 0.98, 0.46)
+					elif elem == EWEvents.ELEM_SPARK:
+						col = Color(1.0, 0.94, 0.42)
 					add_floater(p, tile_center_fn.call(p), txt, col, cascade_delay, tile_slots)
+
+
+static func _ev_label(ev: Dictionary, fallback: String, text_formatter: Callable) -> String:
+	if text_formatter.is_valid():
+		var formatted := String(text_formatter.call(ev))
+		if formatted != "":
+			return formatted
+	var raw := String(ev.get("text", ""))
+	return raw if raw != "" else fallback
 
 
 func add_floater(coord: Vector2i, center_px: Vector2, text: String, col: Color, delay: float, tile_slots: Dictionary) -> void:

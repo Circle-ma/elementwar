@@ -393,36 +393,101 @@ static func _inactive_intent_preview(
 	}
 
 
-static func _compute_boss_magnet_pulls(state: EWState, boss: EWState.BodyEntity, boss_pos: Vector2i) -> Array[Dictionary]:
-	var pulls: Array[Dictionary] = []
+# ==============================================================================
+# SINGLE-SOURCE INTENT GEOMETRY RESOLVERS (Shared by Preview & EWTurn Exec)
+# ==============================================================================
+
+static func is_charge_step_blocked(state: EWState, from_elev: int, next_pos: Vector2i) -> bool:
+	if not state.in_bounds(next_pos):
+		return true
+	var ter := state.cell_at(next_pos).terrain
+	return ter.kind == EWTypes.TerrainKind.WALL or ter.elevation > from_elev
+
+
+static func collect_axial_metallic_bodies(
+	state: EWState,
+	origin: Vector2i,
+	ignore_id: String
+) -> Array[EWState.BodyEntity]:
+	## Deterministically ordered (closest first, then id) axial metallic targets.
+	var axial: Array[EWState.BodyEntity] = []
 	for k in state.bodies.keys():
-		if k == boss.id:
+		if String(k) == ignore_id:
 			continue
 		var mb: EWState.BodyEntity = state.bodies[k]
-		if mb.hp > 0 and EWState.get_body_traits(mb).has("METALLIC") and (mb.pos.x == boss_pos.x or mb.pos.y == boss_pos.y):
-			var pdir := EWTypes.vec_to_dir(boss_pos - mb.pos)
-			if pdir == EWTypes.Dir.NONE:
+		if mb.hp > 0 and EWState.get_body_traits(mb).has("METALLIC") and (mb.pos.x == origin.x or mb.pos.y == origin.y):
+			axial.append(mb)
+	axial.sort_custom(func(a: EWState.BodyEntity, b: EWState.BodyEntity) -> bool:
+		var da := EWTypes.manhattan(origin, a.pos)
+		var db := EWTypes.manhattan(origin, b.pos)
+		return da < db if da != db else a.id < b.id
+	)
+	return axial
+
+
+static func collect_boss_slam_tiles(state: EWState, boss_pos: Vector2i) -> Array[Vector2i]:
+	var res: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
 				continue
-			var dv := EWTypes.dir_vec(pdir)
-			var dest := mb.pos
-			for _s in range(2):
-				var nxt := dest + dv
-				if not state.in_bounds(nxt) or state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.WALL or nxt == boss_pos:
-					break
-				dest = nxt
-				if state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.PIT or _body_at_ignoring(state, nxt, boss.id) != null:
-					break
-			pulls.append({"body_id": mb.id, "from": mb.pos, "to": dest, "dir": pdir})
-	return pulls
+			var p := boss_pos + Vector2i(dx, dy)
+			if state.in_bounds(p) and state.cell_at(p).terrain.kind != EWTypes.TerrainKind.WALL:
+				res.append(p)
+	return res
 
 
-static func _compute_boss_oil_tiles(state: EWState, boss_pos: Vector2i) -> Array[Vector2i]:
+static func collect_boss_oil_tiles(state: EWState, boss_pos: Vector2i) -> Array[Vector2i]:
 	var res: Array[Vector2i] = []
 	for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 		var op := boss_pos + EWTypes.dir_vec(d)
 		if state.in_bounds(op) and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.WALL and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.PIT:
 			res.append(op)
 	return res
+
+
+static func collect_boss_vent_tiles(state: EWState, boss_pos: Vector2i, max_range: int = 2) -> Array[Vector2i]:
+	var res: Array[Vector2i] = []
+	var rng := maxi(1, max_range)
+	for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+		var dv := EWTypes.dir_vec(d)
+		for step_i in range(1, rng + 1):
+			var p := boss_pos + dv * step_i
+			if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
+				break
+			res.append(p)
+	return res
+
+
+static func sort_tiles_downwind(tiles: Array, dir: int) -> Array[Vector2i]:
+	var sorted: Array[Vector2i] = []
+	for raw_p in tiles:
+		if raw_p is Vector2i:
+			sorted.append(raw_p as Vector2i)
+	var dv := EWTypes.dir_vec(dir)
+	sorted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a.x * dv.x + a.y * dv.y) > (b.x * dv.x + b.y * dv.y)
+	)
+	return sorted
+
+
+static func _compute_boss_magnet_pulls(state: EWState, boss: EWState.BodyEntity, boss_pos: Vector2i) -> Array[Dictionary]:
+	var pulls: Array[Dictionary] = []
+	for mb in collect_axial_metallic_bodies(state, boss_pos, boss.id):
+		var pdir := EWTypes.vec_to_dir(boss_pos - mb.pos)
+		if pdir == EWTypes.Dir.NONE:
+			continue
+		var dv := EWTypes.dir_vec(pdir)
+		var dest := mb.pos
+		for _s in range(2):
+			var nxt := dest + dv
+			if not state.in_bounds(nxt) or state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.WALL or nxt == boss_pos:
+				break
+			dest = nxt
+			if state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.PIT or _body_at_ignoring(state, nxt, boss.id) != null:
+				break
+		pulls.append({"body_id": mb.id, "from": mb.pos, "to": dest, "dir": pdir})
+	return pulls
 
 
 static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent, origin_override: Vector2i = Vector2i(-1, -1)) -> Dictionary:
@@ -463,13 +528,10 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent, 
 			var prev_elev := state.cell_at(epos).terrain.elevation
 			for i in range(1, intent.range_tiles + 1):
 				var p := epos + dv * i
-				if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
-					break
-				var next_elev := state.cell_at(p).terrain.elevation
-				if next_elev > prev_elev:
+				if is_charge_step_blocked(state, prev_elev, p):
 					break
 				tiles.append(p)
-				prev_elev = next_elev
+				prev_elev = state.cell_at(p).terrain.elevation
 				var occ := _body_at_ignoring(state, p, enemy.id) if use_virt else state.body_at(p)
 				if state.cell_at(p).terrain.kind == EWTypes.TerrainKind.PIT or occ != null:
 					break
@@ -547,15 +609,9 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent, 
 					"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": is_weak, "weak_penalty": weak_penalty,
 				}
 			extra_fields["pull_targets"] = pulls
-			for dy in range(-1, 2):
-				for dx in range(-1, 2):
-					if dx == 0 and dy == 0:
-						continue
-					var p := epos + Vector2i(dx, dy)
-					if state.in_bounds(p) and state.cell_at(p).terrain.kind != EWTypes.TerrainKind.WALL:
-						tiles.append(p)
+			tiles = collect_boss_slam_tiles(state, epos)
 		EWTypes.IntentKind.BOSS_VENT_ERUPTION:
-			var oil_tiles := _compute_boss_oil_tiles(state, epos)
+			var oil_tiles := collect_boss_oil_tiles(state, epos)
 			if enemy.staggered:
 				return {
 					"active": false, "partial_vent": true, "oil_tiles": oil_tiles,
@@ -563,13 +619,8 @@ static func compute_intent_preview(state: EWState, intent: EWState.EnemyIntent, 
 					"eff_damage": eff_dmg, "eff_force": eff_force, "weakened": is_weak, "weak_penalty": weak_penalty,
 				}
 			extra_fields["oil_tiles"] = oil_tiles
-			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var dv := EWTypes.dir_vec(d)
-				for step_i in range(1, 3):
-					var p := epos + dv * step_i
-					if not state.in_bounds(p) or state.cell_at(p).terrain.kind == EWTypes.TerrainKind.WALL:
-						break
-					tiles.append(p)
+			var vr := intent.range_tiles if intent.range_tiles >= 2 else 2
+			tiles = collect_boss_vent_tiles(state, epos, vr)
 		EWTypes.IntentKind.WIND_SHIFT:
 			for y in range(state.height):
 				for x in range(state.width):

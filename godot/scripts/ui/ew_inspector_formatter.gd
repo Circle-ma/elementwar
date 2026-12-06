@@ -6,7 +6,7 @@ extends RefCounted
 
 static func format_tile_inspector(state: EWState, coord: Vector2i) -> String:
 	if state == null or not state.in_bounds(coord):
-		return "[color=#7b889c]滑鼠移上棋盤格查看四層物質狀態。[/color]"
+		return "[color=#7b889c]%s[/color]" % EWLocale.t("tile_hover_empty")
 	var c := state.cell_at(coord)
 	var lines: PackedStringArray = ["[b]座標 (%d, %d)[/b]" % [coord.x, coord.y]]
 
@@ -128,12 +128,12 @@ static func build_tile_intuition_tips(c: EWState.Cell, b: EWState.BodyEntity) ->
 
 
 static func format_end_turn_preview(et_res: Dictionary) -> String:
-	var et_lines: PackedStringArray = ["[color=#ffe45c][b]⏳ 結束回合預演 (Beat 3 脈搏 → Beat 4 敵勢)[/b][/color]"]
-	var chain_name: String = String(et_res.get("chain_name", ""))
+	var et_lines: PackedStringArray = ["[color=#ffe45c][b]%s[/b][/color]" % EWLocale.t("end_turn_preview_hdr")]
+	var chain_name := EWLocale.chain_name(String(et_res.get("chain_id", "")), String(et_res.get("chain_name", "")))
 	if chain_name != "":
-		et_lines.append("[color=#ffda55]✦ 連鎖：%s[/color]" % chain_name)
+		et_lines.append("[color=#ffda55]%s%s[/color]" % [EWLocale.t("chain_prefix"), chain_name])
 	for ev in et_res.get("events", []):
-		var txt: String = String(ev.get("text", ""))
+		var txt := EWLocale.format_event(ev as Dictionary)
 		if txt != "":
 			et_lines.append("• " + txt)
 	return "\n".join(et_lines)
@@ -141,20 +141,25 @@ static func format_end_turn_preview(et_res: Dictionary) -> String:
 
 static func format_action_preview(state: EWState, res: Dictionary) -> String:
 	if not bool(res.get("valid", false)):
-		return "[color=#ef6060]不可執行：%s[/color]" % String(res.get("error", ""))
+		var err_txt := EWLocale.error_text(String(res.get("error_code", "")), String(res.get("error", "")))
+		return "[color=#ef6060]%s：%s[/color]" % [EWLocale.t("cannot_execute"), err_txt]
 	var lines: PackedStringArray = []
-	var chain_name: String = String(res.get("chain_summary", res.get("chain_name", "")))
+	var chain_name := EWLocale.chain_summary(res)
 	if chain_name != "":
-		lines.append("[color=#ffe45c][b]✦ 觸發連鎖：%s[/b][/color]" % chain_name)
+		lines.append("[color=#ffe45c][b]%s%s[/b][/color]" % [EWLocale.t("chain_prefix"), chain_name])
 	var axes: Array = res.get("resonance_axes", [])
 	var flux_earned: int = int(res.get("flux_earned", 0))
 	if flux_earned > 0:
-		var bonus_note := "（%d軸共鳴！）" % axes.size() if axes.size() >= 2 else ""
-		lines.append("[color=#ffda55]+%d 共鳴靈能回饋%s[/color]" % [flux_earned, bonus_note])
+		if EWLocale.is_en():
+			var bnote := " (%d-axis resonance!)" % axes.size() if axes.size() >= 2 else ""
+			lines.append("[color=#ffda55]+%d Flux earned%s[/color]" % [flux_earned, bnote])
+		else:
+			var bonus_note := "（%d軸共鳴！）" % axes.size() if axes.size() >= 2 else ""
+			lines.append("[color=#ffda55]+%d 共鳴靈能回饋%s[/color]" % [flux_earned, bonus_note])
 	elif bool(res.get("flux_overcharged", false)):
-		lines.append("[color=#ffe484]◆ 靈能已滿（超頻共鳴）[/color]")
+		lines.append("[color=#ffe484]%s[/color]" % EWLocale.t("flux_overcharge"))
 	for ev in res.get("events", []):
-		var txt: String = String(ev.get("text", ""))
+		var txt := EWLocale.format_event(ev as Dictionary)
 		if txt != "":
 			lines.append("• " + txt)
 	var next_st: EWState = res["state"]
@@ -177,7 +182,7 @@ static func format_action_preview(state: EWState, res: Dictionary) -> String:
 		if before["active"] and not after["active"]:
 			lines.append("[color=#5ce68a]✓ 化解敵方 #%d (%s)[/color]" % [it.order, String(after["reason"])])
 	if lines.is_empty():
-		lines.append("[color=#99b8d8]預演：無直接傷害，執行純位移/佈局。[/color]")
+		lines.append("[color=#99b8d8]%s[/color]" % EWLocale.t("pure_move_note"))
 	return "\n".join(lines)
 
 
@@ -242,26 +247,26 @@ static func format_battle_result(state: EWState, campaign: EWCampaign) -> Dictio
 						rel_summary.append(String(EWTypes.RELICS[String(rid)]["short"]))
 			var rel_str := "、".join(rel_summary) if not rel_summary.is_empty() else "無封印物純淨通關"
 			return {
-				"title": "✦ 四關遠征制霸 ✦",
+				"title": EWLocale.t("victory_campaign"),
 				"desc": "%s\n總回合數：%d ｜ 收容封印物：%s" % [
 					state.status_reason, campaign.total_rounds + maxi(1, state.round), rel_str
 				],
 				"color": EWTheme.COLOR_ACCENT_GOLD,
-				"primary": "⚔ 開啟新遠征",
-				"secondary": "自由挑戰關卡",
+				"primary": EWLocale.t("btn_new_expedition"),
+				"secondary": EWLocale.t("btn_freeplay"),
 			}
 		return {
-			"title": "✦ 戰術完勝 ✦",
+			"title": EWLocale.t("victory_stage"),
 			"desc": state.status_reason,
 			"color": EWTheme.COLOR_ACCENT_GOLD,
-			"primary": "再戰本關",
-			"secondary": "下一個關卡 →",
+			"primary": EWLocale.t("btn_restart_stage"),
+			"secondary": EWLocale.t("btn_next_stage"),
 		}
 	var camp_active := campaign != null and campaign.active
 	return {
-		"title": "✕ 戰線崩潰 ✕",
+		"title": EWLocale.t("defeat_title"),
 		"desc": state.status_reason,
 		"color": EWTheme.COLOR_ACCENT_DANGER,
-		"primary": "↺ 重試本關" if camp_active else "再戰本關",
-		"secondary": "⚔ 重新開始遠征" if camp_active else "下一個關卡 →",
+		"primary": EWLocale.t("btn_retry_stage") if camp_active else EWLocale.t("btn_restart_stage"),
+		"secondary": EWLocale.t("btn_restart_expedition") if camp_active else EWLocale.t("btn_next_stage"),
 	}

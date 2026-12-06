@@ -48,14 +48,26 @@ var board_origin: Vector2 = Vector2.ZERO
 var tile_size: float = 72.0
 var view_size: Vector2 = Vector2.ZERO
 var anim_time: float = 0.0
+var skin: EWBoardSkin = null
 
 
 func tile_rect(c: Vector2i) -> Rect2:
+	if skin != null:
+		return skin.tile_to_rect(c, board_origin, tile_size)
 	return Rect2(board_origin + Vector2(float(c.x) * tile_size, float(c.y) * tile_size), Vector2(tile_size, tile_size))
 
 
 func tile_center(c: Vector2i) -> Vector2:
+	if skin != null:
+		return skin.tile_to_center(c, board_origin, tile_size)
 	return board_origin + Vector2((float(c.x) + 0.5) * tile_size, (float(c.y) + 0.5) * tile_size)
+
+
+func tile_polygon(c: Vector2i) -> PackedVector2Array:
+	if skin != null:
+		return skin.tile_to_polygon(c, board_origin, tile_size)
+	var r := tile_rect(c)
+	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 
 
 func neighbor_elev(p: Vector2i, offset: Vector2i) -> int:

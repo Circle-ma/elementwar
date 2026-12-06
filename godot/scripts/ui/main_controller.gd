@@ -11,6 +11,8 @@ var campaign: EWCampaign = EWCampaign.new()
 var audio: Node = EWAudioScript.new()
 var settings: EWSettings = EWSettings.new()
 var visual_pack: EWVisualPack = EWVisualPack.create_schematic()
+var input_fsm: EWBattleInput = EWBattleInput.new()
+var app_flow: EWAppFlow = EWAppFlow.new()
 var tutorial_ui: TutorialUI = TutorialUI.new()
 var tutorial_active: bool = false
 var tutorial_lesson_id: String = ""
@@ -19,21 +21,61 @@ var tutorial_completed_notified: bool = false
 var tutorial_stuck_now: bool = false
 var tutorial_ui_flags: Dictionary = {}
 var tutorial_completed_map: Dictionary = {}
-var undo_stack: Array[EWState] = []
-var round_start_state: EWState
 var editor_snapshot: EWState = null
 var sandbox_open: bool = false
 var sandbox_editing: bool = false
 var scenario_entries: Array[Dictionary] = []
 
-var selected_hero_id: String = ""
-var active_mode: String = "IDLE" # IDLE, MOVE, FLUX_SHIFT, SKILL, OVERWATCH, REWRITE_LAW
-var active_skill_id: String = ""
-var empower_on: bool = false
-var chosen_dir: int = EWTypes.Dir.E
-var _manual_dir_locked: bool = false
-var chosen_law_kind: int = EWTypes.LawKind.CONDUCTIVE
-var magnet_push_mode: bool = false
+# Forwarding accessors into extracted EWBattleInput & EWAppFlow (preserves HUD/test API cleanly)
+var undo_stack: Array[EWState]:
+	get:
+		return app_flow.undo_stack
+var round_start_state: EWState:
+	get:
+		return app_flow.round_start_state
+	set(v):
+		app_flow.round_start_state = v
+var selected_hero_id: String:
+	get:
+		return input_fsm.selected_hero_id
+	set(v):
+		input_fsm.selected_hero_id = v
+var active_mode: String:
+	get:
+		return input_fsm.active_mode
+	set(v):
+		input_fsm.active_mode = v
+var active_skill_id: String:
+	get:
+		return input_fsm.active_skill_id
+	set(v):
+		input_fsm.active_skill_id = v
+var empower_on: bool:
+	get:
+		return input_fsm.empower_on
+	set(v):
+		input_fsm.empower_on = v
+var chosen_dir: int:
+	get:
+		return input_fsm.chosen_dir
+	set(v):
+		input_fsm.chosen_dir = v
+var _manual_dir_locked: bool:
+	get:
+		return input_fsm.manual_dir_locked
+	set(v):
+		input_fsm.manual_dir_locked = v
+var chosen_law_kind: int:
+	get:
+		return input_fsm.chosen_law_kind
+	set(v):
+		input_fsm.chosen_law_kind = v
+var magnet_push_mode: bool:
+	get:
+		return input_fsm.magnet_push_mode
+	set(v):
+		input_fsm.magnet_push_mode = v
+
 var end_turn_hovered: bool = false
 var is_animating: bool = false
 var session_epoch: int = 0
@@ -47,6 +89,7 @@ var board_view: BoardView
 var scenario_opt: OptionButton
 var btn_tutorial: Button
 var btn_expedition: Button
+var btn_continue_run: Button
 var btn_codex: Button
 var btn_fullscreen: Button
 var btn_settings: Button
@@ -100,7 +143,8 @@ var _syncing_chrome: bool = false
 
 
 func _ready() -> void:
-	tutorial_completed_map = EWTutorial.load_completed_lessons()
+	EWStorage.install_scenario_loader()
+	tutorial_completed_map = EWStorage.load_tutorial_progress()
 	settings.load_from_disk()
 	add_child(audio)
 	if DisplayServer.get_name() != "headless":
@@ -112,6 +156,7 @@ func _ready() -> void:
 	_on_settings_changed()
 	_disable_plain_button_focus(self)
 	_load_scenario(0)
+	app_flow.set_screen(EWAppFlow.Screen.WELCOME)
 	tutorial_ui.show_welcome()
 
 
@@ -126,7 +171,30 @@ func _on_settings_changed() -> void:
 	if btn_mute != null:
 		btn_mute.button_pressed = settings.audio_muted
 		btn_mute.text = "🔇" if settings.audio_muted else "🔊"
+	_apply_locale_chrome()
 	_syncing_chrome = false
+	if state != null:
+		_refresh_ui()
+
+
+func _apply_locale_chrome() -> void:
+	if btn_tutorial != null:
+		btn_tutorial.text = EWLocale.t("btn_tutorial")
+	if btn_expedition != null:
+		btn_expedition.text = EWLocale.t("btn_expedition")
+	if btn_continue_run != null:
+		btn_continue_run.text = EWLocale.t("btn_continue_run")
+		btn_continue_run.visible = EWStorage.has_active_run()
+	if btn_pulse_preview != null:
+		btn_pulse_preview.text = EWLocale.t("btn_pulse_preview")
+	if btn_codex != null:
+		btn_codex.text = EWLocale.t("btn_codex")
+	if btn_undo != null:
+		btn_undo.text = EWLocale.t("btn_undo")
+	if btn_reset_turn != null:
+		btn_reset_turn.text = EWLocale.t("btn_reset_turn")
+	if btn_end_turn != null:
+		btn_end_turn.text = EWLocale.t("btn_end_turn")
 
 
 func _set_result_visible(vis: bool) -> void:
@@ -144,6 +212,7 @@ func _build_ui() -> void:
 	var coach_slot := EWMainHUD.build_ui(self)
 	if board_view != null:
 		board_view.set_visual_pack(visual_pack)
+		board_view.event_text_formatter = Callable(EWLocale, "format_event")
 	_wire_tutorial_ui(coach_slot)
 
 
@@ -218,10 +287,56 @@ func _wire_tutorial_ui(coach_slot: VBoxContainer) -> void:
 func start_expedition() -> void:
 	_exit_tutorial_mode()
 	tutorial_ui.hide_welcome()
-	var st := campaign.start_new()
+	var st := campaign.start_new(EWStorage.next_campaign_run_counter())
 	scenario_opt.select(0)
 	_apply_loaded_state(st)
+	app_flow.auto_save_expedition(campaign, state)
+	_sync_continue_run_btn()
 	_append_log("[color=#ffe45c]⚔ 開啟四關遠征戰役！小隊生命恢復＋雙刃封印物構築啟動！[/color]")
+
+
+func resume_expedition(path: String = EWStorage.ACTIVE_RUN_PATH, allow_headless: bool = false) -> bool:
+	var loaded := app_flow.load_saved_expedition(path, allow_headless)
+	if not bool(loaded.get("valid", false)):
+		_sync_continue_run_btn()
+		return false
+	_exit_tutorial_mode()
+	tutorial_ui.hide_welcome()
+	campaign = loaded["campaign"] as EWCampaign
+	var restored_st: EWState = loaded["state"] as EWState
+	session_epoch += 1
+	is_animating = false
+	_end_modal_presented = false
+	_end_modal_pending = false
+	state = restored_st
+	puzzle_hint_revealed = false
+	scenario_opt.select(clampi(campaign.stage_index, 0, maxi(0, scenario_opt.item_count - 1)))
+	_set_result_visible(false)
+	_set_campaign_visible(false)
+	chain_banner.visible = false
+	board_view.active_enemy_id = ""
+	board_view.visual_offsets.clear()
+	log_box.clear()
+	_append_log("[color=#66d9ff]%s[/color]" % EWLocale.t("save_resumed"))
+	input_fsm.reset_for_state(state)
+	_set_mode("IDLE")
+	_refresh_ui()
+	return true
+
+
+func export_current_replay(path: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error": "No active state"}
+	var env := app_flow.build_replay_envelope(state, {"campaign_active": campaign.active})
+	var saved := EWStorage.save_replay(env, path)
+	if bool(saved.get("ok", false)):
+		_append_log("[color=#5ce68a]%s%s[/color]" % [EWLocale.t("replay_saved"), path])
+	return saved
+
+
+func _sync_continue_run_btn() -> void:
+	if btn_continue_run != null:
+		btn_continue_run.visible = EWStorage.has_active_run()
 
 
 func start_tutorial_lesson(lesson_id: String) -> void:
@@ -257,6 +372,8 @@ func _exit_tutorial_mode() -> void:
 	tutorial_active = false
 	tutorial_completed_notified = false
 	tutorial_stuck_now = false
+	if state != null and state.game_status == "PLAYING":
+		app_flow.set_screen(EWAppFlow.Screen.BATTLE)
 	if tutorial_ui != null:
 		if tutorial_ui.coach_panel != null:
 			tutorial_ui.coach_panel.visible = false
@@ -311,7 +428,7 @@ func _sync_tutorial_guidance() -> void:
 		if not tutorial_completed_notified:
 			tutorial_completed_notified = true
 			tutorial_completed_map[tutorial_lesson_id] = true
-			EWTutorial.save_completed_lessons(tutorial_completed_map)
+			EWStorage.save_tutorial_progress(tutorial_completed_map)
 			_set_result_visible(false)
 			tutorial_ui.show_complete(tutorial_lesson_id)
 		return
@@ -345,6 +462,7 @@ func _sync_tutorial_board_and_controls() -> void:
 
 
 func _open_campaign_draft() -> void:
+	app_flow.set_screen(EWAppFlow.Screen.DRAFT)
 	campaign_draft_ui.open(campaign, state)
 	selected_draft_relic = campaign_draft_ui.selected_relic_id
 
@@ -356,6 +474,8 @@ func _on_confirm_campaign_draft() -> void:
 	_set_campaign_visible(false)
 	scenario_opt.select(campaign.stage_index)
 	_apply_loaded_state(next_st)
+	app_flow.auto_save_expedition(campaign, state)
+	_sync_continue_run_btn()
 
 
 func _on_campaign_rest() -> void:
@@ -363,6 +483,8 @@ func _on_campaign_rest() -> void:
 	_set_campaign_visible(false)
 	scenario_opt.select(campaign.stage_index)
 	_apply_loaded_state(next_st)
+	app_flow.auto_save_expedition(campaign, state)
+	_sync_continue_run_btn()
 
 
 # ==============================================================================
@@ -375,7 +497,7 @@ func _rebuild_scenario_dropdown() -> void:
 	for sc in EWScenarios.get_scenario_list():
 		scenario_entries.append({"kind": "BUILTIN", "id": sc["id"], "title": sc["title"]})
 		scenario_opt.add_item("[%s] %s" % [sc["tag"], sc["title"]])
-	for cl in EWSerializer.list_custom_levels():
+	for cl in EWStorage.list_custom_levels():
 		scenario_entries.append({"kind": "FILE", "path": cl["path"], "title": cl["title"]})
 		scenario_opt.add_item("[自訂] %s" % cl["title"])
 
@@ -389,7 +511,7 @@ func _load_scenario(idx: int) -> void:
 	if entry["kind"] == "BUILTIN":
 		loaded_st = EWScenarios.build(entry["id"])
 	else:
-		var res := EWSerializer.load_json(entry["path"], true)
+		var res := EWStorage.load_level(entry["path"], true)
 		if res["valid"]:
 			loaded_st = res["state"]
 		else:
@@ -405,8 +527,7 @@ func _apply_loaded_state(new_st: EWState) -> void:
 	_end_modal_pending = false
 	state = new_st
 	puzzle_hint_revealed = false
-	undo_stack.clear()
-	round_start_state = state.clone()
+	app_flow.begin_stage(state, tutorial_active)
 	editor_snapshot = state.clone() if sandbox_open else null
 	_set_result_visible(false)
 	_set_campaign_visible(false)
@@ -417,8 +538,7 @@ func _apply_loaded_state(new_st: EWState) -> void:
 	_append_log("[color=#f2cf66]=== 載入：%s (序列 %d) ===[/color]" % [state.scenario_title, state.sequence_rank])
 	_append_log("[color=#99c8e8]%s[/color]" % state.objective_text)
 
-	var heroes := state.get_heroes()
-	selected_hero_id = heroes[0].id if not heroes.is_empty() else ""
+	input_fsm.reset_for_state(state)
 	_set_mode("IDLE")
 	_refresh_ui()
 
@@ -451,10 +571,8 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 		state.beat = EWTypes.Beat.PLAYER
 		if state.intents.is_empty() and not state.get_enemies().is_empty():
 			EWAI.generate_telegraphs(state)
-		undo_stack.clear()
-		round_start_state = state.clone()
-		var heroes := state.get_heroes()
-		selected_hero_id = heroes[0].id if not heroes.is_empty() else ""
+		app_flow.begin_stage(state, false)
+		input_fsm.reset_for_state(state)
 		_set_mode("IDLE")
 		_append_log("[color=#5ce68a]▶ 進入自訂關卡實戰測試！[/color]")
 	else:
@@ -471,15 +589,11 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 
 
 func _set_mode(mode: String, skill_id: String = "") -> void:
-	active_mode = mode
-	active_skill_id = skill_id
-	_manual_dir_locked = false
-	if mode != "SKILL":
-		empower_on = false
-	board_view.active_mode = active_mode
-	board_view.active_skill_id = active_skill_id
-	board_view.drag_aim_enabled = (mode == "SKILL" and EWQueries.skill_needs_dir(skill_id, empower_on))
-	board_view.hovered_aim_dir = chosen_dir
+	input_fsm.set_mode(mode, skill_id)
+	board_view.active_mode = input_fsm.active_mode
+	board_view.active_skill_id = input_fsm.active_skill_id
+	board_view.drag_aim_enabled = input_fsm.drag_aim_enabled()
+	board_view.hovered_aim_dir = input_fsm.chosen_dir
 	board_view.preview_result = {}
 	board_view.preview_cmd = {}
 	board_view.secondary_pulse_result = {}
@@ -490,41 +604,11 @@ func _set_mode(mode: String, skill_id: String = "") -> void:
 
 
 func _recompute_highlights() -> void:
-	board_view.reachable_tiles = {}
-	board_view.smart_reachable_tiles = {}
-	board_view.smart_flux_tiles = []
-	board_view.valid_targets = []
-	if state == null:
-		return
-	if active_mode == "REWRITE_LAW" and state.flux >= 1:
-		board_view.valid_targets = EWQueries.get_law_rewrite_valid_targets(state, chosen_law_kind, "")
-		return
-	if selected_hero_id == "" or not state.bodies.has(selected_hero_id):
-		return
-	var h: EWState.BodyEntity = state.bodies[selected_hero_id]
-	if active_mode == "IDLE" and state.beat == EWTypes.Beat.PLAYER and state.game_status == "PLAYING" and not is_animating:
-		if not h.moved_this_turn:
-			board_view.smart_reachable_tiles = EWQueries.get_reachable_tiles(state, h.id)
-		elif state.flux >= 1 and not h.frozen and not h.stunned and not h.rooted:
-			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var p := h.pos + EWTypes.dir_vec(d)
-				if state.in_bounds(p):
-					var c := state.cell_at(p)
-					if c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT and c.body_id == "":
-						board_view.smart_flux_tiles.append(p)
-	elif active_mode == "MOVE" and not h.moved_this_turn:
-		board_view.reachable_tiles = EWQueries.get_reachable_tiles(state, h.id)
-	elif active_mode == "FLUX_SHIFT" and state.flux >= 1:
-		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-			var p := h.pos + EWTypes.dir_vec(d)
-			if state.in_bounds(p):
-				var c := state.cell_at(p)
-				if c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT and c.body_id == "":
-					board_view.valid_targets.append(p)
-	elif active_mode == "OVERWATCH" and state.sequence_rank <= 7 and state.flux >= 1 and not state.overwatch_used_this_turn:
-		board_view.valid_targets = EWQueries.get_overwatch_valid_targets(state, h.id)
-	elif active_mode == "SKILL" and active_skill_id != "":
-		board_view.valid_targets = EWQueries.get_skill_valid_targets(state, h.id, active_skill_id)
+	var hl := input_fsm.compute_highlights(state, is_animating)
+	board_view.reachable_tiles = hl["reachable_tiles"]
+	board_view.smart_reachable_tiles = hl["smart_reachable_tiles"]
+	board_view.smart_flux_tiles = hl["smart_flux_tiles"]
+	board_view.valid_targets = hl["valid_targets"]
 
 
 func _refresh_ui() -> void:
@@ -542,7 +626,7 @@ func _refresh_ui() -> void:
 
 	var camp_tag := ("遠征 %d/4 · " % [campaign.stage_index + 1]) if campaign.active else ("學院 · " if tutorial_active else "")
 	lbl_sequence.text = "%s序列 %d" % [camp_tag, state.sequence_rank]
-	lbl_biome.text = "｜ %s" % String(EWTypes.BIOME_NAMES.get(state.ambient_temp, "溫帶"))
+	lbl_biome.text = "｜ %s" % EWLocale.biome_name(state.ambient_temp)
 	lbl_biome.tooltip_text = String(EWTypes.BIOME_HINTS.get(state.ambient_temp, ""))
 	var biome_cols := {
 		EWTypes.AmbientTemp.FROST: Color(0.58, 0.94, 1.0),
@@ -557,7 +641,7 @@ func _refresh_ui() -> void:
 		b_parts.append("【%s】" % beat_steps[bi] if bi == beat_idx else beat_steps[bi])
 	var max_r_txt := "/%d" % state.max_rounds if state.max_rounds > 0 else ""
 	lbl_round_beat.text = "R%d%s  %s" % [state.round, max_r_txt, " › ".join(b_parts)]
-	lbl_wind.text = "風向：%s" % EWTypes.DIR_NAMES[state.wind]
+	lbl_wind.text = ("Wind: %s" if EWLocale.is_en() else "風向：%s") % EWLocale.dir_name(state.wind)
 	var orbs := "◆ ".repeat(clampi(state.flux, 0, state.config.max_flux))
 	orbs += "◇ ".repeat(maxi(0, state.config.max_flux - state.flux))
 	lbl_flux.text = "靈能 %s(%d/%d)" % [orbs, state.flux, state.config.max_flux]
@@ -652,6 +736,10 @@ func _present_end_of_battle_modal() -> void:
 
 	_set_campaign_visible(false)
 	_set_result_visible(true)
+	app_flow.set_screen(EWAppFlow.Screen.RESULT)
+	if campaign.active and state.game_status == "VICTORY" and campaign.is_final_stage():
+		app_flow.auto_save_expedition(campaign, state)
+		_sync_continue_run_btn()
 	var fmt := EWInspectorFormatter.format_battle_result(state, campaign)
 	lbl_result_title.text = String(fmt["title"])
 	lbl_result_title.add_theme_color_override("font_color", fmt["color"])
@@ -770,10 +858,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_Q, KEY_W, KEY_E, KEY_C:
 			_select_skill_by_hotkey(kc)
 		KEY_SHIFT:
-			var can_emp: bool = EWTypes.SKILLS.has(active_skill_id) and bool(EWTypes.SKILLS[active_skill_id].get("can_empower", false))
-			if active_mode == "SKILL" and can_emp and state.sequence_rank <= 8 and state.flux >= 1:
-				empower_on = not empower_on
-				board_view.drag_aim_enabled = EWQueries.skill_needs_dir(active_skill_id, empower_on)
+			if input_fsm.toggle_empower(state):
+				board_view.drag_aim_enabled = input_fsm.drag_aim_enabled()
 				_refresh_action_bar()
 				_update_hover_preview()
 		KEY_TAB:
@@ -789,83 +875,34 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _select_skill_by_hotkey(kc: int) -> void:
-	if selected_hero_id == "" or not state.bodies.has(selected_hero_id):
+	var pick := input_fsm.resolve_skill_hotkey(state, kc)
+	if not bool(pick.get("handled", false)):
 		return
-	var h: EWState.BodyEntity = state.bodies[selected_hero_id]
-	var non_cat: Array[String] = []
-	var cat_id := ""
-	for s in h.skills:
-		if EWTypes.SKILLS[s]["is_catalyst"]:
-			cat_id = s
-		else:
-			non_cat.append(s)
-	var picked := ""
-	match kc:
-		KEY_Q:
-			if non_cat.size() >= 1 and not h.acted_this_turn: picked = non_cat[0]
-		KEY_W:
-			if non_cat.size() >= 2 and not h.acted_this_turn: picked = non_cat[1]
-		KEY_E:
-			if not h.acted_this_turn: picked = "SHOVE"
-		KEY_C:
-			if cat_id != "" and h.catalysts_left > 0 and not h.catalyst_used_this_turn and state.flux >= 1:
-				picked = cat_id
-	if picked == "":
+	if bool(pick.get("empower_toggled", false)):
+		board_view.drag_aim_enabled = input_fsm.drag_aim_enabled()
+		_refresh_action_bar()
+		_update_hover_preview()
 		return
-	# Double-tap same empowerable skill hotkey to toggle Empower cleanly!
-	if active_mode == "SKILL" and active_skill_id == picked:
-		var can_emp := bool(EWTypes.SKILLS[picked].get("can_empower", false))
-		if can_emp and state.sequence_rank <= 8 and state.flux >= 1:
-			empower_on = not empower_on
-			board_view.drag_aim_enabled = EWQueries.skill_needs_dir(active_skill_id, empower_on)
-			_refresh_action_bar()
-			_update_hover_preview()
-			return
-	_set_mode("SKILL", picked)
+	_set_mode(String(pick["mode"]), String(pick["skill_id"]))
 
 
 func _on_aim_cycle_requested(step: int) -> void:
-	if active_mode != "SKILL":
-		return
-	var dmode := EWQueries.skill_dir_mode(active_skill_id, empower_on)
-	if dmode == "AXIS_SIGN":
-		magnet_push_mode = not magnet_push_mode
-		_manual_dir_locked = true
-		_refresh_action_bar()
-		_update_hover_preview()
-	elif dmode == "CARDINAL":
-		chosen_dir = posmod(chosen_dir + (1 if step >= 0 else -1), 4)
-		_manual_dir_locked = true
-		board_view.hovered_aim_dir = chosen_dir
+	if input_fsm.cycle_aim(step):
+		board_view.hovered_aim_dir = input_fsm.chosen_dir
 		_refresh_action_bar()
 		_update_hover_preview()
 
 
 func _on_tile_hovered(coord: Vector2i) -> void:
-	# Smart natural auto-aim direction away from hero until player manually drags/rotates!
-	if (
-		not _manual_dir_locked and active_mode == "SKILL" and
-		EWQueries.skill_dir_mode(active_skill_id, empower_on) == "CARDINAL" and
-		board_view.valid_targets.has(coord) and state.bodies.has(selected_hero_id)
-	):
-		var h: EWState.BodyEntity = state.bodies[selected_hero_id]
-		var natural_d := EWTypes.vec_to_dir(coord - h.pos)
-		if natural_d != EWTypes.Dir.NONE and natural_d != chosen_dir:
-			chosen_dir = natural_d
-			board_view.hovered_aim_dir = chosen_dir
-			_refresh_action_bar()
+	if input_fsm.apply_natural_auto_aim(state, coord, board_view.valid_targets):
+		board_view.hovered_aim_dir = input_fsm.chosen_dir
+		_refresh_action_bar()
 	_update_tile_inspector(coord)
 	_update_hover_preview()
 
 
 func _on_tile_drag_aimed(coord: Vector2i, dir: int) -> void:
-	if dir != EWTypes.Dir.NONE:
-		chosen_dir = dir
-		_manual_dir_locked = true
-		if EWQueries.skill_dir_mode(active_skill_id, empower_on) == "AXIS_SIGN" and state.bodies.has(selected_hero_id):
-			var h: EWState.BodyEntity = state.bodies[selected_hero_id]
-			var toward := EWTypes.vec_to_dir(h.pos - coord)
-			magnet_push_mode = (dir != toward)
+	if input_fsm.apply_drag_aim(state, coord, dir):
 		board_view.hovered_tile = coord
 		_refresh_action_bar()
 		_update_hover_preview()
@@ -880,38 +917,11 @@ func _on_tile_drag_released(coord: Vector2i, dir: int) -> void:
 
 
 func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
-	var cmd := {}
-	if state == null or not state.in_bounds(coord):
-		return cmd
-	if active_mode == "REWRITE_LAW" and board_view.valid_targets.has(coord):
-		cmd = {"type": "REWRITE_LAW", "law_kind": chosen_law_kind, "target": coord, "body_id": ""}
-	elif selected_hero_id != "" and state.bodies.has(selected_hero_id):
-		var h: EWState.BodyEntity = state.bodies[selected_hero_id]
-		if active_mode == "IDLE":
-			if board_view.smart_reachable_tiles.has(coord):
-				cmd = {"type": "MOVE", "body_id": selected_hero_id, "target": coord}
-			elif board_view.smart_flux_tiles.has(coord):
-				cmd = {"type": "FLUX_SHIFT", "body_id": selected_hero_id, "target": coord}
-		elif active_mode == "MOVE" and board_view.reachable_tiles.has(coord):
-			cmd = {"type": "MOVE", "body_id": selected_hero_id, "target": coord}
-		elif active_mode == "FLUX_SHIFT" and board_view.valid_targets.has(coord):
-			cmd = {"type": "FLUX_SHIFT", "body_id": selected_hero_id, "target": coord}
-		elif active_mode == "OVERWATCH" and board_view.valid_targets.has(coord):
-			cmd = {"type": "OVERWATCH", "body_id": selected_hero_id, "target": coord}
-		elif active_mode == "SKILL" and board_view.valid_targets.has(coord):
-			var dir_arg := chosen_dir
-			if EWQueries.skill_dir_mode(active_skill_id, empower_on) == "AXIS_SIGN":
-				var toward := EWTypes.vec_to_dir(h.pos - coord)
-				dir_arg = EWTypes.opposite_dir(toward) if magnet_push_mode else toward
-			cmd = {
-				"type": "SKILL",
-				"body_id": selected_hero_id,
-				"skill_id": active_skill_id,
-				"target": coord,
-				"dir": dir_arg,
-				"empowered": empower_on,
-			}
-	return cmd
+	return input_fsm.build_command_for_tile(
+		state, coord,
+		board_view.reachable_tiles, board_view.smart_reachable_tiles,
+		board_view.smart_flux_tiles, board_view.valid_targets
+	)
 
 
 func _compute_end_turn_preview() -> Dictionary:
@@ -937,7 +947,7 @@ func _update_hover_preview() -> void:
 		board_view.preview_cmd = {}
 		board_view.secondary_pulse_result = {}
 		board_view.queue_redraw()
-		lbl_preview_info.text = "[color=#7b889c]懸停棋盤可預演結果與 Beat 3 脈搏；懸停 [結束回合] 可預看全回合結算。[/color]"
+		lbl_preview_info.text = "[color=#7b889c]%s[/color]" % EWLocale.t("hover_hint")
 		return
 
 	var res := EWSim.simulate(state, cmd)
@@ -991,13 +1001,18 @@ func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
 func _commit_command(cmd: Dictionary) -> void:
 	var res := EWSim.simulate(state, cmd)
 	if not res["valid"]:
-		_append_log("[color=#ef6060]無效操作：%s[/color]" % res["error"])
+		var err_txt := EWLocale.error_text(String(res.get("error_code", "")), String(res.get("error", "")))
+		_append_log("[color=#ef6060]%s：%s[/color]" % [EWLocale.t("invalid_action"), err_txt])
 		return
-	undo_stack.append(state.clone())
+	app_flow.record_player_command(state, cmd)
 	_apply_beat_result(res, "•")
-	if res["chain_name"] != "":
-		_append_log("[color=#ffe45c]✦ 湧現連鎖：%s[/color]" % res["chain_name"])
+	var cname := EWLocale.chain_name(String(res.get("chain_id", "")), String(res.get("chain_name", "")))
+	if cname != "":
+		_append_log("[color=#ffe45c]%s%s[/color]" % [EWLocale.t("chain_prefix"), cname])
 	_set_mode("IDLE")
+	if campaign.active and not tutorial_active and state.game_status == "PLAYING":
+		app_flow.auto_save_expedition(campaign, state)
+		_sync_continue_run_btn()
 	if state.game_status != "PLAYING" and not tutorial_active and DisplayServer.get_name() != "headless":
 		_end_modal_pending = true
 		_refresh_ui()
@@ -1043,16 +1058,15 @@ func _restore_player_snapshot(snap: EWState, log_msg: String) -> void:
 
 
 func _on_undo() -> void:
-	if undo_stack.is_empty() or is_animating:
+	if not app_flow.can_undo() or is_animating:
 		return
-	_restore_player_snapshot(undo_stack.pop_back(), "[color=#8aa2c0]↺ 已悔棋一步[/color]")
+	_restore_player_snapshot(app_flow.pop_undo(), "[color=#8aa2c0]%s[/color]" % EWLocale.t("undo_log"))
 
 
 func _on_reset_turn() -> void:
-	if is_animating or round_start_state == null:
+	if is_animating or app_flow.round_start_state == null:
 		return
-	undo_stack.clear()
-	_restore_player_snapshot(round_start_state.clone(), "[color=#8aa2c0]↺ 已重置本回合狀態[/color]")
+	_restore_player_snapshot(app_flow.reset_turn(), "[color=#8aa2c0]%s[/color]" % EWLocale.t("reset_turn_log"))
 
 
 func _refresh_pulse_preview() -> void:
@@ -1064,16 +1078,22 @@ func _refresh_pulse_preview() -> void:
 		board_view.pulse_preview_result = {}
 
 
+func _play_events(events: Array, prefix: String, chain_callout: String = "", skip_beat_ev: bool = false) -> void:
+	var tl := EWTimeline.compile(events, chain_callout)
+	board_view.play_timeline(tl)
+	audio.play_timeline(tl)
+	for ev in events:
+		var txt := EWLocale.format_event(ev as Dictionary)
+		if txt != "" and (not skip_beat_ev or String(ev.get("type", "")) != "BEAT"):
+			_append_log("  %s %s" % [prefix, txt])
+
+
 func _apply_beat_result(res: Dictionary, prefix: String, skip_beat_ev: bool = false) -> void:
 	state = res["state"]
 	board_view.state = state
-	board_view.spawn_event_fx(res["events"])
-	audio.play_for_events(res["events"], String(res["chain_name"]))
-	for ev in res["events"]:
-		var txt: String = String(ev.get("text", ""))
-		if txt != "" and (not skip_beat_ev or String(ev.get("type", "")) != "BEAT"):
-			_append_log("  %s %s" % [prefix, txt])
-	var banner_txt := String(res.get("chain_summary", res.get("chain_name", "")))
+	var cname := EWLocale.chain_name(String(res.get("chain_id", "")), String(res.get("chain_name", "")))
+	_play_events(res["events"], prefix, cname, skip_beat_ev)
+	var banner_txt := EWLocale.chain_summary(res)
 	if banner_txt != "":
 		_show_chain_banner(banner_txt)
 
@@ -1094,6 +1114,7 @@ func _on_end_turn() -> void:
 	if epoch != session_epoch:
 		return
 	if state.game_status != "PLAYING":
+		app_flow.record_end_turn_committed(state)
 		is_animating = false
 		_refresh_ui()
 		return
@@ -1118,12 +1139,7 @@ func _on_end_turn() -> void:
 			board_view.active_enemy_id = String(step.get("enemy_id", ""))
 			state = step["state"] as EWState
 			board_view.state = state
-			board_view.spawn_event_fx(step_evs)
-			audio.play_for_events(step_evs, "")
-			for ev in step_evs:
-				var txt: String = String(ev.get("text", ""))
-				if txt != "":
-					_append_log("  [敵勢] %s" % txt)
+			_play_events(step_evs, "[敵勢]")
 			_refresh_ui()
 			await get_tree().create_timer(step_sec).timeout
 			if epoch != session_epoch:
@@ -1134,34 +1150,31 @@ func _on_end_turn() -> void:
 		var tail_evs: Array = all_evs.slice(emitted_count) if emitted_count < all_evs.size() else []
 		state = exec_res["state"] as EWState
 		board_view.state = state
+		var exec_chain := EWLocale.chain_name(String(exec_res.get("chain_id", "")), String(exec_res.get("chain_name", "")))
 		if not tail_evs.is_empty():
-			board_view.spawn_event_fx(tail_evs)
-			audio.play_for_events(tail_evs, String(exec_res.get("chain_name", "")))
-			for ev in tail_evs:
-				var txt: String = String(ev.get("text", ""))
-				if txt != "":
-					_append_log("  [敵勢] %s" % txt)
-		elif String(exec_res.get("chain_name", "")) != "":
-			audio.play_for_events([], String(exec_res.get("chain_name", "")))
-		var banner_txt := String(exec_res.get("chain_summary", exec_res.get("chain_name", "")))
+			_play_events(tail_evs, "[敵勢]", exec_chain)
+		elif exec_chain != "":
+			audio.play_timeline(EWTimeline.compile([], exec_chain))
+		var banner_txt := EWLocale.chain_summary(exec_res)
 		if banner_txt != "":
 			_show_chain_banner(banner_txt)
 		_refresh_ui()
 	if state.game_status != "PLAYING":
+		app_flow.record_end_turn_committed(state)
 		is_animating = false
 		_refresh_ui()
 		return
 
 	_apply_beat_result(EWSim.simulate(state, {"type": "ADVANCE_ROUND"}), "[增援]", true)
+	app_flow.record_end_turn_committed(state)
 	if state.game_status == "PLAYING":
 		_append_log("[color=#f2cf66]=== 第 %d 回合：敵勢鎖定 ===[/color]" % state.round)
-		undo_stack.clear()
-		round_start_state = state.clone()
+		if campaign.active and not tutorial_active:
+			app_flow.auto_save_expedition(campaign, state)
+			_sync_continue_run_btn()
 
 	is_animating = false
-	var heroes := state.get_heroes()
-	if not heroes.is_empty() and not state.bodies.has(selected_hero_id):
-		selected_hero_id = heroes[0].id
+	input_fsm.ensure_valid_hero(state)
 	_refresh_ui()
 
 
@@ -1192,10 +1205,7 @@ func _disable_plain_button_focus(node: Node) -> void:
 
 
 func _find_chime_hero() -> EWState.BodyEntity:
-	for h in state.get_heroes():
-		if EWState.has_relic_hook(h, "FREE_FLIP_WIND"):
-			return h
-	return null
+	return EWRelics.find_free_flip_wind_hero(state)
 
 
 func _append_log(bbcode_line: String) -> void:

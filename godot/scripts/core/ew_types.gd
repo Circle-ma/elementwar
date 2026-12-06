@@ -433,6 +433,19 @@ const PROPS: Dictionary = {
 	},
 }
 
+const AI_ROLES: Array[String] = ["BRUISER", "SNIPER", "SUPPORT_RANGED"]
+
+const ENEMY_INTENT_MODES: Array[String] = [
+	"CARDINAL_CHARGE",
+	"CARDINAL_SNIPE",
+	"TARGET_FIREBOMB",
+	"SELF_CHANNEL_ARC",
+	"CARDINAL_WIND_SHIFT",
+	"CARDINAL_BUILD_OR_MELEE",
+	"CARDINAL_MELEE",
+	"ALTERNATING_PHASES",
+]
+
 const ENEMIES: Dictionary = {
 	"IRON_KNIGHT": {
 		"visual_key": "enemy.iron_knight",
@@ -443,6 +456,8 @@ const ENEMIES: Dictionary = {
 		"weight": WeightClass.HEAVY,
 		"move_points": 2,
 		"ai_priority": 4,
+		"ai_role": "BRUISER",
+		"intent_mode": "CARDINAL_CHARGE",
 		"intent_damage": 3,
 		"intent_force": 2,
 		"intent_range": 2,
@@ -458,6 +473,8 @@ const ENEMIES: Dictionary = {
 		"weight": WeightClass.LIGHT,
 		"move_points": 3,
 		"ai_priority": 2,
+		"ai_role": "BRUISER",
+		"intent_mode": "TARGET_FIREBOMB",
 		"intent_damage": 2,
 		"intent_force": 0,
 		"intent_range": 3,
@@ -473,6 +490,8 @@ const ENEMIES: Dictionary = {
 		"weight": WeightClass.LIGHT,
 		"move_points": 3,
 		"ai_priority": 1,
+		"ai_role": "SNIPER",
+		"intent_mode": "CARDINAL_SNIPE",
 		"intent_damage": 3,
 		"intent_force": 0,
 		"intent_range": 6,
@@ -489,6 +508,8 @@ const ENEMIES: Dictionary = {
 		"weight": WeightClass.LIGHT,
 		"move_points": 4,
 		"ai_priority": 3,
+		"ai_role": "BRUISER",
+		"intent_mode": "SELF_CHANNEL_ARC",
 		"intent_damage": 2,
 		"intent_force": 0,
 		"intent_range": 4,
@@ -504,6 +525,8 @@ const ENEMIES: Dictionary = {
 		"weight": WeightClass.LIGHT,
 		"move_points": 3,
 		"ai_priority": 2,
+		"ai_role": "SUPPORT_RANGED",
+		"intent_mode": "CARDINAL_WIND_SHIFT",
 		"intent_damage": 0,
 		"intent_force": 1,
 		"intent_range": 8,
@@ -519,6 +542,8 @@ const ENEMIES: Dictionary = {
 		"weight": WeightClass.HEAVY,
 		"move_points": 2,
 		"ai_priority": 4,
+		"ai_role": "BRUISER",
+		"intent_mode": "CARDINAL_BUILD_OR_MELEE",
 		"intent_damage": 2,
 		"intent_force": 1,
 		"intent_range": 1,
@@ -534,11 +559,17 @@ const ENEMIES: Dictionary = {
 		"weight": WeightClass.HEAVY,
 		"move_points": 2,
 		"ai_priority": 5,
+		"ai_role": "BRUISER",
+		"intent_mode": "ALTERNATING_PHASES",
 		"intent_damage": 3,
 		"intent_force": 1,
 		"intent_range": 1,
 		"vent_damage": 2,
 		"vent_range": 2,
+		"phases": [
+			{"kind": IntentKind.BOSS_MAGNET_SLAM, "damage": 3, "force": 1, "range": 1},
+			{"kind": IntentKind.BOSS_VENT_ERUPTION, "damage": 2, "force": 0, "range": 2},
+		],
 		"traits": {"METALLIC": true, "CONDUCTIVE": true, "UNSTOPPABLE": true},
 		"death_payload": "METAL_HUSK",
 	},
@@ -772,6 +803,18 @@ static func vec_to_dir(v: Vector2i) -> int:
 	if abs(v.x) >= abs(v.y):
 		return Dir.E if v.x > 0 else Dir.W
 	return Dir.S if v.y > 0 else Dir.N
+
+
+static func get_enemy_ai_role(archetype: String) -> String:
+	if ENEMIES.has(archetype):
+		return String(ENEMIES[archetype].get("ai_role", "BRUISER"))
+	return "BRUISER"
+
+
+static func get_enemy_intent_mode(archetype: String) -> String:
+	if ENEMIES.has(archetype):
+		return String(ENEMIES[archetype].get("intent_mode", "CARDINAL_MELEE"))
+	return "CARDINAL_MELEE"
 
 
 static func manhattan(a: Vector2i, b: Vector2i) -> int:

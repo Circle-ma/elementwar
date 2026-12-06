@@ -526,7 +526,7 @@ static func recommend_actions(st: EWState, top_k: int = 5) -> Array[Dictionary]:
 							if ow_valid.has(tp):
 								candidates.append({"type": "OVERWATCH", "body_id": h.id, "target": tp})
 
-		if EWState.has_relic_hook(h, "FREE_FLIP_WIND") and not h.free_wind_used:
+		if EWRelics.can_free_flip_wind(h):
 			candidates.append({"type": "FLIP_WIND", "body_id": h.id})
 
 	if st.sequence_rank <= 6 and not st.law_rewrite_used and st.flux >= 1:

@@ -33,6 +33,7 @@ var audio_muted: bool = false
 var audio_volume: float = 0.75
 var anim_speed: float = 1.0
 var screen_shake: bool = true
+var locale: String = "zh_TW"
 
 # Settings Modal UI Refs
 var backdrop: ColorRect
@@ -40,6 +41,7 @@ var panel: PanelContainer
 var _chk_fullscreen: CheckButton
 var _opt_aspect: OptionButton
 var _opt_scale: OptionButton
+var _opt_locale: OptionButton
 var _chk_mute: CheckButton
 var _slider_vol: HSlider
 var _lbl_vol_val: Label
@@ -60,6 +62,8 @@ func load_from_disk() -> void:
 	audio_volume = clampf(float(cfg.get_value("audio", "volume", 0.75)), 0.0, 1.0)
 	anim_speed = clampf(float(cfg.get_value("gameplay", "anim_speed", 1.0)), 0.5, 5.0)
 	screen_shake = bool(cfg.get_value("gameplay", "screen_shake", true))
+	var loc := String(cfg.get_value("gameplay", "locale", "zh_TW"))
+	locale = loc if loc in EWLocale.SUPPORTED_LOCALES else "zh_TW"
 
 
 func save_to_disk() -> void:
@@ -73,6 +77,7 @@ func save_to_disk() -> void:
 	cfg.set_value("audio", "volume", audio_volume)
 	cfg.set_value("gameplay", "anim_speed", anim_speed)
 	cfg.set_value("gameplay", "screen_shake", screen_shake)
+	cfg.set_value("gameplay", "locale", locale)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -84,12 +89,14 @@ func reset_defaults() -> void:
 	audio_volume = 0.75
 	anim_speed = 1.0
 	screen_shake = true
+	locale = "zh_TW"
 	save_to_disk()
 	_sync_modal_controls()
 	settings_changed.emit()
 
 
 func apply_to_runtime(host: Node, audio_node: Node, board: BoardView) -> void:
+	EWLocale.set_locale(locale)
 	if audio_node != null:
 		audio_node.set("muted", audio_muted)
 		audio_node.set("master_volume", audio_volume)
@@ -192,6 +199,20 @@ func build_modal(parent: Control) -> void:
 		_commit_change()
 	)
 	grid.add_child(_chk_fullscreen)
+
+	grid.add_child(_row_label("介面語言 / Language"))
+	_opt_locale = OptionButton.new()
+	EWTheme.configure_bounded_option(_opt_locale, 240.0)
+	_opt_locale.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for lopt in EWLocale.LOCALE_LABELS:
+		_opt_locale.add_item(String(lopt["label"]))
+	_opt_locale.item_selected.connect(func(idx: int) -> void:
+		if _syncing or idx < 0 or idx >= EWLocale.LOCALE_LABELS.size():
+			return
+		locale = String(EWLocale.LOCALE_LABELS[idx]["id"])
+		_commit_change()
+	)
+	grid.add_child(_opt_locale)
 
 	v.add_child(HSeparator.new())
 	v.add_child(EWTheme.make_section_label("音效與演出節奏", EWTheme.COLOR_ACCENT_GOLD))
@@ -322,6 +343,11 @@ func _sync_modal_controls() -> void:
 			best_sp = i
 	_opt_speed.select(best_sp)
 	_chk_shake.button_pressed = screen_shake
+	if _opt_locale != null:
+		for i in range(EWLocale.LOCALE_LABELS.size()):
+			if String(EWLocale.LOCALE_LABELS[i]["id"]) == locale:
+				_opt_locale.select(i)
+				break
 	_syncing = false
 
 

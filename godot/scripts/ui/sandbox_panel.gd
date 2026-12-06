@@ -681,7 +681,7 @@ func _apply_spawn_brush(coord: Vector2i, bid: String) -> bool:
 
 func refresh_saved_levels() -> void:
 	opt_saved_levels.clear()
-	var list := EWSerializer.list_custom_levels()
+	var list := EWStorage.list_custom_levels()
 	for i in range(list.size()):
 		opt_saved_levels.add_item("%s (%s)" % [list[i]["title"], list[i]["filename"]])
 		opt_saved_levels.set_item_metadata(i, list[i]["path"])
@@ -698,7 +698,7 @@ func _on_save_json() -> void:
 	if edit_title.text.strip_edges() != "":
 		state.scenario_title = edit_title.text.strip_edges()
 	var path := EWSerializer.LEVELS_DIR.path_join(raw)
-	var res := EWSerializer.save_json(state, path, false)
+	var res := EWStorage.save_level(state, path, false)
 	if res["ok"]:
 		refresh_saved_levels()
 		custom_levels_changed.emit()
@@ -711,7 +711,7 @@ func _on_load_selected_json() -> void:
 	if opt_saved_levels.selected < 0: return
 	var meta = opt_saved_levels.get_item_metadata(opt_saved_levels.selected)
 	if meta == null or String(meta) == "": return
-	var res := EWSerializer.load_json(String(meta), true)
+	var res := EWStorage.load_level(String(meta), true)
 	if res["valid"]:
 		edit_filename.text = String(meta).get_file().get_basename()
 		request_log.emit("[color=#5ce68a]✓ 已載入關卡 %s[/color]" % String(meta))

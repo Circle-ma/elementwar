@@ -58,10 +58,11 @@ jobs:
           "$BIN" --version
           echo "GODOT_BIN=$BIN" >> "$GITHUB_ENV"
 
-      - name: Headless scene boot & serializer smoke
+      - name: Headless scene boot, serializer smoke & live contract audit
         run: |
           ./tools/ew_dev.sh boot
           ./tools/ew_dev.sh smoke
+          ./tools/ew_dev.sh cli --mode=audit-contracts | python3 -c "import sys, json; d = json.load(sys.stdin); print('Contracts:', d); assert d['ok']"
 
       - name: UI smoke test & headless layout audit (1600x900 + 1280x720)
         run: |

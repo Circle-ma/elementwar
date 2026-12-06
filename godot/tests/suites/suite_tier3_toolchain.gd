@@ -12,6 +12,9 @@ static func get_test_names() -> Array[String]:
 		"test_recommend_campaign_sweep_and_validation",
 		"test_stateful_sessions_and_rpc_dispatch",
 		"test_ui_inspector_formatters",
+		"test_foundation_contracts_and_64bit_hash",
+		"test_campaign_run_save_and_replay_verifier",
+		"test_timeline_projection_locale_and_input_fsm",
 	]
 
 
@@ -209,3 +212,162 @@ static func test_ui_inspector_formatters(t: EWTestCtx) -> void:
 	var et_bb: String = EWInspectorFormatter.format_end_turn_preview(et_prev)
 	t.check(et_bb.contains("結束回合預演"),
 		"UI Formatter: format_end_turn_preview emits end-turn BBCode summary")
+
+
+static func test_foundation_contracts_and_64bit_hash(t: EWTestCtx) -> void:
+	var audit := EWAgentTools.audit_contracts()
+	t.check(bool(audit.get("ok", false)) and int(audit.get("error_count", -1)) == 0,
+		"Contracts: audit_contracts() passes with 0 errors (%s)" % str(audit.get("errors", [])))
+	var rpc_aud := EWAgentTools.dispatch_rpc({"op": "audit_contracts"})
+	t.check(bool(rpc_aud.get("ok", false)), "RPC: audit_contracts op dispatches cleanly")
+
+	var st := EWScenarios.build("boss_furnace")
+	var hx1 := st.compute_hash_hex()
+	t.check(hx1.length() == 16 and not hx1.begins_with("-"),
+		"Hash64: compute_hash_hex() emits fixed 16-char unsigned lowercase hex (%s)" % hx1)
+	var rt_json: Variant = JSON.parse_string(JSON.stringify({"h": hx1}))
+	t.check(rt_json is Dictionary and String((rt_json as Dictionary)["h"]) == hx1,
+		"Hash64: hex digest survives JSON round-trip losslessly")
+	var st_mut := st.clone()
+	st_mut.bodies["boss_furnace"].hp -= 1
+	t.check(st_mut.compute_hash() != st.compute_hash() and st_mut.compute_hash_hex() != hx1,
+		"Hash64: single-HP mutation changes 64-bit FNV-1a digest")
+
+	# Pure diskless scenario registration works completely in memory
+	var mem_dict := EWSerializer.to_dict(st, false)
+	mem_dict["meta"]["id"] = "_mem_test_stage"
+	EWScenarios.register_scenario_dict("_mem_test_stage", mem_dict)
+	var mem_st := EWScenarios.build("_mem_test_stage")
+	t.check(mem_st.scenario_id == "_mem_test_stage" and mem_st.get_enemies().size() == st.get_enemies().size(),
+		"PureCore: EWScenarios.register_scenario_dict() builds stages disklessly in memory")
+	EWScenarios.clear_cache()
+
+
+static func test_campaign_run_save_and_replay_verifier(t: EWTestCtx) -> void:
+	var camp := EWCampaign.new()
+	var st0 := camp.start_new(42)
+	var flow := EWAppFlow.new()
+	flow.begin_stage(st0, false)
+
+	# Simulate 2 actions, undo 1, confirm lockstep command_log matches exact 64-bit hash!
+	var cmd1 := {"type": "MOVE", "body_id": "hero_kael", "target": Vector2i(2, 4)}
+	var r1 := EWSim.simulate(st0, cmd1)
+	t.check(bool(r1["valid"]), "RunSave: step 1 MOVE valid")
+	flow.record_player_command(st0, cmd1)
+	var st1: EWState = r1["state"]
+
+	var cmd2 := {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(3, 3)}
+	var r2 := EWSim.simulate(st1, cmd2)
+	t.check(bool(r2["valid"]), "RunSave: step 2 ARC_LANCE valid")
+	flow.record_player_command(st1, cmd2)
+	var undone := flow.pop_undo()
+	t.check(undone != null and undone.compute_hash_hex() == st1.compute_hash_hex() and flow.command_log.size() == 1,
+		"AppFlow: pop_undo() reverts state & command_log in exact lockstep")
+
+	var re_r2 := EWSim.simulate(undone, cmd2)
+	flow.record_player_command(undone, cmd2)
+	var st2: EWState = re_r2["state"]
+	var r_end := EWSim.simulate(st2, {"type": "END_TURN"})
+	var st3: EWState = r_end["state"]
+	flow.record_end_turn_committed(st3)
+
+	# Verify EWCampaign to_dict / from_dict round-trip
+	camp.hero_relics["hero_kael"].append("LIGHTNING_PLATE")
+	camp.total_rounds = 3
+	var camp_back := EWCampaign.from_dict(camp.to_dict())
+	t.check(
+		camp_back.active and camp_back.run_counter == 42 and camp_back.total_rounds == 3 and
+		(camp_back.hero_relics["hero_kael"] as Array).has("LIGHTNING_PLATE"),
+		"Campaign: pure to_dict()/from_dict() preserves full Expedition state"
+	)
+
+	# Verify Run Save persistence, tamper detection, inspect_save & verify_replay
+	var tmp_save := "user://_unit_test_run_save.json"
+	var sv_res := flow.auto_save_expedition(camp, st3, tmp_save, true)
+	t.check(bool(sv_res.get("ok", false)), "RunSave: auto_save_expedition writes Schema v5 save")
+	var insp := EWAgentTools.inspect_save(tmp_save, true)
+	t.check(
+		bool(insp.get("ok", false)) and bool(insp.get("hash_match", false)) and
+		int(insp.get("command_log_len", 0)) == 3 and
+		bool((insp.get("replay_verification", {}) as Dictionary).get("hash_match", false)),
+		"RunSave: inspect_save(check_replay=true) verifies save & command_log 64-bit hash parity"
+	)
+	var rep_env := flow.build_replay_envelope(st3)
+	var rep_chk := EWAgentTools.verify_replay(JSON.stringify(rep_env))
+	t.check(bool(rep_chk.get("ok", false)) and String(rep_chk["final_hash_hex"]) == st3.compute_hash_hex(),
+		"Replay: verify_replay() matches final 64-bit hash_hex bit-exactly")
+
+	var tampered := flow.build_run_save(camp, st3)
+	tampered["state_hash_hex"] = "0000000000000000"
+	var bad_chk := EWSerializer.run_save_from_dict(tampered)
+	t.check(not bool(bad_chk.get("valid", true)), "RunSave: corrupted state_hash_hex is rejected")
+	EWStorage.clear_active_run(tmp_save, true)
+
+
+static func test_timeline_projection_locale_and_input_fsm(t: EWTestCtx) -> void:
+	# 1. Unified EWTimeline audio-visual cue sync & pentatonic pitch escalation
+	var mock_evs := [
+		{"type": "OVERLOAD", "pos": Vector2i(2, 2), "tiles": [Vector2i(2, 2)], "element": EWEvents.ELEM_SPARK},
+		{"type": "FLASHOVER", "pos": Vector2i(3, 2), "tiles": [Vector2i(3, 2)], "element": EWEvents.ELEM_FIRE},
+		{"type": "FLUX_GAIN", "pos": Vector2i(3, 2), "amount": 1, "family": "FLASHOVER_FIRE", "element": EWEvents.ELEM_ARCANE},
+	]
+	var tl := EWTimeline.compile(mock_evs, "炭煙閃爆！")
+	var vcues: Array = tl["cues"]
+	var acues: Array = tl["audio_cues"]
+	t.check(
+		vcues.size() == 3 and acues.size() == 4 and
+		is_equal_approx(float(vcues[1]["time"]), float(acues[1]["time"])) and
+		float(acues[1]["pitch"]) > float(acues[0]["pitch"]),
+		"Timeline: EWTimeline guarantees exact visual/audio cue time parity & pentatonic pitch escalation"
+	)
+
+	# 2. EWBoardSkin coordinate projection round-trip across all 64 tiles
+	var skin := EWSchematicSkin.new()
+	var lay := skin.compute_layout(Vector2(900, 700), 8, 8, Vector2.ZERO)
+	var org: Vector2 = lay["origin"]
+	var ts: float = float(lay["tile_size"])
+	var proj_ok := true
+	for y in range(8):
+		for x in range(8):
+			var c := Vector2i(x, y)
+			var ctr := skin.tile_to_center(c, org, ts)
+			if skin.screen_to_tile(ctr, org, ts, 8, 8) != c or skin.tile_to_polygon(c, org, ts).size() != 4:
+				proj_ok = false
+	t.check(proj_ok and skin.screen_to_tile(org - Vector2(5, 5), org, ts, 8, 8) == Vector2i(-1, -1),
+		"Projection: EWBoardSkin tile_to_center <-> screen_to_tile round-trips cleanly across 8x8 grid")
+
+	# 3. EWLocale zh_TW <-> en translation coverage
+	EWLocale.set_locale("en")
+	var en_err := EWLocale.error_text("INSUFFICIENT_FLUX")
+	var en_chain := EWLocale.chain_name("REVERSE_ARC")
+	var en_ev := EWLocale.format_event({"type": "DAMAGE", "amount": 2, "pierce": true, "source": "OVERLOAD"})
+	t.check(en_err.contains("Flux") and en_chain.contains("Overload") and en_ev.contains("pierce"),
+		"Locale: EWLocale translates errors, chain_ids, and semantic events to English")
+	EWLocale.set_locale("zh_TW")
+	t.check(EWLocale.chain_name("REVERSE_ARC") == "逆電反噬！",
+		"Locale: EWLocale restores zh_TW seamlessly")
+
+	# 4. EWBattleInput pure FSM transitions (double-tap empower + aim lock + command builder)
+	var st_boss := EWScenarios.build("boss_furnace")
+	var inp := EWBattleInput.new()
+	inp.reset_for_state(st_boss)
+	var q1 := inp.resolve_skill_hotkey(st_boss, KEY_Q)
+	inp.set_mode(String(q1["mode"]), String(q1["skill_id"]))
+	var q2 := inp.resolve_skill_hotkey(st_boss, KEY_Q)
+	t.check(bool(q1["handled"]) and bool(q2.get("empower_toggled", false)) and inp.empower_on,
+		"BattleInput: double-tap [Q] toggles Empower cleanly at Seq <= 8 with Flux >= 1")
+
+	# 5. Single-source Intent Geometry equivalence (deterministic sorted axial metals & boss oil tiles)
+	var boss: EWState.BodyEntity = st_boss.bodies["boss_furnace"]
+	var metals := EWQueries.collect_axial_metallic_bodies(st_boss, boss.pos, boss.id)
+	var boss_it: EWState.EnemyIntent = null
+	for it in st_boss.intents:
+		if it.enemy_id == "boss_furnace":
+			boss_it = it
+			break
+	var bpv := EWQueries.compute_intent_preview(st_boss, boss_it) if boss_it != null else {}
+	t.check(
+		boss_it != null and (bpv.get("pull_targets", []) as Array).size() == metals.size() and
+		not EWQueries.collect_boss_oil_tiles(st_boss, boss.pos).is_empty(),
+		"IntentGeometry: Boss preview pull_targets shares exact single-source axial metallic resolver"
+	)

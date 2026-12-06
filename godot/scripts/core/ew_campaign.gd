@@ -1,10 +1,10 @@
 class_name EWCampaign
 extends RefCounted
 
-## ELEMENT WARS v5 - 4-Stage Expedition Campaign Manager
-## Handles Sequence 9 -> 8 -> 7 -> 6 promotion, meaningful HP carry-over, and varied double-edged Relic draft.
+## ELEMENT WARS v5 - Pure 4-Stage Expedition Campaign Manager (Zero I/O)
+## Handles Sequence 9 -> 8 -> 7 -> 6 promotion, meaningful HP carry-over, double-edged Relic draft,
+## and pure Dictionary serialization (to_dict / from_dict) for full mid-run auto-save & resume.
 
-const META_PATH: String = "user://ew_campaign_meta.json"
 const STAGES: Array[String] = [
 	"aqueduct_trial",
 	"oil_bridge_ambush",
@@ -30,16 +30,12 @@ var hero_hp: Dictionary = {} # hero_id -> int
 var hero_relics: Dictionary = {} # hero_id -> Array[String]
 
 
-func start_new(seed_offset: int = -1) -> EWState:
+func start_new(seed_offset: int = 0) -> EWState:
 	active = true
 	stage_index = 0
 	bonus_starting_flux = 0
 	total_rounds = 0
-	if seed_offset >= 0:
-		run_counter = seed_offset
-	else:
-		run_counter = _load_run_counter() + 1
-		_save_run_counter(run_counter)
+	run_counter = maxi(0, seed_offset)
 	hero_hp = {}
 	hero_relics = {}
 	for hdef: Dictionary in EWTypes.HEROES.values():
@@ -49,22 +45,53 @@ func start_new(seed_offset: int = -1) -> EWState:
 	return build_current_stage_state()
 
 
-static func _load_run_counter() -> int:
-	if DisplayServer.get_name() == "headless" or not FileAccess.file_exists(META_PATH):
-		return 0
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(META_PATH))
-	if parsed is Dictionary:
-		return int(parsed.get("run_counter", 0))
-	return 0
+func to_dict() -> Dictionary:
+	var hp_copy: Dictionary = {}
+	for k in hero_hp.keys():
+		hp_copy[String(k)] = int(hero_hp[k])
+	var rel_copy: Dictionary = {}
+	for k in hero_relics.keys():
+		var arr: Array[String] = []
+		for rid in hero_relics[k]:
+			arr.append(String(rid))
+		rel_copy[String(k)] = arr
+	return {
+		"active": active,
+		"stage_index": stage_index,
+		"run_counter": run_counter,
+		"bonus_starting_flux": bonus_starting_flux,
+		"total_rounds": total_rounds,
+		"hero_hp": hp_copy,
+		"hero_relics": rel_copy,
+	}
 
 
-static func _save_run_counter(val: int) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var f := FileAccess.open(META_PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify({"run_counter": val}))
-		f.close()
+static func from_dict(d: Dictionary) -> EWCampaign:
+	var c := EWCampaign.new()
+	c.active = bool(d.get("active", false))
+	c.stage_index = clampi(int(d.get("stage_index", 0)), 0, STAGES.size() - 1)
+	c.run_counter = maxi(0, int(d.get("run_counter", 0)))
+	c.bonus_starting_flux = maxi(0, int(d.get("bonus_starting_flux", 0)))
+	c.total_rounds = maxi(0, int(d.get("total_rounds", 0)))
+	c.hero_hp = {}
+	c.hero_relics = {}
+	var raw_hp: Variant = d.get("hero_hp", {})
+	var raw_rel: Variant = d.get("hero_relics", {})
+	for hdef: Dictionary in EWTypes.HEROES.values():
+		var hid: String = String(hdef["id"])
+		var max_h := int(hdef["hp"])
+		if raw_hp is Dictionary and (raw_hp as Dictionary).has(hid):
+			c.hero_hp[hid] = clampi(int((raw_hp as Dictionary)[hid]), 1, max_h)
+		else:
+			c.hero_hp[hid] = max_h
+		var r_arr: Array[String] = []
+		if raw_rel is Dictionary and (raw_rel as Dictionary).has(hid) and (raw_rel as Dictionary)[hid] is Array:
+			for rid in ((raw_rel as Dictionary)[hid] as Array):
+				var rs := String(rid)
+				if EWTypes.RELICS.has(rs) and not r_arr.has(rs):
+					r_arr.append(rs)
+		c.hero_relics[hid] = r_arr
+	return c
 
 
 func is_final_stage() -> bool:

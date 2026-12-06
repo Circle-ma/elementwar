@@ -15,25 +15,30 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 ```
 
 內部模組嚴格按單向依賴分層（絕對禁止反向引用）：
-1. `ew_types.gd` (`EWTypes`, Tier 0)：基礎列舉、座標工具、**宣告式註冊表（`HEROES`, `RELICS`, `PROPS`, `SKILLS`, `ENEMIES`）**
-2. `ew_config.gd` (`EWConfig`, Tier 1)：隔離式平衡參數表（掛載於 `EWState`，禁止全局單例），提供 `apply_dict_checked()` 與完整 `get_param_specs_with_defaults()`
-3. `ew_state.gd` (`EWState`, Tier 2)：正規化四層網格、實體狀態、`SpawnTelegraph`、完整雜湊 `compute_hash()`（含材質／水源／逆風鈴／封印物／意圖）、安全座標轉移 `move_body_coord()` 與**通用規則衍生查詢（零硬編碼）**
-4. `ew_sim_ctx.gd` (`EWSimCtx`, Tier 3)：因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥、`primed_spark_tiles` 與跨拍重置 `reset_beat_throttle()`
-5. `ew_queries.gd` (`EWQueries`, Tier 4)：純唯讀查詢（攀爬尋路、高地射程 `+1`、Bresenham 實心牆視線阻擋、直線狙擊射線、導電/炭煙 BFS、磁力軸掃描、全隊 4 格轉律範圍、9 類意圖幾何與首領預演）
+1. `ew_types.gd` (`EWTypes`, Tier 0)：基礎列舉、座標工具、**宣告式註冊表（`HEROES`, `RELICS`, `PROPS`, `SKILLS`, 含 `ai_role`/`intent_mode`/`phases` 的 `ENEMIES`）**
+2. `ew_config.gd` (`EWConfig`, Tier 1) 與 `ew_events.gd` (`EWEvents`, Tier 1)：隔離式平衡參數表（含零配置 `mix_hash64()` 與 `apply_dict_checked()`）＋ 43 類註冊語義事件、純領域 `ELEM_*` 元素常數與 `chain_id` 目錄（零 `sfx_key`）
+3. `ew_state.gd` (`EWState`, Tier 2)：正規化四層網格、實體狀態、`SpawnTelegraph`、零字串分配 **64-bit FNV-1a `compute_hash()`** 與無損 16 字元 **`compute_hash_hex()`**、安全座標轉移 `move_body_coord()` 與通用規則衍生查詢
+4. `ew_sim_ctx.gd` (`EWSimCtx`, Tier 3)：帶目錄斷言的因果事件記錄器、FIFO 演算佇列、單次指令 `Flux` 節流閥、`primed_spark_tiles` 與跨拍重置 `reset_beat_throttle()`
+5. `ew_queries.gd` (`EWQueries`, Tier 4) 與 `ew_relics.gd` (`EWRelics`, Tier 4)：純唯讀查詢＋**單一來源意圖幾何解析器**（預覽與 `EWTurn` 共用，杜絕漂移），以及集中式封印物觸發管線（`HOOK_REGISTRY`，禁止在 `EWState`/`EWRelics` 外散落 `has_relic_hook()`）
 6. `ew_matter.gd` (`EWMatter`, Tier 5)：2×3 對稱物質相變、單槽沾染 (`WET`/`OILED`)、可組合熱震、統一碎裂載體 (`shatter_prop`)、力 2 炭煙閃爆 (`Flashover`)、電容蓄能與方向震飛型過載、蝕毒腐蝕與資料驅動建構子
 7. `ew_kinetics.gd` (`EWKinetics`, Tier 6)：三介質動勢 (`STRIKE`/`GUST`/`MAGNET`)、台階碰撞與高台穿甲墜傷 (`Drop Slam`)、冰油滑行、`apply_water_contact` 涉水接觸、`Overwatch` 延時觸發
-8. `ew_turn.gd` (`EWTurn`, Tier 7)：Beat 3 四步快照脈搏、Beat 4 依序敵勢結算、回合交界延後清理與增援裂隙結算 (`resolve_pending_spawns`)
-9. `ew_ai.gd` (`EWAI`, Tier 8)：Beat 1 霜寒/定身移動結算與高地射線／深淵／延時符／磁吸感知 Utility AI
-10. `ew_sim.gd` (`EWSim`, Tier 9)：嚴格 Beat FSM 守衛、穩定機器錯誤碼 `error_code`、FIFO 佇列排空、統一 1-Flux 速投觸媒、序列 8/7/6 指令派遣、湧現招式命名與 `preview_end_turn()`
-11. `ew_serializer.gd` (`EWSerializer`, Tier 10)：嚴格 Schema v5 無損 JSON 編解碼（相容 v3/v4）、結構化事件序列化 `serialize_events()`、緊湊狀態差異 `compute_state_diff()` 與 ASCII 棋盤輸出
-12. `ew_scenarios.gd` (`EWScenarios`, Tier 11)：自 `res://levels/builtin/*.json` 純資料載入全部 10 個官方戰役／試煉關卡＋共用宣告式建構輔助
-13. `ew_campaign.gd` (`EWCampaign`, Tier 12) & `ew_tutorial.gd` (`EWTutorial`, Tier 12)：4 關三大氣候遠征戰役、戰間封印物構築與 6 堂互動教學
+8. `ew_turn.gd` (`EWTurn`, Tier 7)：Beat 3 四步快照脈搏、Beat 4 依序敵勢結算（共用 `EWQueries` 幾何解析器）、回合交界延後清理與增援裂隙結算 (`resolve_pending_spawns`)
+9. `ew_ai.gd` (`EWAI`, Tier 8)：Beat 1 霜寒/定身移動結算與 100% 宣告式 `ai_role`/`intent_mode`/`phases` Utility AI（零敵型 `match` 硬編碼）
+10. `ew_sim.gd` (`EWSim`, Tier 9)：嚴格 Beat FSM 守衛、穩定機器錯誤碼 `error_code`、語義 `chain_id`、分步 `simulate_stepped_enemy_exec()`、FIFO 佇列排空與 `preview_end_turn()`
+11. `ew_serializer.gd` (`EWSerializer`, Tier 10)：**100% 零 I/O 純記憶體** Schema v5 JSON 編解碼（單場狀態、`ew_run_save` 遠征存檔、`ew_replay` 確定性指令重播與 `verify_replay_dict()`）、`deserialize_cmd()`、結構化事件序列化、緊湊差異 `compute_state_diff()` 與 ASCII 棋盤輸出
+12. `ew_scenarios.gd` (`EWScenarios`, Tier 11)：純記憶體／依賴注入式 Schema v5 關卡載入器與快取（由 `EWStorage` 注入 JSON provider，亦支援 `register_scenario_dict()` 無磁碟執行）
+13. `ew_campaign.gd` (`EWCampaign`, Tier 12) & `ew_tutorial.gd` (`EWTutorial`, Tier 12)：零 I/O 4 關三大氣候遠征戰役（含 `to_dict()`/`from_dict()`）與 6 堂互動教學
 14. `ew_bot.gd` (`EWBot`, Tier 13)：6 軸策略多樣性基準評測與 `recommend_actions()` 戰術排序推演器
-15. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI、常駐 JSONL REPL 與 17 項編輯器 MCP 工具（配合 `tools/repo_check.py` 10 項靜態守門驗證 DAG、無頭純淨度、表現層唯讀隔離、可攜性、檔案行數預算與 MCP 對等性）
-16. **可插拔表現層（`godot/scripts/presentation/`，嚴格唯讀、零邏輯呼叫）**：
-    - `EWVisualPack`：將核心純語意鍵（`visual_key` / `style_key` / `terrain` / `surface` / `air`）映射至選配 `Texture2D` 貼圖（`register_texture()` / `register_texture_manifest()`）與零資源向量退回配色；內建 `create_schematic()` 與極簡扁平線框 `create_wireframe()`。
-    - `EWPresentationFrame`：由 `BoardView` 產生的唯讀單幀快照 DTO（含快取敵方意圖預演與 Beat 4 `active_enemy_id`）。
-    - `EWBoardSkin` / `EWSchematicSkin`：抽象 2D 畫筆介面與中性無頭示意圖實作，可透過 `MainController.set_board_skin()` / `BoardView.set_skin()` 整組抽換為像素、手繪、等距或 3D 視圖而不改動任何核心或輸入代碼；`EWAudio` 亦提供 `register_stream()` / `register_audio_manifest()` 逐鍵覆寫外部音訊檔。
+15. **服務層（`godot/scripts/services/`，隔離所有 I/O 與多語系，禁止依賴 UI/表現層）**：
+    - `EWStorage`：承接全部 `FileAccess`/`DirAccess`/`ProjectSettings`/`DisplayServer`、內建關卡快取注入、自訂關卡 CRUD、遠征中途自動存檔續關（`user://ew_active_run.json`）、教學進度與指令重播檔讀寫。
+    - `EWLocale`：`zh_TW` / `en` 多語系翻譯與語義事件／錯誤碼／連鎖名稱格式化器（設定面板即時切換）。
+16. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI、常駐 JSONL REPL 與 **20 項編輯器 MCP 工具**（含 `ew_verify_replay`、`ew_inspect_save`、`ew_audit_contracts`），配合 `tools/repo_check.py` **14 項靜態守門**驗證 DAG、無頭／零 I/O／零 `sfx_key` 純淨度、封印物鉤子集中度、服務與表現層隔離、可攜性、檔案行數預算與 MCP 對等性。
+17. **可插拔表現層（`godot/scripts/presentation/`，嚴格唯讀、零邏輯與 I/O 呼叫）**：
+    - `EWVisualPack`：將核心純語意鍵映射至選配 `Texture2D` 貼圖與零資源向量退回配色；內建 `create_schematic()` 與扁平線框 `create_wireframe()`。
+    - `EWPresentationFrame`：由 `BoardView` 產生的唯讀單幀快照 DTO，座標查詢委派至 `EWBoardSkin`。
+    - `EWBoardSkin` / `EWSchematicSkin`：抽象畫筆與**座標投影介面**（`compute_layout` / `tile_to_rect` / `tile_to_center` / `tile_to_polygon` / `screen_to_tile`），可整組抽換為像素、手繪、2.5D 等角（Isometric）或 3D 視圖而不改動核心或輸入代碼。
+    - `EWTimeline`：**統一視聽因果編排器**——將語義事件一次性編譯為帶時間戳的視覺與音效 Cue，`EWBoardFX` 與 `EWAudio` 共用同一份 `timeline`，徹底杜絕音畫延遲漂移。
+18. **模組化 UI 殼層（`godot/scripts/ui/`）**：將 `EWBattleInput`（純戰鬥輸入與瞄準 FSM）與 `EWAppFlow`（頂層畫面路由、與悔棋鎖步同步的指令重播錄製器與遠征自動存檔）自 `MainController` 抽離。
 
 ---
 

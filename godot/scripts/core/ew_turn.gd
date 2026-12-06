@@ -175,7 +175,7 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 				EWMatter.apply_damage(ctx, b, bl_dmg, true, "BLIGHT_DOT")
 		if b.hp <= 0:
 			continue
-		if EWState.has_relic_hook(b, "WET_SELF_CORRODE") and EWState.get_effective_coating(b) == EWTypes.Coating.WET:
+		if EWRelics.should_wet_self_corrode(b):
 			EWMatter.apply_damage(ctx, b, 1, true, "CHALICE_CURSE")
 
 	# Active Biome Pulse (Snapshot existing liquid water BEFORE melting ice!)
@@ -194,7 +194,7 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 			if ws != null and ws.substance == EWTypes.Substance.WATER and ws.phase == 0:
 				ws.phase = -1
 				ws.ice_decay_pulses = EWState.get_effective_ice_decay(state)
-				ctx.emit("PHASE_SHIFT", {"pos": wp, "sfx_key": "frost", "substance": "WATER", "text": "寒潮結冰"})
+				ctx.emit("PHASE_SHIFT", {"pos": wp, "element": EWEvents.ELEM_FROST, "substance": "WATER", "text": "寒潮結冰"})
 	elif state.ambient_temp == EWTypes.AmbientTemp.ARID:
 		for wp in standing_water:
 			var wc := state.cell_at(wp)
@@ -205,7 +205,7 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 				var bl_w := wc.surface.blight
 				wc.surface = null
 				EWMatter.emit_vapor(ctx, wp, sp_w, bl_w)
-				ctx.emit("PHASE_SHIFT", {"pos": wp, "sfx_key": "water", "substance": "WATER", "text": "燥熱蒸發成霧"})
+				ctx.emit("PHASE_SHIFT", {"pos": wp, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": "燥熱蒸發成霧"})
 
 	if state.ambient_temp != EWTypes.AmbientTemp.FROST:
 		var melt_step := 2 if state.ambient_temp == EWTypes.AmbientTemp.ARID else 1
@@ -220,7 +220,7 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 						s.phase = 0
 						s.spark = 0
 						var mtxt := "燥熱融冰" if melt_step > 1 else "冰面自然融解"
-						ctx.emit("PHASE_SHIFT", {"pos": p, "sfx_key": "water", "substance": "WATER", "text": mtxt})
+						ctx.emit("PHASE_SHIFT", {"pos": p, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": mtxt})
 						if sp == 1:
 							EWMatter.trigger_overload(ctx, p, true)
 	EWKinetics.drain_queue(ctx)
@@ -293,9 +293,7 @@ static func exec_single_enemy_intent(ctx: EWSimCtx, intent: EWState.EnemyIntent)
 			for _step in range(intent.range_tiles):
 				var cur_elev := state.cell_at(enemy.pos).terrain.elevation
 				var nxt := enemy.pos + dv
-				if not state.in_bounds(nxt) or state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.WALL:
-					break
-				if state.cell_at(nxt).terrain.elevation > cur_elev:
+				if EWQueries.is_charge_step_blocked(state, cur_elev, nxt):
 					break
 				var victim := state.body_at(nxt)
 				if victim != null:
@@ -357,7 +355,7 @@ static func exec_single_enemy_intent(ctx: EWSimCtx, intent: EWState.EnemyIntent)
 			# Discharge stored Beat-1 charge along conductive network (never self-overloads!)
 			var arc_edges := EWQueries.collect_conductive_edges(state, enemy.pos, state.config.conductive_range)
 			enemy.spark = 0
-			ctx.emit("SPARK_CHARGE", {"pos": enemy.pos, "tiles": tiles, "edges": arc_edges, "sfx_key": "spark", "text": "蓄雷放電！"})
+			ctx.emit("SPARK_CHARGE", {"pos": enemy.pos, "tiles": tiles, "edges": arc_edges, "element": EWEvents.ELEM_SPARK, "text": "蓄雷放電！"})
 			for tpos in tiles:
 				var tc := state.cell_at(tpos)
 				if tc.surface != null and EWState.get_surface_traits(tc.surface).has("CONDUCTIVE"):
@@ -369,9 +367,7 @@ static func exec_single_enemy_intent(ctx: EWSimCtx, intent: EWState.EnemyIntent)
 					if EWState.is_immune_spark(victim):
 						ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "絕緣免疫"})
 						continue
-					if EWState.has_relic_hook(victim, "ABSORB_OVERLOAD_TO_FLUX"):
-						ctx.award_reaction_flux("OVERLOAD", tpos, true)
-						ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "避雷鎧吸收！"})
+					if EWRelics.try_absorb_spark(ctx, victim, tpos, true):
 						continue
 					if victim.faction == EWTypes.Faction.ENEMY:
 						ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
@@ -381,18 +377,7 @@ static func exec_single_enemy_intent(ctx: EWSimCtx, intent: EWState.EnemyIntent)
 						victim.spark = 1
 
 		EWTypes.IntentKind.BOSS_MAGNET_SLAM:
-			var axial_metals: Array[EWState.BodyEntity] = []
-			for k in state.bodies.keys():
-				if k == enemy.id:
-					continue
-				var mb: EWState.BodyEntity = state.bodies[k]
-				if EWState.get_body_traits(mb).has("METALLIC") and (mb.pos.x == enemy.pos.x or mb.pos.y == enemy.pos.y):
-					axial_metals.append(mb)
-			axial_metals.sort_custom(func(a: EWState.BodyEntity, b: EWState.BodyEntity) -> bool:
-				var da := EWTypes.manhattan(enemy.pos, a.pos)
-				var db := EWTypes.manhattan(enemy.pos, b.pos)
-				return da < db if da != db else a.id < b.id
-			)
+			var axial_metals := EWQueries.collect_axial_metallic_bodies(state, enemy.pos, enemy.id)
 			for mb in axial_metals:
 				if not state.bodies.has(mb.id) or mb.hp <= 0:
 					continue
@@ -402,25 +387,18 @@ static func exec_single_enemy_intent(ctx: EWSimCtx, intent: EWState.EnemyIntent)
 			if enemy.staggered:
 				ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：重錘破招！"})
 			else:
-				for dy in range(-1, 2):
-					for dx in range(-1, 2):
-						if dx == 0 and dy == 0:
-							continue
-						var p := enemy.pos + Vector2i(dx, dy)
-						if not state.in_bounds(p):
-							continue
-						var v := state.body_at(p)
-						if v != null and eff_dmg > 0:
-							if v.faction == EWTypes.Faction.ENEMY:
-								ctx.award_reaction_flux("FRIENDLY_FIRE", p)
-							EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_SLAM")
+				for p in EWQueries.collect_boss_slam_tiles(state, enemy.pos):
+					var v := state.body_at(p)
+					if v != null and eff_dmg > 0:
+						if v.faction == EWTypes.Faction.ENEMY:
+							ctx.award_reaction_flux("FRIENDLY_FIRE", p)
+						EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_SLAM")
 
 		EWTypes.IntentKind.BOSS_VENT_ERUPTION:
-			# Phase A: Always spills Oil on 4 adjacent cardinal tiles
-			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var op := enemy.pos + EWTypes.dir_vec(d)
-				if state.in_bounds(op) and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.WALL:
-					EWMatter.splash_liquid(ctx, op, EWTypes.Substance.OIL, d)
+			# Phase A: Always spills Oil on valid adjacent cardinal tiles (shared with preview!)
+			for op in EWQueries.collect_boss_oil_tiles(state, enemy.pos):
+				var odir := EWTypes.vec_to_dir(op - enemy.pos)
+				EWMatter.splash_liquid(ctx, op, EWTypes.Substance.OIL, odir)
 			if enemy.staggered:
 				ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：烈焰破招(僅噴油)！"})
 			else:
@@ -435,12 +413,7 @@ static func exec_single_enemy_intent(ctx: EWSimCtx, intent: EWState.EnemyIntent)
 		EWTypes.IntentKind.WIND_SHIFT:
 			state.wind = intent.dir
 			ctx.emit("WIND_CHANGE", {"wind": state.wind, "pos": enemy.pos, "text": "敵方改風：" + EWTypes.DIR_NAMES[state.wind]})
-			var gtiles: Array = tiles.duplicate()
-			var dv := EWTypes.dir_vec(intent.dir)
-			gtiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-				return (a.x * dv.x + a.y * dv.y) > (b.x * dv.x + b.y * dv.y)
-			)
-			for gp in gtiles:
+			for gp in EWQueries.sort_tiles_downwind(tiles, intent.dir):
 				EWKinetics.apply_impulse(ctx, gp, intent.dir, 1, EWTypes.ImpulseMedium.GUST)
 
 		EWTypes.IntentKind.BUILD_WALL:

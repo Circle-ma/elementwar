@@ -99,7 +99,7 @@ static func shatter_prop(ctx: EWSimCtx, prop: EWState.BodyEntity, dir: int, impa
 	ctx.major_tags["SHATTER"] = true
 	ctx.emit("SHATTER", {
 		"pos": burst_pos, "body_id": prop.id, "short_code": prop.short_code,
-		"faction": prop.faction, "archetype": prop.archetype, "sfx_key": "frost",
+		"faction": prop.faction, "archetype": prop.archetype, "element": EWEvents.ELEM_FROST,
 		"text": prop.display_name + "碎裂！"
 	})
 	_release_shatter_payload(ctx, pos, burst_pos, sp, bl, payload, rad, dir, false)
@@ -128,7 +128,7 @@ static func _release_shatter_payload(
 				place_surface(ctx, pos, blz, EWTypes.Dir.NONE)
 				emit_smoke(ctx, pos)
 				ctx.major_tags["BLAZE_FLARE"] = true
-				ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "fire", "substance": "OIL", "text": "油桶爆燃！"})
+				ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FIRE, "substance": "OIL", "text": "油桶爆燃！"})
 	elif payload == "ICE_UNSEAL":
 		if sp == 1:
 			ctx.major_tags["SHARD_UNSEAL_SPARK"] = true
@@ -266,7 +266,7 @@ static func apply_thermal(ctx: EWSimCtx, pos: Vector2i, delta: int) -> void:
 			a.lifespan = mini(state.config.vapor_lifespan, a.lifespan + 1)
 		elif delta == -1 and a.kind == EWTypes.AirKind.VAPOR:
 			cell.air = null
-			ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "substance": "WATER", "text": "凝結降雨"})
+			ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "substance": "WATER", "text": "凝結降雨"})
 			var rain_blight: int = a.blight
 			var b := state.body_at(pos)
 			if b != null:
@@ -276,15 +276,15 @@ static func apply_thermal(ctx: EWSimCtx, pos: Vector2i, delta: int) -> void:
 					b.temp = 0
 					b.brittle_rounds = state.config.brittle_duration
 					ctx.award_reaction_flux("THERMAL_SHOCK", pos, b.faction == EWTypes.Faction.ENEMY)
-					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "sfx_key": "frost", "text": "冷雨滅火·熱震易碎！"})
+					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "element": EWEvents.ELEM_FROST, "text": "冷雨滅火·熱震易碎！"})
 				if a.blight == 1 and not EWState.is_immune_blight(b) and EWState.get_body_traits(b).has("ORGANIC"):
 					b.blight = mini(EWTypes.MAX_BLIGHT, b.blight + 1)
 					ctx.award_reaction_flux("CONDENSE_BLIGHT", pos, b.faction == EWTypes.Faction.ENEMY)
-					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "sfx_key": "blight", "text": "毒雨侵蝕"})
+					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "element": EWEvents.ELEM_BLIGHT, "text": "毒雨侵蝕"})
 				elif a.blight == 0 and b.blight > 0:
 					b.blight -= 1
 					rain_blight = 1
-					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "sfx_key": "water", "text": "淨雨沖洗蝕印"})
+					ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "element": EWEvents.ELEM_WATER, "text": "淨雨沖洗蝕印"})
 			if a.spark == 1:
 				ctx.major_tags["CONDENSE_SPARK"] = true
 				trigger_overload(ctx, pos, true)
@@ -302,7 +302,7 @@ static func apply_thermal(ctx: EWSimCtx, pos: Vector2i, delta: int) -> void:
 			wax.substance = EWTypes.Substance.OIL
 			wax.phase = -1
 			place_surface(ctx, pos, wax, EWTypes.Dir.NONE)
-			ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "substance": "OIL", "text": "炭煙凝脂"})
+			ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "substance": "OIL", "text": "炭煙凝脂"})
 			# Continue through to Body layer so smoke never shields units from Frost!
 
 	# 2. BODY LAYER
@@ -323,7 +323,7 @@ static func apply_thermal(ctx: EWSimCtx, pos: Vector2i, delta: int) -> void:
 		thin_ice.phase = -1
 		thin_ice.ice_decay_pulses = 1
 		cell.surface = thin_ice
-		ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "substance": "WATER", "text": "凝結薄冰"})
+		ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "substance": "WATER", "text": "凝結薄冰"})
 
 	# 4. TERRAIN LAYER (WOOD burning / extinguishing)
 	if cell.terrain.material == EWTypes.TerrainMaterial.WOOD and cell.terrain.kind != EWTypes.TerrainKind.PIT:
@@ -331,21 +331,18 @@ static func apply_thermal(ctx: EWSimCtx, pos: Vector2i, delta: int) -> void:
 			cell.terrain.burning_fuel = EWState.get_effective_blaze_fuel(state)
 			emit_smoke(ctx, pos)
 			ctx.major_tags["BLAZE_FLARE"] = true
-			ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "fire", "text": "木質著火"})
+			ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FIRE, "text": "木質著火"})
 		elif delta == -1 and cell.terrain.burning_fuel > 0:
 			cell.terrain.burning_fuel = 0
 			emit_smoke(ctx, pos)
-			ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "text": "熄火生煙"})
+			ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "text": "熄火生煙"})
 
-	# Relic Hook: CINDER_WICK extra smoke plume on adjacent tile
+	# Relic Hook: CINDER_WICK extra smoke plume on adjacent tile (via EWRelics pipeline)
 	if delta == +1 and ctx.active_actor_id != "" and state.bodies.has(ctx.active_actor_id):
 		var caster: EWState.BodyEntity = state.bodies[ctx.active_actor_id]
-		if EWState.has_relic_hook(caster, "HEAT_EMITS_SMOKE"):
-			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var np := pos + EWTypes.dir_vec(d)
-				if state.in_bounds(np) and state.cell_at(np).terrain.kind != EWTypes.TerrainKind.WALL and state.cell_at(np).air == null:
-					emit_smoke(ctx, np)
-					break
+		var extra_smoke_pos := EWRelics.find_heat_smoke_tile(state, caster, pos)
+		if extra_smoke_pos != Vector2i(-1, -1):
+			emit_smoke(ctx, extra_smoke_pos)
 
 	ctx.cascade_depth -= 1
 
@@ -366,7 +363,7 @@ static func _apply_coating_thermal_reaction(
 			emit_smoke(ctx, pos)
 			var label := "油煙蒸騰(免燃)" if burn_immune else (prefix + "油爆！" if prefix != "" else "油火爆燃！")
 			ctx.award_reaction_flux("OIL_FLARE", pos, body.faction == EWTypes.Faction.ENEMY and not burn_immune)
-			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "sfx_key": "fire", "text": label})
+			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "element": EWEvents.ELEM_FIRE, "text": label})
 			return true
 		if delta == -1:
 			set_body_coating(body, EWTypes.Coating.NONE, 0)
@@ -377,14 +374,14 @@ static func _apply_coating_thermal_reaction(
 			place_surface(ctx, pos, wax, EWTypes.Dir.NONE)
 			ctx.award_reaction_flux("WAX_ROOT", pos, body.faction == EWTypes.Faction.ENEMY)
 			var wlabel := (prefix + "凝脂定身！") if prefix != "" else "凝脂纏足定身！"
-			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "sfx_key": "frost", "text": wlabel})
+			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "element": EWEvents.ELEM_FROST, "text": wlabel})
 			return true
 	elif eff_coat == EWTypes.Coating.WET or (delta == -1 and on_ice):
 		if delta == +1 and eff_coat == EWTypes.Coating.WET:
 			set_body_coating(body, EWTypes.Coating.NONE, 0)
 			emit_vapor(ctx, pos, 0, 0)
 			var vlabel := (prefix + "蒸霧！") if prefix != "" else "蒸乾起霧！"
-			ctx.emit("PHASE_SHIFT", {"pos": pos, "body_id": body.id, "sfx_key": "water", "substance": "WATER", "text": vlabel})
+			ctx.emit("PHASE_SHIFT", {"pos": pos, "body_id": body.id, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": vlabel})
 			return true
 		if delta == -1:
 			_apply_freeze_to_body(ctx, pos, body, b_traits)
@@ -413,11 +410,11 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 		place_surface(ctx, pos, w, EWTypes.Dir.NONE)
 		if sp == 1:
 			trigger_overload(ctx, pos, true)
-		ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "water", "substance": "WATER", "text": "冰塊融解"})
+		ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": "冰塊融解"})
 		return true
 	if delta == -1 and body.solidifies_to_ice:
 		morph_prop_to_def(body, "ICE_BLOCK")
-		ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "substance": "WATER", "text": "水缸凍為冰塊"})
+		ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "substance": "WATER", "text": "水缸凍為冰塊"})
 		return true
 
 	# Composable Thermal Shock (single shared coating reaction helper — zero branch duplication!)
@@ -429,7 +426,11 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 	if (delta == +1 and is_cold) or (delta == -1 and is_hot):
 		body.brittle_rounds = state.config.brittle_duration
 		ctx.award_reaction_flux("THERMAL_SHOCK", pos, body.faction == EWTypes.Faction.ENEMY)
-		ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "sfx_key": "frost" if delta == -1 else "fire", "text": "熱震·易碎！"})
+		ctx.emit("STATUS", {
+			"pos": pos, "body_id": body.id,
+			"element": EWEvents.ELEM_FROST if delta == -1 else EWEvents.ELEM_FIRE,
+			"text": "熱震·易碎！",
+		})
 		if delta == +1 and was_frozen:
 			body.frozen = false
 			set_body_coating(body, EWTypes.Coating.WET, 1)
@@ -455,12 +456,12 @@ static func _apply_thermal_to_body(ctx: EWSimCtx, pos: Vector2i, body: EWState.B
 			var surf_is_oil := cell.surface != null and cell.surface.substance == EWTypes.Substance.OIL
 			if (b_traits.has("FLAMMABLE") or surf_is_oil) and not EWState.has_relic_immunity(body, "BURN"):
 				body.burning_rounds = EWState.get_effective_blaze_fuel(state)
-				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "sfx_key": "fire", "text": "燃燒！"})
+				ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "element": EWEvents.ELEM_FIRE, "text": "燃燒！"})
 	elif delta == -1:
 		body.temp = -1
 		body.chilled_rounds = 1
 		if not _apply_coating_thermal_reaction(ctx, pos, body, b_traits, eff_coat, -1, on_ice, ""):
-			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "sfx_key": "frost", "text": "霜寒(-2移)"})
+			ctx.emit("STATUS", {"pos": pos, "body_id": body.id, "element": EWEvents.ELEM_FROST, "text": "霜寒(-2移)"})
 	return false
 
 
@@ -488,7 +489,7 @@ static func _apply_thermal_to_surface(ctx: EWSimCtx, pos: Vector2i, cell: EWStat
 				var sealed_spark := s.spark
 				s.phase = 0
 				s.spark = 0
-				ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "water", "substance": "WATER", "text": "融冰"})
+				ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": "融冰"})
 				if sealed_spark == 1:
 					trigger_overload(ctx, pos, true)
 			elif s.phase == 0:
@@ -496,14 +497,14 @@ static func _apply_thermal_to_surface(ctx: EWSimCtx, pos: Vector2i, cell: EWStat
 				var bl := s.blight
 				cell.surface = null
 				emit_vapor(ctx, pos, sp, bl)
-				ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "water", "substance": "WATER", "text": "沸騰成霧"})
+				ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": "沸騰成霧"})
 		elif s.substance == EWTypes.Substance.OIL:
 			if s.phase < 1:
 				s.phase = 1
 				s.fuel = EWState.get_effective_blaze_fuel(state)
 				emit_smoke(ctx, pos)
 				ctx.major_tags["BLAZE_FLARE"] = true
-				ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "fire", "substance": "OIL", "text": "烈焰點燃！"})
+				ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FIRE, "substance": "OIL", "text": "烈焰點燃！"})
 			else:
 				s.fuel = EWState.get_effective_blaze_fuel(state)
 	elif delta == -1:
@@ -511,15 +512,15 @@ static func _apply_thermal_to_surface(ctx: EWSimCtx, pos: Vector2i, cell: EWStat
 			s.phase = -1
 			s.ice_decay_pulses = EWState.get_effective_ice_decay(state)
 			var seal_txt := "封雷結冰！" if s.spark == 1 else ("封毒結冰" if s.blight == 1 else "結冰")
-			ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "substance": "WATER", "text": seal_txt})
+			ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "substance": "WATER", "text": seal_txt})
 		elif s.substance == EWTypes.Substance.OIL:
 			if s.phase == 0:
 				s.phase = -1
-				ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "substance": "OIL", "text": "凝結黏脂"})
+				ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "substance": "OIL", "text": "凝結黏脂"})
 			elif s.phase == 1:
 				cell.surface = null
 				emit_smoke(ctx, pos)
-				ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "frost", "substance": "OIL", "text": "霜熄生煙"})
+				ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FROST, "substance": "OIL", "text": "霜熄生煙"})
 
 
 static func trigger_flashover(ctx: EWSimCtx, origin: Vector2i) -> void:
@@ -608,7 +609,7 @@ static func place_surface(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.Surfac
 	if incoming.substance == EWTypes.Substance.WATER and incoming.phase == 0 and cell.terrain.burning_fuel > 0:
 		cell.terrain.burning_fuel = 0
 		emit_vapor(ctx, pos, incoming.spark, incoming.blight)
-		ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "water", "substance": "WATER", "text": "水滅木火成霧"})
+		ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": "水滅木火成霧"})
 		return
 
 	var existing := cell.surface
@@ -625,7 +626,7 @@ static func place_surface(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.Surfac
 		var bl := existing.blight | incoming.blight
 		cell.surface = null
 		emit_vapor(ctx, pos, sp, bl)
-		ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "water", "substance": "WATER", "text": "水火瞬沸成霧"})
+		ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": "水火瞬沸成霧"})
 		return
 
 	if existing.substance == EWTypes.Substance.OIL and incoming.substance == EWTypes.Substance.OIL and (existing.phase == 1 or incoming.phase == 1):
@@ -635,7 +636,7 @@ static func place_surface(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.Surfac
 		if b != null and state.config.blaze_flare_damage > 0 and not EWState.has_relic_immunity(b, "BURN"):
 			apply_damage(ctx, b, state.config.blaze_flare_damage, true, "BLAZE_FLARE")
 		ctx.award_reaction_flux("OIL_FLARE", pos, b != null and b.faction == EWTypes.Faction.ENEMY)
-		ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "fire", "substance": "OIL", "text": "油火爆燃！"})
+		ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_FIRE, "substance": "OIL", "text": "油火爆燃！"})
 		return
 
 	if existing.substance == incoming.substance and existing.phase == incoming.phase:
@@ -652,7 +653,7 @@ static func place_surface(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.Surfac
 			var bl_ice := existing.blight
 			cell.surface = null
 			emit_vapor(ctx, pos, sp_ice, bl_ice)
-			ctx.emit("PHASE_SHIFT", {"pos": pos, "sfx_key": "water", "substance": "WATER", "text": "烈焰融冰成霧"})
+			ctx.emit("PHASE_SHIFT", {"pos": pos, "element": EWEvents.ELEM_WATER, "substance": "WATER", "text": "烈焰融冰成霧"})
 			if sp_ice == 1:
 				trigger_overload(ctx, pos, true)
 			return
@@ -667,7 +668,7 @@ static func place_surface(ctx: EWSimCtx, pos: Vector2i, incoming: EWState.Surfac
 			cell.surface = incoming
 			place_surface(ctx, nxt, displaced, EWTypes.Dir.NONE)
 			var d_sub := "OIL" if displaced.substance == EWTypes.Substance.OIL else "WATER"
-			ctx.emit("SURFACE", {"pos": nxt, "substance": d_sub, "sfx_key": "water", "text": "液體推擠"})
+			ctx.emit("SURFACE", {"pos": nxt, "substance": d_sub, "element": EWEvents.ELEM_WATER, "text": "液體推擠"})
 			return
 
 	cell.surface = incoming
@@ -754,7 +755,7 @@ static func apply_spark(ctx: EWSimCtx, origin: Vector2i) -> void:
 		trigger_overload(ctx, origin, false)
 	else:
 		var edges := EWQueries.collect_conductive_edges(state, origin, eff_cond_range)
-		ctx.emit("SPARK_CHARGE", {"pos": origin, "tiles": network, "edges": edges, "sfx_key": "spark", "text": "導電蓄能"})
+		ctx.emit("SPARK_CHARGE", {"pos": origin, "tiles": network, "edges": edges, "element": EWEvents.ELEM_SPARK, "text": "導電蓄能"})
 		for p in network:
 			ctx.primed_spark_tiles["%d,%d" % [p.x, p.y]] = true
 			var c := state.cell_at(p)
@@ -769,7 +770,7 @@ static func apply_spark(ctx: EWSimCtx, origin: Vector2i) -> void:
 				if EWState.get_body_traits(tb).has("METALLIC"):
 					ctx.emit("STATUS", {"pos": p, "body_id": tb.id, "text": "磁化！"})
 				if tb.id != ctx.active_actor_id and tb.faction != EWTypes.Faction.PROP:
-					if not EWState.has_relic_hook(tb, "ABSORB_OVERLOAD_TO_FLUX") and state.config.jolt_damage > 0:
+					if not EWRelics.blocks_spark_jolt(tb) and state.config.jolt_damage > 0:
 						apply_damage(ctx, tb, state.config.jolt_damage, true, "SPARK_JOLT")
 
 	ctx.cascade_depth -= 1
@@ -798,7 +799,7 @@ static func trigger_overload(ctx: EWSimCtx, origin: Vector2i, force_origin: bool
 
 	var ov_edges := EWQueries.collect_conductive_edges(state, origin, state.config.conductive_range + ctx.conductive_range_bonus)
 	ctx.award_reaction_flux("OVERLOAD", origin, has_enemy)
-	ctx.emit("OVERLOAD", {"pos": origin, "tiles": network, "edges": ov_edges, "sfx_key": "overload", "text": "雷網過載！"})
+	ctx.emit("OVERLOAD", {"pos": origin, "tiles": network, "edges": ov_edges, "element": EWEvents.ELEM_SPARK, "text": "雷網過載！"})
 
 	for p in network:
 		ctx.overloaded_tiles["%d,%d" % [p.x, p.y]] = true
@@ -820,12 +821,7 @@ static func trigger_overload(ctx: EWSimCtx, origin: Vector2i, force_origin: bool
 		var tb := state.body_at(p)
 		if tb == null or EWState.is_immune_spark(tb):
 			continue
-		if EWState.has_relic_hook(tb, "ABSORB_OVERLOAD_TO_FLUX"):
-			if has_enemy or state.beat == EWTypes.Beat.ENEMY_EXEC:
-				ctx.award_reaction_flux("OVERLOAD", p, true)
-				ctx.emit("STATUS", {"pos": p, "body_id": tb.id, "text": "避雷鎧吸收！"})
-			else:
-				ctx.emit("STATUS", {"pos": p, "body_id": tb.id, "text": "避雷鎧絕緣"})
+		if EWRelics.try_absorb_spark(ctx, tb, p, has_enemy or state.beat == EWTypes.Beat.ENEMY_EXEC):
 			continue
 		cancel_channeling(ctx, tb.id)
 		if state.config.overload_damage > 0:
@@ -862,10 +858,10 @@ static func apply_blight(ctx: EWSimCtx, pos: Vector2i, caster: EWState.BodyEntit
 
 	if cell.surface != null and cell.surface.substance == EWTypes.Substance.WATER:
 		cell.surface.blight = 1
-		ctx.emit("SURFACE", {"pos": pos, "substance": "WATER", "sfx_key": "blight", "text": "水體染蝕"})
+		ctx.emit("SURFACE", {"pos": pos, "substance": "WATER", "element": EWEvents.ELEM_BLIGHT, "text": "水體染蝕"})
 	if cell.air != null and cell.air.kind == EWTypes.AirKind.VAPOR:
 		cell.air.blight = 1
-		ctx.emit("SURFACE", {"pos": pos, "substance": "WATER", "sfx_key": "blight", "text": "水霧染蝕"})
+		ctx.emit("SURFACE", {"pos": pos, "substance": "WATER", "element": EWEvents.ELEM_BLIGHT, "text": "水霧染蝕"})
 
 	if cell.terrain.durability > 0:
 		cell.terrain.durability -= 1
@@ -894,8 +890,8 @@ static func apply_blight(ctx: EWSimCtx, pos: Vector2i, caster: EWState.BodyEntit
 				ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "劇毒蝕衰(層2)！"})
 			else:
 				ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "蝕毒虛弱(層%d)" % b.blight})
-		if EWState.has_relic_hook(caster, "GALVANIC_CORROSION") and tr.has("METALLIC"):
-			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "text": "銹雷聖杯·原電池充雷！"})
+		if EWRelics.should_galvanic_on_blight(caster, tr):
+			ctx.emit("STATUS", {"pos": pos, "body_id": b.id, "element": EWEvents.ELEM_SPARK, "text": "銹雷聖杯·原電池充雷！"})
 			apply_spark(ctx, pos)
 
 	ctx.cascade_depth -= 1

@@ -614,67 +614,174 @@ func get_enemies() -> Array[BodyEntity]:
 	return res
 
 
+const _FNV64_OFFSET: int = -3750763034362895579 # 0xcbf29ce484222325
+const _FNV64_PRIME: int = 1099511628211 # 0x100000001b3
+
+
+static func _hmix_int(h: int, v: int) -> int:
+	return (h ^ v) * _FNV64_PRIME
+
+
+static func _hmix_str(h: int, s: String) -> int:
+	var out: int = (h ^ s.length()) * _FNV64_PRIME
+	for i in range(s.length()):
+		out = (out ^ s.unicode_at(i)) * _FNV64_PRIME
+	return out
+
+
+static func format_hash_hex(h: int) -> String:
+	## Formats a signed 64-bit GDScript int as a fixed 16-char unsigned lowercase hex string
+	## (100% lossless across JSON / JS / Python where IEEE-754 float64 truncates >53-bit ints).
+	var hi: int = (h >> 32) & 0xffffffff
+	var lo: int = h & 0xffffffff
+	return "%08x%08x" % [hi, lo]
+
+
+func compute_hash_hex() -> String:
+	return format_hash_hex(compute_hash())
+
+
 func compute_hash() -> int:
-	var parts: PackedStringArray = []
-	parts.append("R%dB%dW%dF%dQ%dL%dO%dA%dS%sC[%s]" % [
-		round, beat, wind, flux, sequence_rank, int(law_rewrite_used), int(overwatch_used_this_turn), ambient_temp, game_status,
-		config.compute_hash_str() if config != null else ""
-	])
+	## Allocation-free deterministic 64-bit FNV-1a digest covering full board, config,
+	## dynamic statuses, overwatch traps, spawn portals, wave schedule, bodies, and intents.
+	var h: int = _FNV64_OFFSET
+	h = _hmix_int(h, width)
+	h = _hmix_int(h, height)
+	h = _hmix_int(h, max_rounds)
+	h = _hmix_int(h, int(require_objective_alive))
+	h = _hmix_int(h, round)
+	h = _hmix_int(h, beat)
+	h = _hmix_int(h, wind)
+	h = _hmix_int(h, flux)
+	h = _hmix_int(h, sequence_rank)
+	h = _hmix_int(h, int(law_rewrite_used))
+	h = _hmix_int(h, int(overwatch_used_this_turn))
+	h = _hmix_int(h, ambient_temp)
+	h = _hmix_str(h, game_status)
+	if config != null:
+		h = config.mix_hash64(h)
+
 	var tkeys := overwatch_traps.keys()
 	tkeys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return a.y < b.y or (a.y == b.y and a.x < b.x)
 	)
+	h = _hmix_int(h, tkeys.size())
 	for tp: Vector2i in tkeys:
 		var td: Dictionary = overwatch_traps[tp]
-		parts.append("OW:%d,%d=%s:%d:%d" % [
-			tp.x, tp.y, String(td.get("caster_id", "")), int(td.get("verb", 0)), int(td.get("ttl", 1))
-		])
+		h = _hmix_int(h, tp.x)
+		h = _hmix_int(h, tp.y)
+		h = _hmix_str(h, String(td.get("caster_id", "")))
+		h = _hmix_int(h, int(td.get("verb", 0)))
+		h = _hmix_int(h, int(td.get("ttl", 1)))
+
+	h = _hmix_int(h, pending_spawns.size())
 	for sp in pending_spawns:
-		parts.append("SP:%d,%d=%s:%s:%d:%d" % [sp.pos.x, sp.pos.y, sp.id, sp.archetype, sp.rounds_until, sp.hp_override])
-	var ws_parts: PackedStringArray = []
+		h = _hmix_int(h, sp.pos.x)
+		h = _hmix_int(h, sp.pos.y)
+		h = _hmix_str(h, sp.id)
+		h = _hmix_str(h, sp.archetype)
+		h = _hmix_int(h, sp.rounds_until)
+		h = _hmix_int(h, sp.hp_override)
+
+	h = _hmix_int(h, wave_schedule.size())
 	for w: Dictionary in wave_schedule:
-		var sp_items: PackedStringArray = []
-		for raw_s in w.get("spawns", []):
+		h = _hmix_int(h, int(w.get("round", 0)))
+		var w_spawns: Array = w.get("spawns", [])
+		h = _hmix_int(h, w_spawns.size())
+		for raw_s in w_spawns:
 			if raw_s is Dictionary:
 				var sd: Dictionary = raw_s
 				var wp: Vector2i = sd.get("pos", Vector2i(-1, -1))
-				sp_items.append("%d,%d:%s:%s:%d" % [
-					wp.x, wp.y, String(sd.get("archetype", "")), String(sd.get("id", "")), int(sd.get("hp", -1))
-				])
-		ws_parts.append("r%d[%s]" % [int(w.get("round", 0)), ";".join(sp_items)])
-	parts.append("WS:%d(%s)" % [wave_schedule.size(), ",".join(ws_parts)])
+				h = _hmix_int(h, wp.x)
+				h = _hmix_int(h, wp.y)
+				h = _hmix_str(h, String(sd.get("archetype", "")))
+				h = _hmix_str(h, String(sd.get("id", "")))
+				h = _hmix_int(h, int(sd.get("hp", -1)))
 
 	for y in range(height):
+		var row: Array = grid[y]
 		for x in range(width):
-			var c: Cell = grid[y][x]
-			var s_str := "-"
-			if c.surface != null:
-				s_str = "%d:%d:%d:%d:%d:%d" % [
-					c.surface.substance, c.surface.phase, c.surface.spark,
-					c.surface.blight, c.surface.fuel, c.surface.ice_decay_pulses
-				]
-			var a_str := "-"
-			if c.air != null:
-				a_str = "%d:%d:%d:%d" % [c.air.kind, c.air.spark, c.air.blight, c.air.lifespan]
-			parts.append("%d,%d=%d/%d/%d/%d/%d/%d/%d/%d|%s|%s|%s" % [
-				x, y, c.terrain.kind, c.terrain.elevation, c.terrain.material, int(c.terrain.is_water_source),
-				c.terrain.durability, c.terrain.burning_fuel, c.terrain.temp_conductive_rounds,
-				c.terrain.temp_brittle_rounds, s_str, a_str, c.body_id
-			])
+			var c: Cell = row[x]
+			var t := c.terrain
+			h = _hmix_int(h, t.kind)
+			h = _hmix_int(h, t.elevation)
+			h = _hmix_int(h, t.material)
+			h = _hmix_int(h, int(t.is_water_source))
+			h = _hmix_int(h, t.durability)
+			h = _hmix_int(h, t.burning_fuel)
+			h = _hmix_int(h, t.temp_conductive_rounds)
+			h = _hmix_int(h, t.temp_brittle_rounds)
+			var s := c.surface
+			if s == null:
+				h = _hmix_int(h, -17)
+			else:
+				h = _hmix_int(h, 17)
+				h = _hmix_int(h, s.substance)
+				h = _hmix_int(h, s.phase)
+				h = _hmix_int(h, s.spark)
+				h = _hmix_int(h, s.blight)
+				h = _hmix_int(h, s.fuel)
+				h = _hmix_int(h, s.ice_decay_pulses)
+			var a := c.air
+			if a == null:
+				h = _hmix_int(h, -31)
+			else:
+				h = _hmix_int(h, 31)
+				h = _hmix_int(h, a.kind)
+				h = _hmix_int(h, a.spark)
+				h = _hmix_int(h, a.blight)
+				h = _hmix_int(h, a.lifespan)
+			h = _hmix_str(h, c.body_id)
+
 	var bkeys := bodies.keys()
 	bkeys.sort()
+	h = _hmix_int(h, bkeys.size())
 	for k in bkeys:
 		var b: BodyEntity = bodies[k]
-		parts.append("B:%s@%d,%d:hp%d/%d:ar%d:t%d:ch%d:bu%d:co%d/%d:fr%d:rt%d:st%d:sg%d:si%d:br%d:tm%d:sp%d:bl%d:m%d:a%d:cu%d:fw%d:cl%d:r[%s]" % [
-			b.id, b.pos.x, b.pos.y, b.hp, b.max_hp, b.armor, b.temp, b.chilled_rounds, b.burning_rounds,
-			b.coating, b.coating_rounds, int(b.frozen), int(b.rooted), int(b.stunned), int(b.staggered),
-			b.stagger_immune_rounds, b.brittle_rounds, b.temp_metallic_rounds, b.spark, b.blight,
-			int(b.moved_this_turn), int(b.acted_this_turn), int(b.catalyst_used_this_turn),
-			int(b.free_wind_used), b.catalysts_left, ",".join(b.relic_ids)
-		])
+		h = _hmix_str(h, b.id)
+		h = _hmix_str(h, b.archetype)
+		h = _hmix_int(h, b.faction)
+		h = _hmix_int(h, int(b.is_objective))
+		h = _hmix_int(h, b.pos.x)
+		h = _hmix_int(h, b.pos.y)
+		h = _hmix_int(h, b.hp)
+		h = _hmix_int(h, b.max_hp)
+		h = _hmix_int(h, b.armor)
+		h = _hmix_int(h, b.temp)
+		h = _hmix_int(h, b.chilled_rounds)
+		h = _hmix_int(h, b.burning_rounds)
+		h = _hmix_int(h, b.coating)
+		h = _hmix_int(h, b.coating_rounds)
+		h = _hmix_int(h, int(b.frozen))
+		h = _hmix_int(h, int(b.rooted))
+		h = _hmix_int(h, int(b.stunned))
+		h = _hmix_int(h, int(b.staggered))
+		h = _hmix_int(h, b.stagger_immune_rounds)
+		h = _hmix_int(h, b.brittle_rounds)
+		h = _hmix_int(h, b.temp_metallic_rounds)
+		h = _hmix_int(h, b.spark)
+		h = _hmix_int(h, b.blight)
+		h = _hmix_int(h, int(b.moved_this_turn))
+		h = _hmix_int(h, int(b.acted_this_turn))
+		h = _hmix_int(h, int(b.catalyst_used_this_turn))
+		h = _hmix_int(h, int(b.free_wind_used))
+		h = _hmix_int(h, b.catalysts_left)
+		h = _hmix_int(h, b.relic_ids.size())
+		for rid in b.relic_ids:
+			h = _hmix_str(h, rid)
+
+	h = _hmix_int(h, intents.size())
 	for it in intents:
-		parts.append("I:%d:%s:%d:%d:%d,%d:%d,%d:%d" % [
-			it.order, it.enemy_id, it.kind, it.dir, it.target_pos.x, it.target_pos.y,
-			it.rel_offset.x, it.rel_offset.y, int(it.cancelled)
-		])
-	return "|".join(parts).hash()
+		h = _hmix_int(h, it.order)
+		h = _hmix_str(h, it.enemy_id)
+		h = _hmix_int(h, it.kind)
+		h = _hmix_int(h, it.dir)
+		h = _hmix_int(h, it.target_pos.x)
+		h = _hmix_int(h, it.target_pos.y)
+		h = _hmix_int(h, it.rel_offset.x)
+		h = _hmix_int(h, it.rel_offset.y)
+		h = _hmix_int(h, it.damage)
+		h = _hmix_int(h, it.force)
+		h = _hmix_int(h, it.range_tiles)
+		h = _hmix_int(h, int(it.cancelled))
+	return h

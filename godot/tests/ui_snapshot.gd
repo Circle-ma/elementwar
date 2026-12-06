@@ -13,6 +13,7 @@ var _started: bool = false
 
 
 func _initialize() -> void:
+	EWStorage.install_scenario_loader()
 	call_deferred("_run")
 
 

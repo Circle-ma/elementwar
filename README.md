@@ -63,8 +63,9 @@
 ## 開發者與 Agent-Native 工具鏈
 
 ```bash
-./tools/ew_dev.sh quick                           # 快速 AI 迭代閘門：8 項靜態稽核 + gdlint + 場景啟動 + 序列化煙霧
-./tools/ew_dev.sh check                           # 完整六階閘門：repo_check + gdlint + 場景啟動 + UI 煙霧 + 模組化 4 階測試 (含 2,000 步 Fuzz 與 18 不變量) + Tier 5 六軸平衡基準
+./tools/ew_dev.sh quick                           # 快速 AI 迭代閘門：14 項靜態稽核 + gdlint + 場景啟動 + 序列化煙霧
+./tools/ew_dev.sh check                           # 完整六階閘門：14 項 repo_check + gdlint + 場景啟動 + UI 煙霧 + 模組化 4 階測試 (含 2,000 步 Fuzz 與 18 不變量) + Tier 5 六軸平衡基準
+./tools/ew_dev.sh cli --mode=audit-contracts      # 實機契約自檢（註冊表、封印物鉤子、64-bit 雜湊、語義事件、雙語覆蓋、視聽時間軸）
 ./tools/ew_dev.sh test --filter=relic --json      # 毫秒級精準單測＋純 JSON 報告
 ./tools/ew_dev.sh snap --level=boss_furnace --out=/tmp/boss.png  # 實機 PNG 截圖＋UI 座標與版面缺陷 JSON 清單
 ./tools/ew_dev.sh repl                            # 常駐 JSONL 無頭伺服器（支援 step / preview / recommend / campaign / session / sweep）

@@ -76,6 +76,10 @@ var fx_rings: Array[Dictionary]:
 
 var board_origin: Vector2 = Vector2.ZERO
 var tile_size: float = 72.0
+var board_rect_px: Rect2 = Rect2()
+var continuous_redraw: bool = true # Disabled automatically in minimal/wireframe idle mode
+var event_text_formatter: Callable = Callable()
+var _dirty_redraw: bool = true
 
 # Reusable read-only snapshot DTO & intent preview cache
 var _frame: EWPresentationFrame = EWPresentationFrame.new()
@@ -104,10 +108,28 @@ func set_visual_pack(new_pack: EWVisualPack) -> void:
 
 func _process(delta: float) -> void:
 	anim_time += delta
-	var b_rect := Rect2(board_origin, Vector2(tile_size * float(state.width), tile_size * float(state.height))) if state != null else Rect2()
+	var minimal := visual_pack != null and visual_pack.minimal_mode
+	var was_active := fx.has_active_fx()
 	var amb := state.ambient_temp if state != null else EWTypes.AmbientTemp.TEMPERATE
 	var wnd := state.wind if state != null else EWTypes.Dir.NONE
-	fx.tick(delta, b_rect, amb, wnd)
+	if not minimal:
+		var b_rect := board_rect_px if board_rect_px.size.x > 0.0 else (
+			Rect2(board_origin, Vector2(tile_size * float(state.width), tile_size * float(state.height))) if state != null else Rect2()
+		)
+		fx.tick(delta, b_rect, amb, wnd)
+	elif was_active:
+		fx.tick(delta, Rect2(), EWTypes.AmbientTemp.TEMPERATE, EWTypes.Dir.NONE)
+	var needs_anim := (
+		was_active or fx.has_active_fx() or
+		(continuous_redraw and not minimal and state != null)
+	)
+	if _dirty_redraw or needs_anim:
+		_dirty_redraw = false
+		queue_redraw()
+
+
+func mark_dirty() -> void:
+	_dirty_redraw = true
 	queue_redraw()
 
 
@@ -126,10 +148,12 @@ func _gui_input(event: InputEvent) -> void:
 				)
 				if d != drag_aimed_dir:
 					drag_aimed_dir = d
+					mark_dirty()
 					tile_drag_aimed.emit(drag_origin, d)
 			return
 		if coord != hovered_tile:
 			hovered_tile = coord
+			mark_dirty()
 			tile_hovered.emit(coord)
 			if sandbox_edit_mode and state.in_bounds(coord):
 				if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
@@ -175,8 +199,15 @@ func clear_fx() -> void:
 func spawn_event_fx(events: Array) -> void:
 	if state == null:
 		return
+	play_timeline(EWTimeline.compile(events))
+
+
+func play_timeline(timeline: Dictionary) -> void:
+	if state == null:
+		return
 	_compute_layout()
-	fx.spawn_event_fx(state, events, tile_size, Callable(self, "_tile_center"))
+	fx.play_timeline(state, timeline, tile_size, Callable(self, "_tile_center"), event_text_formatter)
+	mark_dirty()
 
 
 func invalidate_intent_cache() -> void:
@@ -203,23 +234,19 @@ func _ensure_intent_cache(prev_state: EWState) -> void:
 func _compute_layout() -> void:
 	if state == null:
 		return
-	var pad := clampf(minf(size.x, size.y) * 0.036, 18.0, 30.0)
-	var avail_w := maxf(120.0, size.x - pad * 2.0)
-	var avail_h := maxf(120.0, size.y - pad * 2.0)
-	var raw_tile := floorf(minf(avail_w / float(state.width), avail_h / float(state.height)))
-	tile_size = clampf(raw_tile, 28.0, 128.0)
-	var total_w := tile_size * float(state.width)
-	var total_h := tile_size * float(state.height)
-	board_origin = Vector2(floorf((size.x - total_w) * 0.5), floorf((size.y - total_h) * 0.5))
-	board_origin += fx.compute_shake_offset(anim_time)
+	var shake_off := fx.compute_shake_offset(anim_time)
+	var lay := skin.compute_layout(size, state.width, state.height, shake_off)
+	board_origin = lay["origin"] as Vector2
+	tile_size = float(lay["tile_size"])
+	board_rect_px = lay["board_rect"] as Rect2
 
 
 func _tile_rect(c: Vector2i) -> Rect2:
-	return Rect2(board_origin + Vector2(float(c.x) * tile_size, float(c.y) * tile_size), Vector2(tile_size, tile_size))
+	return skin.tile_to_rect(c, board_origin, tile_size)
 
 
 func _tile_center(c: Vector2i) -> Vector2:
-	return board_origin + Vector2((float(c.x) + 0.5) * tile_size, (float(c.y) + 0.5) * tile_size)
+	return skin.tile_to_center(c, board_origin, tile_size)
 
 
 func get_tile_global_rect(c: Vector2i) -> Rect2:
@@ -235,26 +262,29 @@ func get_grid_geometry() -> Dictionary:
 	var tiles: Dictionary = {}
 	for y in range(state.height):
 		for x in range(state.width):
-			var gr := get_tile_global_rect(Vector2i(x, y))
+			var c := Vector2i(x, y)
+			var gr := get_tile_global_rect(c)
+			var gc := global_position + _tile_center(c)
 			tiles["%d,%d" % [x, y]] = {
 				"x": snappedf(gr.position.x, 0.1),
 				"y": snappedf(gr.position.y, 0.1),
 				"w": snappedf(gr.size.x, 0.1),
 				"h": snappedf(gr.size.y, 0.1),
-				"cx": snappedf(gr.position.x + gr.size.x * 0.5, 0.1),
-				"cy": snappedf(gr.position.y + gr.size.y * 0.5, 0.1),
+				"cx": snappedf(gc.x, 0.1),
+				"cy": snappedf(gc.y, 0.1),
 			}
-	var b_pos := global_position + board_origin
+	var b_pos := global_position + board_rect_px.position
 	return {
 		"valid": true,
+		"skin_id": skin.get_skin_id(),
 		"width": state.width,
 		"height": state.height,
 		"tile_size": snappedf(tile_size, 0.1),
 		"board_rect": {
 			"x": snappedf(b_pos.x, 0.1),
 			"y": snappedf(b_pos.y, 0.1),
-			"w": snappedf(tile_size * float(state.width), 0.1),
-			"h": snappedf(tile_size * float(state.height), 0.1),
+			"w": snappedf(board_rect_px.size.x, 0.1),
+			"h": snappedf(board_rect_px.size.y, 0.1),
 		},
 		"tiles": tiles,
 	}
@@ -263,10 +293,7 @@ func get_grid_geometry() -> Dictionary:
 func _pixel_to_tile(px: Vector2) -> Vector2i:
 	if state == null:
 		return Vector2i(-1, -1)
-	var local := px - board_origin
-	if local.x < 0.0 or local.y < 0.0:
-		return Vector2i(-1, -1)
-	var coord := Vector2i(int(floorf(local.x / tile_size)), int(floorf(local.y / tile_size)))
+	var coord := skin.screen_to_tile(px, board_origin, tile_size, state.width, state.height)
 	return coord if state.in_bounds(coord) else Vector2i(-1, -1)
 
 
@@ -320,6 +347,7 @@ func build_presentation_frame() -> EWPresentationFrame:
 	_frame.tile_size = tile_size
 	_frame.view_size = size
 	_frame.anim_time = anim_time
+	_frame.skin = skin
 	return _frame
 
 

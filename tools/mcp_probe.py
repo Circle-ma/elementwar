@@ -3,7 +3,7 @@
 
 Reads the portable MCP launch config directly from .agents/plugins/godot-editor-mcp/mcp_config.json,
 starts `godot-editor-mcp` over stdio alongside a temporary headless Godot Editor instance on an
-isolated probe port (ws://127.0.0.1:19080), verifies all 17 Element Wars @mcp_tool entries register
+isolated probe port (ws://127.0.0.1:19080), verifies all 20 Element Wars @mcp_tool entries register
 with zero rejections, and executes live read-only smoke, preview, and recommend calls.
 """
 import json
@@ -19,7 +19,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 GODOT_DIR = os.path.join(ROOT, "godot")
 MCP_CONFIG_PATH = os.path.join(ROOT, ".agents", "plugins", "godot-editor-mcp", "mcp_config.json")
 GODOT_BIN = os.environ.get("GODOT_BIN", shutil.which("godot") or "/Applications/Godot.app/Contents/MacOS/Godot")
-MIN_EW_TOOLS = 17
+MIN_EW_TOOLS = 20
 
 
 def _load_mcp_cmd() -> list[str]:

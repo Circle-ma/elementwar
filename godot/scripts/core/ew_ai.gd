@@ -140,11 +140,12 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 	if c.surface != null and c.surface.substance == EWTypes.Substance.OIL and c.surface.phase == 0:
 		if EWState.get_body_traits(enemy).has("FLAMMABLE"):
 			score -= 8
+	var role := EWTypes.get_enemy_ai_role(enemy.archetype)
 	if not EWState.get_body_traits(enemy).has("UNSTOPPABLE"):
 		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 			var np := pos + EWTypes.dir_vec(d)
 			if state.in_bounds(np) and state.cell_at(np).terrain.kind == EWTypes.TerrainKind.PIT:
-				var pit_pen := 3 if (enemy.archetype == "SNIPER" and c.terrain.elevation >= 2) else 9
+				var pit_pen := 3 if (role == "SNIPER" and c.terrain.elevation >= 2) else 9
 				score -= pit_pen
 
 	var min_d := 99
@@ -155,154 +156,140 @@ static func _score_position(state: EWState, enemy: EWState.BodyEntity, pos: Vect
 		min_d = mini(min_d, md)
 		if t.is_objective:
 			obj_d = mini(obj_d, md)
-		if enemy.archetype == "SNIPER" and _has_clear_snipe_ray(state, pos, t.pos, enemy.id):
+		if role == "SNIPER" and _has_clear_snipe_ray(state, pos, t.pos, enemy.id):
 			clear_snipe_aligned = true
-	if enemy.archetype == "SNIPER":
-		if clear_snipe_aligned:
-			score += 24
-			if c.terrain.elevation >= 2:
-				score += 14
-		else:
-			if c.terrain.elevation >= 2:
+	match role:
+		"SNIPER":
+			if clear_snipe_aligned:
+				score += 24
+				if c.terrain.elevation >= 2:
+					score += 14
+			else:
+				if c.terrain.elevation >= 2:
+					score += 6
+				score -= min_d * 3
+			if min_d >= 3 and min_d <= 6:
 				score += 6
-			score -= min_d * 3
-		if min_d >= 3 and min_d <= 6:
-			score += 6
-		elif min_d <= 1:
-			score -= 18
-		if obj_d < 99:
-			score -= obj_d * 2
-	elif enemy.archetype == "GALE_PRIEST":
-		if c.terrain.elevation >= 2:
-			score += 8
-		if min_d >= 2 and min_d <= 4:
-			score += 10
-	else:
-		score -= min_d * 5
-		if obj_d < 99:
-			score -= obj_d * 3
+			elif min_d <= 1:
+				score -= 18
+			if obj_d < 99:
+				score -= obj_d * 2
+		"SUPPORT_RANGED":
+			if c.terrain.elevation >= 2:
+				score += 8
+			if min_d >= 2 and min_d <= 4:
+				score += 10
+		_:
+			score -= min_d * 5
+			if obj_d < 99:
+				score -= obj_d * 3
 	return score
 
 
-static func _candidate_intents_for(state: EWState, enemy: EWState.BodyEntity, pos: Vector2i, targets: Array[EWState.BodyEntity]) -> Array[EWState.EnemyIntent]:
+static func _make_intent(
+	enemy_id: String, kind: int, dir: int, dmg: int, force: int, rng: int, desc: String
+) -> EWState.EnemyIntent:
+	var it := EWState.EnemyIntent.new()
+	it.enemy_id = enemy_id
+	it.kind = kind
+	it.dir = dir
+	it.damage = dmg
+	it.force = force
+	it.range_tiles = rng
+	it.desc = desc
+	return it
+
+
+static func _candidate_intents_for(
+	state: EWState, enemy: EWState.BodyEntity, pos: Vector2i, targets: Array[EWState.BodyEntity]
+) -> Array[EWState.EnemyIntent]:
+	## 100% declarative dispatch driven by EWTypes.ENEMIES[archetype].intent_mode (zero archetype hardcoding).
 	var res: Array[EWState.EnemyIntent] = []
 	var edef: Dictionary = EWTypes.ENEMIES.get(enemy.archetype, {})
+	var mode: String = EWTypes.get_enemy_intent_mode(enemy.archetype)
 	var base_dmg: int = int(edef.get("intent_damage", 2))
 	var base_force: int = int(edef.get("intent_force", 0))
 	var base_range: int = int(edef.get("intent_range", 1))
-	match enemy.archetype:
-		"IRON_KNIGHT":
+	match mode:
+		"CARDINAL_CHARGE":
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var it := EWState.EnemyIntent.new()
-				it.enemy_id = enemy.id
-				it.kind = EWTypes.IntentKind.CHARGE
-				it.dir = d
-				it.damage = base_dmg
-				it.force = base_force
-				it.range_tiles = base_range
-				it.desc = "重盾衝鋒 (%s %d格, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_range, base_dmg, base_force]
-				res.append(it)
+				res.append(_make_intent(
+					enemy.id, EWTypes.IntentKind.CHARGE, d, base_dmg, base_force, base_range,
+					"重盾衝鋒 (%s %d格, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_range, base_dmg, base_force]
+				))
 
-		"SNIPER":
+		"CARDINAL_SNIPE":
 			var s_range := EWQueries.get_sniper_range(state, pos)
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var it := EWState.EnemyIntent.new()
-				it.enemy_id = enemy.id
-				it.kind = EWTypes.IntentKind.RANGED_SNIPE
-				it.dir = d
-				it.range_tiles = s_range
-				it.damage = base_dmg
-				it.force = base_force
-				it.desc = "直線狙擊 (%s %d傷·推位改道/雲霧遮蔽)" % [EWTypes.DIR_ARROWS[d], base_dmg]
-				res.append(it)
+				res.append(_make_intent(
+					enemy.id, EWTypes.IntentKind.RANGED_SNIPE, d, base_dmg, base_force, s_range,
+					"直線狙擊 (%s %d傷·推位改道/雲霧遮蔽)" % [EWTypes.DIR_ARROWS[d], base_dmg]
+				))
 
-		"ARSONIST":
+		"TARGET_FIREBOMB":
 			for t in targets:
-				var d := EWTypes.manhattan(pos, t.pos)
-				if d >= 1 and d <= base_range:
-					var it := EWState.EnemyIntent.new()
-					it.enemy_id = enemy.id
-					it.kind = EWTypes.IntentKind.FIREBOMB
-					it.rel_offset = t.pos - pos
+				var dist := EWTypes.manhattan(pos, t.pos)
+				if dist >= 1 and dist <= base_range:
+					var rel := t.pos - pos
+					var it := _make_intent(
+						enemy.id, EWTypes.IntentKind.FIREBOMB, EWTypes.vec_to_dir(rel), base_dmg, base_force, base_range,
+						"投擲火球 (%d傷+加熱點燃/引爆炭煙)" % base_dmg
+					)
+					it.rel_offset = rel
 					it.target_pos = t.pos
-					it.dir = EWTypes.vec_to_dir(it.rel_offset)
-					it.damage = base_dmg
-					it.force = base_force
-					it.desc = "投擲火球 (%d傷+加熱點燃/引爆炭煙)" % base_dmg
 					res.append(it)
 
-		"STORM_HOUND":
-			var it := EWState.EnemyIntent.new()
-			it.enemy_id = enemy.id
-			it.kind = EWTypes.IntentKind.CHANNEL_ARC
-			it.damage = base_dmg
-			it.force = base_force
-			it.desc = "蓄力放電 (導電%d格%d穿甲·電震可打斷)" % [state.config.conductive_range, base_dmg]
-			res.append(it)
+		"SELF_CHANNEL_ARC":
+			res.append(_make_intent(
+				enemy.id, EWTypes.IntentKind.CHANNEL_ARC, EWTypes.Dir.N, base_dmg, base_force, base_range,
+				"蓄力放電 (導電%d格%d穿甲·電震可打斷)" % [state.config.conductive_range, base_dmg]
+			))
 
-		"GALE_PRIEST":
+		"CARDINAL_WIND_SHIFT":
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var it := EWState.EnemyIntent.new()
-				it.enemy_id = enemy.id
-				it.kind = EWTypes.IntentKind.WIND_SHIFT
-				it.dir = d
-				it.damage = base_dmg
-				it.force = base_force
-				it.desc = "蓄力改風 (%s 吹動全場雲火與輕目標·電震可斷)" % EWTypes.DIR_NAMES[d]
-				res.append(it)
+				res.append(_make_intent(
+					enemy.id, EWTypes.IntentKind.WIND_SHIFT, d, base_dmg, base_force, base_range,
+					"蓄力改風 (%s 吹動全場雲火與輕目標·電震可斷)" % EWTypes.DIR_NAMES[d]
+				))
 
-		"TIMBER_WARDEN":
+		"CARDINAL_BUILD_OR_MELEE":
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 				var np := pos + EWTypes.dir_vec(d)
 				if state.in_bounds(np) and state.cell_at(np).terrain.kind != EWTypes.TerrainKind.WALL and state.cell_at(np).terrain.kind != EWTypes.TerrainKind.PIT:
 					var tb := state.body_at(np)
 					if tb == null:
-						var it_w := EWState.EnemyIntent.new()
-						it_w.enemy_id = enemy.id
-						it_w.kind = EWTypes.IntentKind.BUILD_WALL
-						it_w.dir = d
-						it_w.damage = base_dmg
-						it_w.force = base_force
-						it_w.desc = "築起木柵 (%s 空地建牆/有人%d傷+推)" % [EWTypes.DIR_ARROWS[d], base_dmg]
-						res.append(it_w)
+						res.append(_make_intent(
+							enemy.id, EWTypes.IntentKind.BUILD_WALL, d, base_dmg, base_force, base_range,
+							"築起木柵 (%s 空地建牆/有人%d傷+推)" % [EWTypes.DIR_ARROWS[d], base_dmg]
+						))
 					elif tb.faction == EWTypes.Faction.HERO or tb.is_objective:
-						var it_m := EWState.EnemyIntent.new()
-						it_m.enemy_id = enemy.id
-						it_m.kind = EWTypes.IntentKind.MELEE_LINE
-						it_m.dir = d
-						it_m.damage = base_dmg
-						it_m.force = base_force
-						it_m.range_tiles = base_range
-						it_m.desc = "木盾猛擊 (%s, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_dmg, base_force]
-						res.append(it_m)
+						res.append(_make_intent(
+							enemy.id, EWTypes.IntentKind.MELEE_LINE, d, base_dmg, base_force, base_range,
+							"木盾猛擊 (%s, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_dmg, base_force]
+						))
 
-		"BOSS_FURNACE":
-			var it := EWState.EnemyIntent.new()
-			it.enemy_id = enemy.id
-			if state.round % 2 == 1:
-				it.kind = EWTypes.IntentKind.BOSS_MAGNET_SLAM
-				it.damage = base_dmg
-				it.force = base_force
-				it.desc = "磁爐吸聚＋周身3×3重錘 (%d傷·踉蹌可破)" % base_dmg
-			else:
-				var vdmg: int = int(edef.get("vent_damage", 2))
-				it.kind = EWTypes.IntentKind.BOSS_VENT_ERUPTION
-				it.damage = vdmg
-				it.force = 0
-				it.desc = "熔爐噴油＋四向烈焰衝擊 (%d傷+點燃/閃爆)" % vdmg
-			res.append(it)
+		"ALTERNATING_PHASES":
+			var phases: Array = edef.get("phases", [])
+			if not phases.is_empty():
+				var p_idx := posmod(maxi(1, state.round) - 1, phases.size())
+				var ph: Dictionary = phases[p_idx]
+				var p_kind := int(ph.get("kind", EWTypes.IntentKind.BOSS_MAGNET_SLAM))
+				var p_dmg := int(ph.get("damage", base_dmg))
+				var p_force := int(ph.get("force", 0))
+				var p_rng := int(ph.get("range", 1))
+				var desc := (
+					"磁爐吸聚＋周身3×3重錘 (%d傷·踉蹌可破)" % p_dmg
+					if p_kind == EWTypes.IntentKind.BOSS_MAGNET_SLAM
+					else "熔爐噴油＋四向烈焰衝擊 (%d傷+點燃/閃爆)" % p_dmg
+				)
+				res.append(_make_intent(enemy.id, p_kind, EWTypes.Dir.N, p_dmg, p_force, p_rng, desc))
 
 		_:
 			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-				var it := EWState.EnemyIntent.new()
-				it.enemy_id = enemy.id
-				it.kind = EWTypes.IntentKind.MELEE_LINE
-				it.dir = d
-				it.damage = base_dmg
-				it.force = maxi(1, base_force)
-				it.range_tiles = base_range
-				it.desc = "猛擊 (%s, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_dmg, maxi(1, base_force)]
-				res.append(it)
+				res.append(_make_intent(
+					enemy.id, EWTypes.IntentKind.MELEE_LINE, d, base_dmg, maxi(1, base_force), base_range,
+					"猛擊 (%s, %d傷+力%d推)" % [EWTypes.DIR_ARROWS[d], base_dmg, maxi(1, base_force)]
+				))
 	return res
 
 
@@ -371,7 +358,7 @@ static func _score_intent(state: EWState, enemy: EWState.BodyEntity, cand_pos: V
 								score += 20
 							elif ab.is_objective:
 								score += 14
-							elif ab.faction == EWTypes.Faction.ENEMY and ab.id != enemy.id and ab.archetype != "SNIPER":
+							elif ab.faction == EWTypes.Faction.ENEMY and ab.id != enemy.id and EWTypes.get_enemy_ai_role(ab.archetype) != "SNIPER":
 								score -= 10
 		if intent.kind == EWTypes.IntentKind.BOSS_MAGNET_SLAM:
 			var pulls: Array = prev.get("pull_targets", [])

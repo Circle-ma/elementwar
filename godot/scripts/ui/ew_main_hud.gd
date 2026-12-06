@@ -111,6 +111,12 @@ static func _build_top_chrome(main: Control, root_vbox: VBoxContainer) -> void:
 		Callable(main, "start_expedition"),
 		"BtnExpedition"
 	)
+	main.btn_continue_run = add_bar_btn(
+		top_h, "▶ 繼續遠征", "讀取上次自動儲存的遠征進度", false, true, EWTheme.COLOR_ACCENT_CYAN, false,
+		func() -> void: main.resume_expedition(),
+		"BtnContinueRun"
+	)
+	main.btn_continue_run.visible = EWStorage.has_active_run()
 
 	main.scenario_opt = OptionButton.new()
 	main.scenario_opt.name = "ScenarioSelector"
@@ -747,6 +753,7 @@ static func build_agent_ui_snapshot(main: Control) -> Dictionary:
 		"BoardView": main.board_view,
 		"BtnTutorial": main.btn_tutorial,
 		"BtnExpedition": main.btn_expedition,
+		"BtnContinueRun": main.btn_continue_run,
 		"ScenarioSelector": main.scenario_opt,
 		"BtnPulsePreview": main.btn_pulse_preview,
 		"BtnCodex": main.btn_codex,
@@ -806,6 +813,11 @@ static func build_agent_ui_snapshot(main: Control) -> Dictionary:
 		"round": main.state.round if main.state != null else 0,
 		"game_status": main.state.game_status if main.state != null else "",
 		"state_hash": main.state.compute_hash() if main.state != null else 0,
+		"state_hash_hex": main.state.compute_hash_hex() if main.state != null else "",
+		"app_screen": main.app_flow.get_screen_name() if main.app_flow != null else "BATTLE",
+		"locale": EWLocale.current_locale,
+		"has_saved_run": EWStorage.has_active_run(),
+		"command_log_len": main.app_flow.command_log.size() if main.app_flow != null else 0,
 		"selected_hero_id": main.selected_hero_id,
 		"active_mode": main.active_mode,
 		"blocking_modal": bool(main.call("_has_blocking_modal")),

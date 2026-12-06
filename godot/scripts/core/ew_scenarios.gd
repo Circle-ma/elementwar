@@ -36,11 +36,46 @@ static func get_builtin_path(scenario_id: String) -> String:
 	return BUILTIN_DIR.path_join(scenario_id + ".json")
 
 
+static var _json_provider: Callable = Callable()
+static var _scenario_cache: Dictionary = {} # scenario_id -> parsed Schema v5 Dictionary
+
+
+static func set_json_provider(provider: Callable) -> void:
+	## Dependency-injected reader (Callable(scenario_id: String) -> Dictionary) supplied by EWStorage.
+	## Keeps scripts/core/ 100% pure with zero filesystem I/O.
+	_json_provider = provider
+	_scenario_cache.clear()
+
+
+static func has_json_provider() -> bool:
+	return _json_provider.is_valid()
+
+
+static func register_scenario_dict(scenario_id: String, data: Dictionary) -> void:
+	## Registers an in-memory Schema v5 scenario dictionary (supports pure diskless tests/servers).
+	_scenario_cache[scenario_id] = data.duplicate(true)
+
+
+static func clear_cache() -> void:
+	_scenario_cache.clear()
+
+
 static func build(scenario_id: String) -> EWState:
-	var target_id := scenario_id if has_scenario(scenario_id) else "aqueduct_trial"
-	var path := get_builtin_path(target_id)
-	var loaded := EWSerializer.load_json(path, true)
-	assert(bool(loaded.get("valid", false)), "Failed to load built-in scenario %s: %s" % [path, str(loaded.get("errors", []))])
+	var target_id := scenario_id if (has_scenario(scenario_id) or _scenario_cache.has(scenario_id)) else "aqueduct_trial"
+	var raw_dict: Dictionary = {}
+	if _scenario_cache.has(target_id):
+		raw_dict = _scenario_cache[target_id] as Dictionary
+	else:
+		assert(
+			_json_provider.is_valid(),
+			"EWScenarios: no JSON provider installed. Register via set_json_provider() at startup."
+		)
+		var supplied: Variant = _json_provider.call(target_id)
+		assert(supplied is Dictionary and not (supplied as Dictionary).is_empty(), "EWScenarios: failed to load built-in scenario '%s'" % target_id)
+		raw_dict = supplied as Dictionary
+		_scenario_cache[target_id] = raw_dict
+	var loaded := EWSerializer.from_dict(raw_dict, true)
+	assert(bool(loaded.get("valid", false)), "Failed to parse built-in scenario %s: %s" % [target_id, str(loaded.get("errors", []))])
 	var st: EWState = loaded["state"]
 	st.beat = EWTypes.Beat.PLAYER
 	return st

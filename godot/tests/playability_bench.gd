@@ -4,6 +4,7 @@ extends SceneTree
 ## Evaluates all 4 Expedition stages (with Biomes, Waves & 2-Phase Boss) via EWBot.compare_policies().
 
 func _init() -> void:
+	EWStorage.install_scenario_loader()
 	print("===================================================================")
 	print("  ELEMENT WARS v5 — TIER 5 PLAYABILITY & 6-AXIS DIVERSITY BENCH")
 	print("===================================================================")

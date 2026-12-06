@@ -598,16 +598,17 @@ static func test_dual_core_audit_upgrades(t: EWTestCtx) -> void:
 	t.check(virt_prev.has("active") and aq.bodies[it0.enemy_id].pos == orig_p and aq.compute_hash() == h_before,
 		"Audit7(ReadOnlyAI): compute_intent_preview(origin_override) leaves state hash untouched")
 
-	# 7. Typed sfx_key / substance emitted on catalyst splashes (zero CJK substring parsing needed)
+	# 7. Pure semantic domain event fields (zero sfx_key leak in core; EWTimeline resolves SFX)
 	var sc := t.mk_st(6, 5); sc.flux = 2
 	sc.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
 	sc.add_body(EWScenarios._make_knight("e_c", Vector2i(5, 4), 7))
 	var rc := EWSim.simulate(sc, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "OIL_CASK", "target": Vector2i(2, 2), "dir": EWTypes.Dir.E})
 	var has_oil_sub := false
 	for ev: Dictionary in rc["events"]:
-		if String(ev.get("type", "")) == "SURFACE" and String(ev.get("substance", "")) == "OIL" and String(ev.get("sfx_key", "")) != "":
-			has_oil_sub = true
-	t.check(has_oil_sub, "Audit8(TypedEvents): OIL_CASK SURFACE emits typed substance=OIL and sfx_key")
+		if String(ev.get("type", "")) == "SURFACE" and String(ev.get("substance", "")) == "OIL" and String(ev.get("element", "")) == EWEvents.ELEM_OIL:
+			has_oil_sub = not ev.has("sfx_key") and String(EWTimeline.resolve_sfx_spec(ev)["id"]) == "water"
+	t.check(has_oil_sub and EWEvents.validate_events(rc["events"]).is_empty(),
+		"Audit8(SemanticEvents): OIL_CASK SURFACE emits element=OIL (zero sfx_key leak) and EWTimeline resolves SFX")
 
 	# 8. Pure headless core contract: semantic visual_key / style_key / op_kind and ZERO Color objects in EWTypes
 	var keys_ok := true

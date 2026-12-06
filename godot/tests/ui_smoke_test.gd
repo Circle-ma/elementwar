@@ -8,6 +8,7 @@ var _started: bool = false
 
 
 func _initialize() -> void:
+	EWStorage.install_scenario_loader()
 	call_deferred("_run_all")
 
 
@@ -384,6 +385,45 @@ func _run_all() -> void:
 	main.audio.call("register_stream", "overload", null)
 	main.call("set_visual_pack", EWVisualPack.create_schematic())
 	await process_frame
+
+	# 11. Locale Switching, Compact 1280x720 EN + ContinueRun Layout, Auto-Save/Resume & Replay Parity
+	ew_set.locale = "en"
+	main.btn_continue_run.visible = true
+	main.call("_on_settings_changed")
+	main.btn_continue_run.visible = true
+	await process_frame
+	_assert(EWLocale.current_locale == "en" and main.btn_end_turn.text.contains("End Turn"),
+		"LocaleUI: Switching EWSettings.locale='en' updates live HUD chrome")
+	_assert_layout_fits(main, "compact_1280x720_en_continue", 1280.0, 720.0)
+	main.btn_continue_run.visible = false
+	ew_set.reset_defaults()
+	_assert(EWLocale.current_locale == "zh_TW" and main.btn_end_turn.text.contains("結束回合"),
+		"LocaleUI: Reset restores zh_TW HUD chrome")
+
+	var smoke_save := "user://_ui_smoke_active_run.json"
+	var smoke_rep := "user://_ui_smoke_replay.json"
+	main.call("start_expedition")
+	await process_frame
+	main.call("_commit_command", {"type": "MOVE", "body_id": "hero_kael", "target": Vector2i(2, 4)})
+	await process_frame
+	var saved_hash_hex: String = main.state.compute_hash_hex()
+	var sv_ok: Dictionary = main.app_flow.auto_save_expedition(main.campaign, main.state, smoke_save, true)
+	var rep_ok: Dictionary = main.call("export_current_replay", smoke_rep)
+	_assert(bool(sv_ok.get("ok", false)) and bool(rep_ok.get("ok", false)),
+		"RunFlowUI: Expedition auto-save and replay export succeed")
+	main.call("_load_scenario", 4)
+	await process_frame
+	var resumed: bool = bool(main.call("resume_expedition", smoke_save, true))
+	_assert(resumed and main.campaign.active and main.state.compute_hash_hex() == saved_hash_hex,
+		"RunFlowUI: resume_expedition() restores exact 64-bit state_hash_hex & campaign")
+	var rep_v := EWAgentTools.verify_replay(smoke_rep)
+	_assert(bool(rep_v.get("ok", false)) and String(rep_v.get("final_hash_hex", "")) == saved_hash_hex,
+		"RunFlowUI: Exported UI command replay verifies against live 64-bit state_hash_hex")
+	var snap_after: Dictionary = main.call("get_agent_ui_snapshot")
+	_assert(String(snap_after.get("state_hash_hex", "")).length() == 16 and String(snap_after.get("app_screen", "")) == "BATTLE",
+		"AgentUI: Snapshot exposes lossless 16-char state_hash_hex and explicit app_screen")
+	EWStorage.clear_active_run(smoke_save, true)
+	EWStorage.remove_file(smoke_rep)
 
 	main.queue_free()
 	await process_frame

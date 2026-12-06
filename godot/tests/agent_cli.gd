@@ -30,6 +30,7 @@ extends SceneTree
 
 
 func _init() -> void:
+	EWStorage.install_scenario_loader()
 	var args := _parse_args(OS.get_cmdline_user_args())
 	var mode: String = String(args.get("mode", "schema")).to_lower()
 	var exit_code := 0
@@ -197,12 +198,26 @@ func _init() -> void:
 			var res := EWAgentTools.run_smoke_check()
 			_emit_json(res)
 			exit_code = 0 if res.get("ok", false) else 1
+		"verify-replay", "verify_replay":
+			var res := EWAgentTools.verify_replay(_resolve_input(String(args.get("replay", ""))))
+			_emit_json(res)
+			exit_code = 0 if res.get("ok", false) else 1
+		"inspect-save", "inspect_save":
+			var raw_sv := _resolve_input(String(args.get("save", EWStorage.ACTIVE_RUN_PATH)))
+			var res := EWAgentTools.inspect_save(raw_sv, args.has("verify"))
+			_emit_json(res)
+			exit_code = 0 if res.get("ok", false) else 1
+		"audit-contracts", "audit_contracts":
+			var res := EWAgentTools.audit_contracts()
+			_emit_json(res)
+			exit_code = 0 if res.get("ok", false) else 1
 		_:
 			_emit_json({
 				"ok": false,
 				"error": "Unknown mode: " + mode,
 				"supported_modes": [
 					"schema", "list", "inspect", "step", "preview", "recommend", "replay",
+					"verify-replay", "inspect-save", "audit-contracts",
 					"campaign", "validate", "create", "patch", "delete", "export",
 					"bench", "sweep", "session", "smoke", "repl"
 				],

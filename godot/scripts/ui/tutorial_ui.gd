@@ -82,7 +82,7 @@ func _build_coach_panel(parent: Control) -> void:
 
 	var btn_list := Button.new()
 	btn_list.text = "📖 目錄"
-	btn_list.pressed.connect(func() -> void: show_lesson_picker(EWTutorial.load_completed_lessons()))
+	btn_list.pressed.connect(func() -> void: show_lesson_picker(EWStorage.load_tutorial_progress()))
 	hdr.add_child(btn_list)
 
 	var btn_restart := Button.new()
@@ -379,7 +379,7 @@ func _build_complete_overlay(parent: Control) -> void:
 	btn_cat.text = "課程目錄"
 	btn_cat.pressed.connect(func() -> void:
 		hide_complete()
-		show_lesson_picker(EWTutorial.load_completed_lessons())
+		show_lesson_picker(EWStorage.load_tutorial_progress())
 	)
 	btns.add_child(btn_cat)
 
