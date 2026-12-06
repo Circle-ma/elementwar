@@ -615,9 +615,11 @@ static func refresh_action_bar(main: Control) -> void:
 		)
 		var is_sel: bool = main.active_mode == "SKILL" and main.active_skill_id == sid
 		var glow: bool = hero_ok and want_sid == sid and not is_sel
+		var vpack: EWVisualPack = main.visual_pack as EWVisualPack
+		var sk_col: Color = vpack.get_skill_color(sid) if vpack != null else Color(0.95, 0.76, 0.32)
 		var sb := add_bar_btn(
 			main.action_bar, label, "%s · %s\n%s" % [String(sk["verb"]), String(sk["desc"]), String(sk["empower_desc"])], not can_use,
-			is_sel, sk["color"], glow,
+			is_sel, sk_col, glow,
 			func() -> void: main.call("_set_mode", "SKILL", sid),
 			"BtnSkill_" + sid
 		)

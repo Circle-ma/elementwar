@@ -127,11 +127,11 @@ const VERB_NAMES: Dictionary = {
 	Verb.BLIGHT: "蝕",
 }
 
-const VERB_ICONS: Dictionary = {
-	Verb.HEAT: "🔥",
-	Verb.FROST: "❄️",
-	Verb.SPARK: "⚡",
-	Verb.BLIGHT: "☣",
+const VERB_KEYS: Dictionary = {
+	Verb.HEAT: "HEAT",
+	Verb.FROST: "FROST",
+	Verb.SPARK: "SPARK",
+	Verb.BLIGHT: "BLIGHT",
 }
 
 const LAW_NAMES: Dictionary = {
@@ -296,6 +296,7 @@ const RELICS: Dictionary = {
 const HEROES: Dictionary = {
 	"STORM_FORGER": {
 		"id": "hero_kael",
+		"visual_key": "hero.storm_forger",
 		"display_name": "卡爾·雷鑄士",
 		"short_code": "雷",
 		"hp": 7,
@@ -307,6 +308,7 @@ const HEROES: Dictionary = {
 	},
 	"FROST_ALCHEMIST": {
 		"id": "hero_vela",
+		"visual_key": "hero.frost_alchemist",
 		"display_name": "維拉·霜蝕師",
 		"short_code": "霜",
 		"hp": 5,
@@ -318,6 +320,7 @@ const HEROES: Dictionary = {
 	},
 	"PYRO_GALE": {
 		"id": "hero_sol",
+		"visual_key": "hero.pyro_gale",
 		"display_name": "索爾·焚風者",
 		"short_code": "焚",
 		"hp": 6,
@@ -331,6 +334,7 @@ const HEROES: Dictionary = {
 
 const PROPS: Dictionary = {
 	"CONDUIT": {
+		"visual_key": "prop.conduit",
 		"display_name": "水晶導管",
 		"short_code": "晶",
 		"hp": 6,
@@ -344,6 +348,7 @@ const PROPS: Dictionary = {
 		"is_objective": true,
 	},
 	"IRON_PILLAR": {
+		"visual_key": "prop.iron_pillar",
 		"display_name": "鑄鐵柱",
 		"short_code": "柱",
 		"hp": 3,
@@ -357,6 +362,7 @@ const PROPS: Dictionary = {
 		"is_objective": false,
 	},
 	"OIL_BARREL": {
+		"visual_key": "prop.oil_barrel",
 		"display_name": "火油桶",
 		"short_code": "油",
 		"hp": 1,
@@ -370,6 +376,7 @@ const PROPS: Dictionary = {
 		"is_objective": false,
 	},
 	"WATER_TANK": {
+		"visual_key": "prop.water_tank",
 		"display_name": "蓄水缸",
 		"short_code": "缸",
 		"hp": 2,
@@ -383,6 +390,7 @@ const PROPS: Dictionary = {
 		"is_objective": false,
 	},
 	"ICE_BLOCK": {
+		"visual_key": "prop.ice_block",
 		"display_name": "封存冰塊",
 		"short_code": "冰",
 		"hp": 1,
@@ -396,6 +404,7 @@ const PROPS: Dictionary = {
 		"is_objective": false,
 	},
 	"IRON_SPIKE": {
+		"visual_key": "prop.iron_spike",
 		"display_name": "鐵楔",
 		"short_code": "楔",
 		"hp": 1,
@@ -409,6 +418,7 @@ const PROPS: Dictionary = {
 		"is_objective": false,
 	},
 	"METAL_HUSK": {
+		"visual_key": "prop.metal_husk",
 		"display_name": "金屬殘骸",
 		"short_code": "骸",
 		"hp": 1,
@@ -425,6 +435,7 @@ const PROPS: Dictionary = {
 
 const ENEMIES: Dictionary = {
 	"IRON_KNIGHT": {
+		"visual_key": "enemy.iron_knight",
 		"display_name": "鐵衛重騎士",
 		"short_code": "騎",
 		"hp": 7,
@@ -439,6 +450,7 @@ const ENEMIES: Dictionary = {
 		"death_payload": "METAL_HUSK",
 	},
 	"ARSONIST": {
+		"visual_key": "enemy.arsonist",
 		"display_name": "煉油縱火徒",
 		"short_code": "火",
 		"hp": 4,
@@ -453,6 +465,7 @@ const ENEMIES: Dictionary = {
 		"death_payload": "OIL",
 	},
 	"SNIPER": {
+		"visual_key": "enemy.sniper",
 		"display_name": "霧隱狙擊手",
 		"short_code": "狙",
 		"hp": 4,
@@ -468,6 +481,7 @@ const ENEMIES: Dictionary = {
 		"death_payload": "",
 	},
 	"STORM_HOUND": {
+		"visual_key": "enemy.storm_hound",
 		"display_name": "蓄雷獵犬",
 		"short_code": "犬",
 		"hp": 5,
@@ -482,6 +496,7 @@ const ENEMIES: Dictionary = {
 		"death_payload": "",
 	},
 	"GALE_PRIEST": {
+		"visual_key": "enemy.gale_priest",
 		"display_name": "馭風祭司",
 		"short_code": "風",
 		"hp": 5,
@@ -496,6 +511,7 @@ const ENEMIES: Dictionary = {
 		"death_payload": "",
 	},
 	"TIMBER_WARDEN": {
+		"visual_key": "enemy.timber_warden",
 		"display_name": "木偶築牆者",
 		"short_code": "木",
 		"hp": 6,
@@ -510,6 +526,7 @@ const ENEMIES: Dictionary = {
 		"death_payload": "",
 	},
 	"BOSS_FURNACE": {
+		"visual_key": "enemy.boss_furnace",
 		"display_name": "深淵磁爐守望者",
 		"short_code": "王",
 		"hp": 16,
@@ -531,6 +548,9 @@ const SKILLS: Dictionary = {
 	"SHOVE": {
 		"name": "近身推擊",
 		"verb": "勢·衝擊",
+		"visual_key": "skill.shove",
+		"style_key": "STRIKE",
+		"op_kind": "SHOVE",
 		"range": 1,
 		"target_mode": "ADJACENT",
 		"dir_mode": "NONE",
@@ -543,11 +563,13 @@ const SKILLS: Dictionary = {
 		"can_empower": true,
 		"empower_desc": "+1 Flux：衝擊力 1 → 2（可推動重型目標）",
 		"desc": "空推0傷；撞牆/台階/墜落皆觸發撞傷；擊碎冰面射2格碎晶；推移水窪1格(不複製)",
-		"color": Color(0.86, 0.72, 0.45),
 	},
 	"ARC_LANCE": {
 		"name": "弧槍",
 		"verb": "雷",
+		"visual_key": "skill.arc_lance",
+		"style_key": "SPARK",
+		"op_kind": "SPARK",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "NONE",
@@ -560,11 +582,13 @@ const SKILLS: Dictionary = {
 		"can_empower": true,
 		"empower_desc": "+1 Flux：導電傳導 +2 格（6格）且穿透第2格（不自爆新充能網）",
 		"desc": "0直傷蓄能4格網(斷蓄力+磁化)；已帶電網(含蓄電獵犬)過載爆心暈眩+外圍震飛1格；亦可引爆炭煙！",
-		"color": Color(0.98, 0.85, 0.25),
 	},
 	"RAIL_IMPULSE": {
 		"name": "磁軌牽引",
 		"verb": "勢·磁引/雷擊",
+		"visual_key": "skill.rail_impulse",
+		"style_key": "MAGNET",
+		"op_kind": "RAIL_IMPULSE",
 		"range": 4,
 		"target_mode": "MELEE_OR_AXIAL_MAGNET",
 		"dir_mode": "AXIS_SIGN",
@@ -577,11 +601,15 @@ const SKILLS: Dictionary = {
 		"can_empower": true,
 		"empower_desc": "+1 Flux：近戰衝擊力+1 或 磁引距離+1",
 		"desc": "對4格內同軸磁化金屬隔空推/拉3格(無視重型)；近戰1格對未磁化目標充雷＋力2猛擊",
-		"color": Color(0.45, 0.78, 1.0),
 	},
 	"IRON_SPIKE": {
 		"name": "鐵楔 [速投·1靈]",
 		"verb": "速投·金屬",
+		"visual_key": "skill.iron_spike",
+		"style_key": "METAL",
+		"op_kind": "SPAWN_PROP",
+		"prop_key": "IRON_SPIKE",
+		"spawn_text": "釘入鐵楔",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "NONE",
@@ -594,11 +622,15 @@ const SKILLS: Dictionary = {
 		"can_empower": false,
 		"empower_desc": "速投準備技（不佔主行動、耗 1 靈能、每英雄每輪限 1 次）",
 		"desc": "耗 1 靈能免主行動釘入錨定金屬鐵楔(1 HP)，橋接電路、擋狙擊線、封堵裂隙(無靈能返還)或作磁錨",
-		"color": Color(0.68, 0.74, 0.82),
 	},
 	"RIME_SNAP": {
 		"name": "凝霜印",
 		"verb": "霜",
+		"visual_key": "skill.rime_snap",
+		"style_key": "FROST",
+		"op_kind": "THERMAL",
+		"thermal_delta": -1,
+		"empower_shape": "LINE_3",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "CARDINAL_EMP",
@@ -612,11 +644,13 @@ const SKILLS: Dictionary = {
 		"can_empower": true,
 		"empower_desc": "+1 Flux：依拖曳方向展開為3格橫/縱冰霜線",
 		"desc": "凍水成冰、乾地凝薄冰(1脈衝滑道!)、降雷毒雨、凍潮濕/站冰為活體冰雕、凝覆油定身、留霜寒(-2移)",
-		"color": Color(0.48, 0.88, 0.98),
 	},
 	"VITRIOL_VIAL": {
 		"name": "蝕骨酸",
 		"verb": "蝕",
+		"visual_key": "skill.vitriol_vial",
+		"style_key": "BLIGHT",
+		"op_kind": "BLIGHT",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "CARDINAL_EMP",
@@ -630,11 +664,16 @@ const SKILLS: Dictionary = {
 		"can_empower": true,
 		"empower_desc": "+1 Flux：依拖曳方向額外濺射相鄰第 2 格",
 		"desc": "剝甲-1＋易碎＋疊加蝕毒(1~2層：每層 Beat 3 扣 1 穿甲、Beat 4 攻推各 -1；疊滿 2 層回饋+1靈能)",
-		"color": Color(0.55, 0.92, 0.35),
 	},
 	"WATER_FLASK": {
 		"name": "淨水瓶 [速投·1靈]",
 		"verb": "速投·水",
+		"visual_key": "skill.water_flask",
+		"style_key": "WATER",
+		"op_kind": "SPLASH_LIQUID",
+		"substance": Substance.WATER,
+		"substance_name": "WATER",
+		"splash_text": "潑水",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "CARDINAL",
@@ -647,11 +686,15 @@ const SKILLS: Dictionary = {
 		"can_empower": false,
 		"empower_desc": "速投準備技（不佔主行動、耗 1 靈能、每英雄每輪限 1 次）",
 		"desc": "耗 1 靈能免主行動潑出 2 格積水(潮濕/導電/滅火轉霧/洗蝕)，當回合立刻可接主技能連招！",
-		"color": Color(0.25, 0.65, 0.96),
 	},
 	"CINDER_SURGE": {
 		"name": "熾熱湧",
 		"verb": "熱",
+		"visual_key": "skill.cinder_surge",
+		"style_key": "HEAT",
+		"op_kind": "THERMAL",
+		"thermal_delta": +1,
+		"empower_shape": "PAIR",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "CARDINAL_EMP",
@@ -665,11 +708,13 @@ const SKILLS: Dictionary = {
 		"can_empower": true,
 		"empower_desc": "+1 Flux：依拖曳方向同時加熱相鄰第 2 格",
 		"desc": "點燃油/木、引爆覆油(2穿甲)、引爆炭煙閃爆(4格2穿甲+爆心易碎+力2震飛)、煮潮濕瞬成水霧、破冰解封",
-		"color": Color(1.0, 0.45, 0.2),
 	},
 	"GALE_SHIFT": {
 		"name": "御風推",
 		"verb": "勢·疾風",
+		"visual_key": "skill.gale_shift",
+		"style_key": "GUST",
+		"op_kind": "GALE_SHIFT",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "CARDINAL",
@@ -682,11 +727,16 @@ const SKILLS: Dictionary = {
 		"can_empower": true,
 		"empower_desc": "+1 Flux：範圍擴大為十字5格並將輕型/覆油目標吹動2格",
 		"desc": "依選定方向吹動雲霧2格、推輕型/覆油單位1格、順風助燃烈焰，並改寫全場戰場風向",
-		"color": Color(0.65, 0.96, 0.82),
 	},
 	"OIL_CASK": {
 		"name": "火油瓶 [速投·1靈]",
 		"verb": "速投·油",
+		"visual_key": "skill.oil_cask",
+		"style_key": "OIL",
+		"op_kind": "SPLASH_LIQUID",
+		"substance": Substance.OIL,
+		"substance_name": "OIL",
+		"splash_text": "覆油",
 		"range": 3,
 		"target_mode": "LOS",
 		"dir_mode": "CARDINAL",
@@ -699,7 +749,6 @@ const SKILLS: Dictionary = {
 		"can_empower": false,
 		"empower_desc": "速投準備技（不佔主行動、耗 1 靈能、每英雄每輪限 1 次）",
 		"desc": "耗 1 靈能免主行動潑出 2 格油面並沾染覆油(遇火爆燃/遇霜定身/被推無視重型滑+1格)，當回合即接連招！",
-		"color": Color(0.62, 0.42, 0.22),
 	},
 }
 

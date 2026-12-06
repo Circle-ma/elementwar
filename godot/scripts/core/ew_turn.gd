@@ -226,7 +226,7 @@ static func exec_world_pulse(ctx: EWSimCtx) -> void:
 	EWKinetics.drain_queue(ctx)
 
 
-static func exec_enemy_intents(ctx: EWSimCtx) -> void:
+static func exec_enemy_intents(ctx: EWSimCtx, step_frames: Array = [], record_steps: bool = false) -> void:
 	var state := ctx.state
 	state.beat = EWTypes.Beat.ENEMY_EXEC
 	ctx.emit("BEAT", {"beat": EWTypes.Beat.ENEMY_EXEC, "text": "Beat 4：敵勢結算"})
@@ -237,219 +237,234 @@ static func exec_enemy_intents(ctx: EWSimCtx) -> void:
 	)
 
 	for intent in ordered:
-		if state.bodies.has(intent.enemy_id):
-			var en: EWState.BodyEntity = state.bodies[intent.enemy_id]
-			EWKinetics.check_overwatch_trigger(ctx, en, en.pos)
-			EWKinetics.drain_queue(ctx)
-
-		var prev := EWQueries.compute_intent_preview(state, intent)
-		var boss_partial_pull: bool = bool(prev.get("partial_pull", false))
-		var boss_partial_vent: bool = bool(prev.get("partial_vent", false))
-		if not prev["active"] and not boss_partial_pull and not boss_partial_vent:
-			if state.bodies.has(intent.enemy_id):
-				ctx.emit("INTENT_SKIPPED", {"body_id": intent.enemy_id, "pos": state.bodies[intent.enemy_id].pos, "text": prev["reason"]})
-			continue
-
-		var enemy: EWState.BodyEntity = state.bodies[intent.enemy_id]
-		var weak_penalty := enemy.blight if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
-		if weak_penalty > 0 and intent.damage > 0:
-			ctx.major_tags["BLIGHT_WEAKEN"] = true
-		var eff_dmg := maxi(0, intent.damage - weak_penalty)
-		var eff_force := maxi(0, intent.force - weak_penalty)
-		var tiles: Array = prev["tiles"]
-
-		ctx.emit("ENEMY_ACT", {"body_id": enemy.id, "order": intent.order, "pos": enemy.pos, "tiles": tiles, "desc": intent.desc})
-
-		match intent.kind:
-			EWTypes.IntentKind.MELEE_LINE:
-				for tpos in tiles:
-					var victim := state.body_at(tpos)
-					if victim != null:
-						if victim.faction == EWTypes.Faction.ENEMY:
-							ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
-						if eff_dmg > 0:
-							EWMatter.apply_damage(ctx, victim, eff_dmg, false, "ENEMY_MELEE")
-						if victim.hp > 0 and eff_force > 0:
-							EWKinetics.apply_impulse(ctx, victim.pos, intent.dir, eff_force, EWTypes.ImpulseMedium.STRIKE)
-
-			EWTypes.IntentKind.CHARGE:
-				var dv := EWTypes.dir_vec(intent.dir)
-				for _step in range(intent.range_tiles):
-					var cur_elev := state.cell_at(enemy.pos).terrain.elevation
-					var nxt := enemy.pos + dv
-					if not state.in_bounds(nxt) or state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.WALL:
-						break
-					if state.cell_at(nxt).terrain.elevation > cur_elev:
-						break
-					var victim := state.body_at(nxt)
-					if victim != null:
-						if victim.faction == EWTypes.Faction.ENEMY:
-							ctx.award_reaction_flux("FRIENDLY_FIRE", nxt)
-						if eff_dmg > 0:
-							EWMatter.apply_damage(ctx, victim, eff_dmg, false, "ENEMY_CHARGE")
-						if victim.hp > 0 and eff_force > 0:
-							EWKinetics.apply_impulse(ctx, victim.pos, intent.dir, eff_force, EWTypes.ImpulseMedium.STRIKE)
-						break
-					state.move_body_coord(enemy, nxt)
-					if state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.PIT:
-						EWKinetics.resolve_pit_fall(ctx, enemy, nxt - dv)
-						break
-					if state.cell_at(nxt).terrain.elevation < cur_elev:
-						EWKinetics.resolve_drop_slam(ctx, enemy, nxt)
-						if enemy.hp <= 0:
-							break
-					if EWKinetics.check_overwatch_trigger(ctx, enemy, nxt):
-						EWKinetics.drain_queue(ctx)
-						if not state.bodies.has(enemy.id) or enemy.hp <= 0 or enemy.frozen or enemy.rooted or enemy.stunned or enemy.pos != nxt:
-							break
-					EWKinetics.apply_step_on_tile(ctx, enemy, nxt)
-					if enemy.hp <= 0:
-						break
-					var n_traits := EWState.get_surface_traits(state.cell_at(nxt).surface)
-					if n_traits.has("STICKY"):
-						ctx.emit("STATUS", {"pos": nxt, "body_id": enemy.id, "text": "黏脂煞停"})
-						break
-					var is_slip := n_traits.has("SLIPPERY")
-					var is_oiled := EWState.get_effective_coating(enemy) == EWTypes.Coating.OILED
-					if is_slip or is_oiled:
-						var pset: Dictionary = {}
-						EWKinetics.push_body(ctx, enemy, intent.dir, 1, EWTypes.ImpulseMedium.STRIKE, pset)
-						break
-
-			EWTypes.IntentKind.RANGED_SNIPE:
-				for tpos in tiles:
-					var victim := state.body_at(tpos)
-					if victim != null:
-						if victim.faction == EWTypes.Faction.ENEMY:
-							ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
-						if EWState.is_shatterable_prop(victim):
-							EWKinetics.shatter_prop(ctx, victim, intent.dir)
-						elif eff_dmg > 0:
-							EWMatter.apply_damage(ctx, victim, eff_dmg, false, "SNIPE")
-						break
-
-			EWTypes.IntentKind.FIREBOMB:
-				for tpos in tiles:
-					var victim := state.body_at(tpos)
-					if victim != null and eff_dmg > 0:
-						if victim.faction == EWTypes.Faction.ENEMY:
-							ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
-						EWMatter.apply_damage(ctx, victim, eff_dmg, false, "FIREBOMB")
-					EWMatter.apply_thermal(ctx, tpos, +1)
-
-			EWTypes.IntentKind.CHANNEL_ARC:
-				# Discharge stored Beat-1 charge along conductive network (never self-overloads!)
-				var arc_edges := EWQueries.collect_conductive_edges(state, enemy.pos, state.config.conductive_range)
-				enemy.spark = 0
-				ctx.emit("SPARK_CHARGE", {"pos": enemy.pos, "tiles": tiles, "edges": arc_edges, "sfx_key": "spark", "text": "蓄雷放電！"})
-				for tpos in tiles:
-					var tc := state.cell_at(tpos)
-					if tc.surface != null and EWState.get_surface_traits(tc.surface).has("CONDUCTIVE"):
-						tc.surface.spark = 1
-					if tc.air != null and tc.air.kind == EWTypes.AirKind.VAPOR:
-						tc.air.spark = 1
-					var victim := state.body_at(tpos)
-					if victim != null and victim.id != enemy.id:
-						if EWState.is_immune_spark(victim):
-							ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "絕緣免疫"})
-							continue
-						if EWState.has_relic_hook(victim, "ABSORB_OVERLOAD_TO_FLUX"):
-							ctx.award_reaction_flux("OVERLOAD", tpos, true)
-							ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "避雷鎧吸收！"})
-							continue
-						if victim.faction == EWTypes.Faction.ENEMY:
-							ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
-						if eff_dmg > 0:
-							EWMatter.apply_damage(ctx, victim, eff_dmg, true, "CHANNEL_ARC")
-						if victim.hp > 0 and EWState.get_body_traits(victim).has("CONDUCTIVE"):
-							victim.spark = 1
-
-			EWTypes.IntentKind.BOSS_MAGNET_SLAM:
-				var axial_metals: Array[EWState.BodyEntity] = []
-				for k in state.bodies.keys():
-					if k == enemy.id:
-						continue
-					var mb: EWState.BodyEntity = state.bodies[k]
-					if EWState.get_body_traits(mb).has("METALLIC") and (mb.pos.x == enemy.pos.x or mb.pos.y == enemy.pos.y):
-						axial_metals.append(mb)
-				axial_metals.sort_custom(func(a: EWState.BodyEntity, b: EWState.BodyEntity) -> bool:
-					var da := EWTypes.manhattan(enemy.pos, a.pos)
-					var db := EWTypes.manhattan(enemy.pos, b.pos)
-					return da < db if da != db else a.id < b.id
-				)
-				for mb in axial_metals:
-					if not state.bodies.has(mb.id) or mb.hp <= 0:
-						continue
-					var pull_d := EWTypes.vec_to_dir(enemy.pos - mb.pos)
-					var pset: Dictionary = {}
-					EWKinetics.push_body(ctx, mb, pull_d, 2, EWTypes.ImpulseMedium.MAGNET, pset)
-				if enemy.staggered:
-					ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：重錘破招！"})
-				else:
-					for dy in range(-1, 2):
-						for dx in range(-1, 2):
-							if dx == 0 and dy == 0:
-								continue
-							var p := enemy.pos + Vector2i(dx, dy)
-							if not state.in_bounds(p):
-								continue
-							var v := state.body_at(p)
-							if v != null and eff_dmg > 0:
-								if v.faction == EWTypes.Faction.ENEMY:
-									ctx.award_reaction_flux("FRIENDLY_FIRE", p)
-								EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_SLAM")
-
-			EWTypes.IntentKind.BOSS_VENT_ERUPTION:
-				# Phase A: Always spills Oil on 4 adjacent cardinal tiles
-				for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-					var op := enemy.pos + EWTypes.dir_vec(d)
-					if state.in_bounds(op) and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.WALL:
-						EWMatter.splash_liquid(ctx, op, EWTypes.Substance.OIL, d)
-				if enemy.staggered:
-					ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：烈焰破招(僅噴油)！"})
-				else:
-					for tpos in tiles:
-						var v := state.body_at(tpos)
-						if v != null and eff_dmg > 0:
-							if v.faction == EWTypes.Faction.ENEMY:
-								ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
-							EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_VENT")
-						EWMatter.apply_thermal(ctx, tpos, +1)
-
-			EWTypes.IntentKind.WIND_SHIFT:
-				state.wind = intent.dir
-				ctx.emit("WIND_CHANGE", {"wind": state.wind, "pos": enemy.pos, "text": "敵方改風：" + EWTypes.DIR_NAMES[state.wind]})
-				var gtiles: Array = tiles.duplicate()
-				var dv := EWTypes.dir_vec(intent.dir)
-				gtiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-					return (a.x * dv.x + a.y * dv.y) > (b.x * dv.x + b.y * dv.y)
-				)
-				for gp in gtiles:
-					EWKinetics.apply_impulse(ctx, gp, intent.dir, 1, EWTypes.ImpulseMedium.GUST)
-
-			EWTypes.IntentKind.BUILD_WALL:
-				for bp in tiles:
-					var occ := state.body_at(bp)
-					if occ != null:
-						if eff_dmg > 0:
-							EWMatter.apply_damage(ctx, occ, eff_dmg, false, "ENEMY_MELEE")
-						if occ.hp > 0:
-							EWKinetics.apply_impulse(ctx, bp, intent.dir, 1, EWTypes.ImpulseMedium.STRIKE)
-					else:
-						var ter := state.cell_at(bp).terrain
-						if ter.kind != EWTypes.TerrainKind.WALL and ter.kind != EWTypes.TerrainKind.PIT:
-							ter.kind = EWTypes.TerrainKind.WALL
-							ter.elevation = 2
-							ter.material = EWTypes.TerrainMaterial.WOOD
-							ter.durability = 2
-							state.cell_at(bp).surface = null
-							state.cell_at(bp).air = null
-							state.overwatch_traps.erase(bp)
-							ctx.emit("TERRAIN_BUILD", {"pos": bp, "text": "築起木柵"})
-
-		EWKinetics.drain_queue(ctx)
+		var ev_start := ctx.events.size()
+		var acted := exec_single_enemy_intent(ctx, intent)
+		if record_steps and ctx.events.size() > ev_start:
+			step_frames.append({
+				"order": intent.order,
+				"enemy_id": intent.enemy_id,
+				"acted": acted,
+				"state": ctx.state.clone(),
+				"events": ctx.events.slice(ev_start),
+			})
 
 	end_of_round_cleanup(ctx)
+
+
+static func exec_single_enemy_intent(ctx: EWSimCtx, intent: EWState.EnemyIntent) -> bool:
+	var state := ctx.state
+	if state.bodies.has(intent.enemy_id):
+		var en: EWState.BodyEntity = state.bodies[intent.enemy_id]
+		EWKinetics.check_overwatch_trigger(ctx, en, en.pos)
+		EWKinetics.drain_queue(ctx)
+
+	var prev := EWQueries.compute_intent_preview(state, intent)
+	var boss_partial_pull: bool = bool(prev.get("partial_pull", false))
+	var boss_partial_vent: bool = bool(prev.get("partial_vent", false))
+	if not prev["active"] and not boss_partial_pull and not boss_partial_vent:
+		if state.bodies.has(intent.enemy_id):
+			ctx.emit("INTENT_SKIPPED", {"body_id": intent.enemy_id, "pos": state.bodies[intent.enemy_id].pos, "text": prev["reason"]})
+		return false
+
+	var enemy: EWState.BodyEntity = state.bodies[intent.enemy_id]
+	var weak_penalty := enemy.blight if (enemy.blight > 0 and EWState.get_body_traits(enemy).has("ORGANIC")) else 0
+	if weak_penalty > 0 and intent.damage > 0:
+		ctx.major_tags["BLIGHT_WEAKEN"] = true
+	var eff_dmg := maxi(0, intent.damage - weak_penalty)
+	var eff_force := maxi(0, intent.force - weak_penalty)
+	var tiles: Array = prev["tiles"]
+
+	ctx.emit("ENEMY_ACT", {"body_id": enemy.id, "order": intent.order, "pos": enemy.pos, "tiles": tiles, "desc": intent.desc})
+
+	match intent.kind:
+		EWTypes.IntentKind.MELEE_LINE:
+			for tpos in tiles:
+				var victim := state.body_at(tpos)
+				if victim != null:
+					if victim.faction == EWTypes.Faction.ENEMY:
+						ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
+					if eff_dmg > 0:
+						EWMatter.apply_damage(ctx, victim, eff_dmg, false, "ENEMY_MELEE")
+					if victim.hp > 0 and eff_force > 0:
+						EWKinetics.apply_impulse(ctx, victim.pos, intent.dir, eff_force, EWTypes.ImpulseMedium.STRIKE)
+
+		EWTypes.IntentKind.CHARGE:
+			var dv := EWTypes.dir_vec(intent.dir)
+			for _step in range(intent.range_tiles):
+				var cur_elev := state.cell_at(enemy.pos).terrain.elevation
+				var nxt := enemy.pos + dv
+				if not state.in_bounds(nxt) or state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.WALL:
+					break
+				if state.cell_at(nxt).terrain.elevation > cur_elev:
+					break
+				var victim := state.body_at(nxt)
+				if victim != null:
+					if victim.faction == EWTypes.Faction.ENEMY:
+						ctx.award_reaction_flux("FRIENDLY_FIRE", nxt)
+					if eff_dmg > 0:
+						EWMatter.apply_damage(ctx, victim, eff_dmg, false, "ENEMY_CHARGE")
+					if victim.hp > 0 and eff_force > 0:
+						EWKinetics.apply_impulse(ctx, victim.pos, intent.dir, eff_force, EWTypes.ImpulseMedium.STRIKE)
+					break
+				state.move_body_coord(enemy, nxt)
+				if state.cell_at(nxt).terrain.kind == EWTypes.TerrainKind.PIT:
+					EWKinetics.resolve_pit_fall(ctx, enemy, nxt - dv)
+					break
+				if state.cell_at(nxt).terrain.elevation < cur_elev:
+					EWKinetics.resolve_drop_slam(ctx, enemy, nxt)
+					if enemy.hp <= 0:
+						break
+				if EWKinetics.check_overwatch_trigger(ctx, enemy, nxt):
+					EWKinetics.drain_queue(ctx)
+					if not state.bodies.has(enemy.id) or enemy.hp <= 0 or enemy.frozen or enemy.rooted or enemy.stunned or enemy.pos != nxt:
+						break
+				EWKinetics.apply_step_on_tile(ctx, enemy, nxt)
+				if enemy.hp <= 0:
+					break
+				var n_traits := EWState.get_surface_traits(state.cell_at(nxt).surface)
+				if n_traits.has("STICKY"):
+					ctx.emit("STATUS", {"pos": nxt, "body_id": enemy.id, "text": "黏脂煞停"})
+					break
+				var is_slip := n_traits.has("SLIPPERY")
+				var is_oiled := EWState.get_effective_coating(enemy) == EWTypes.Coating.OILED
+				if is_slip or is_oiled:
+					var pset: Dictionary = {}
+					EWKinetics.push_body(ctx, enemy, intent.dir, 1, EWTypes.ImpulseMedium.STRIKE, pset)
+					break
+
+		EWTypes.IntentKind.RANGED_SNIPE:
+			for tpos in tiles:
+				var victim := state.body_at(tpos)
+				if victim != null:
+					if victim.faction == EWTypes.Faction.ENEMY:
+						ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
+					if EWState.is_shatterable_prop(victim):
+						EWKinetics.shatter_prop(ctx, victim, intent.dir)
+					elif eff_dmg > 0:
+						EWMatter.apply_damage(ctx, victim, eff_dmg, false, "SNIPE")
+					break
+
+		EWTypes.IntentKind.FIREBOMB:
+			for tpos in tiles:
+				var victim := state.body_at(tpos)
+				if victim != null and eff_dmg > 0:
+					if victim.faction == EWTypes.Faction.ENEMY:
+						ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
+					EWMatter.apply_damage(ctx, victim, eff_dmg, false, "FIREBOMB")
+				EWMatter.apply_thermal(ctx, tpos, +1)
+
+		EWTypes.IntentKind.CHANNEL_ARC:
+			# Discharge stored Beat-1 charge along conductive network (never self-overloads!)
+			var arc_edges := EWQueries.collect_conductive_edges(state, enemy.pos, state.config.conductive_range)
+			enemy.spark = 0
+			ctx.emit("SPARK_CHARGE", {"pos": enemy.pos, "tiles": tiles, "edges": arc_edges, "sfx_key": "spark", "text": "蓄雷放電！"})
+			for tpos in tiles:
+				var tc := state.cell_at(tpos)
+				if tc.surface != null and EWState.get_surface_traits(tc.surface).has("CONDUCTIVE"):
+					tc.surface.spark = 1
+				if tc.air != null and tc.air.kind == EWTypes.AirKind.VAPOR:
+					tc.air.spark = 1
+				var victim := state.body_at(tpos)
+				if victim != null and victim.id != enemy.id:
+					if EWState.is_immune_spark(victim):
+						ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "絕緣免疫"})
+						continue
+					if EWState.has_relic_hook(victim, "ABSORB_OVERLOAD_TO_FLUX"):
+						ctx.award_reaction_flux("OVERLOAD", tpos, true)
+						ctx.emit("STATUS", {"pos": tpos, "body_id": victim.id, "text": "避雷鎧吸收！"})
+						continue
+					if victim.faction == EWTypes.Faction.ENEMY:
+						ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
+					if eff_dmg > 0:
+						EWMatter.apply_damage(ctx, victim, eff_dmg, true, "CHANNEL_ARC")
+					if victim.hp > 0 and EWState.get_body_traits(victim).has("CONDUCTIVE"):
+						victim.spark = 1
+
+		EWTypes.IntentKind.BOSS_MAGNET_SLAM:
+			var axial_metals: Array[EWState.BodyEntity] = []
+			for k in state.bodies.keys():
+				if k == enemy.id:
+					continue
+				var mb: EWState.BodyEntity = state.bodies[k]
+				if EWState.get_body_traits(mb).has("METALLIC") and (mb.pos.x == enemy.pos.x or mb.pos.y == enemy.pos.y):
+					axial_metals.append(mb)
+			axial_metals.sort_custom(func(a: EWState.BodyEntity, b: EWState.BodyEntity) -> bool:
+				var da := EWTypes.manhattan(enemy.pos, a.pos)
+				var db := EWTypes.manhattan(enemy.pos, b.pos)
+				return da < db if da != db else a.id < b.id
+			)
+			for mb in axial_metals:
+				if not state.bodies.has(mb.id) or mb.hp <= 0:
+					continue
+				var pull_d := EWTypes.vec_to_dir(enemy.pos - mb.pos)
+				var pset: Dictionary = {}
+				EWKinetics.push_body(ctx, mb, pull_d, 2, EWTypes.ImpulseMedium.MAGNET, pset)
+			if enemy.staggered:
+				ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：重錘破招！"})
+			else:
+				for dy in range(-1, 2):
+					for dx in range(-1, 2):
+						if dx == 0 and dy == 0:
+							continue
+						var p := enemy.pos + Vector2i(dx, dy)
+						if not state.in_bounds(p):
+							continue
+						var v := state.body_at(p)
+						if v != null and eff_dmg > 0:
+							if v.faction == EWTypes.Faction.ENEMY:
+								ctx.award_reaction_flux("FRIENDLY_FIRE", p)
+							EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_SLAM")
+
+		EWTypes.IntentKind.BOSS_VENT_ERUPTION:
+			# Phase A: Always spills Oil on 4 adjacent cardinal tiles
+			for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
+				var op := enemy.pos + EWTypes.dir_vec(d)
+				if state.in_bounds(op) and state.cell_at(op).terrain.kind != EWTypes.TerrainKind.WALL:
+					EWMatter.splash_liquid(ctx, op, EWTypes.Substance.OIL, d)
+			if enemy.staggered:
+				ctx.emit("INTENT_SKIPPED", {"body_id": enemy.id, "pos": enemy.pos, "text": "首領踉蹌：烈焰破招(僅噴油)！"})
+			else:
+				for tpos in tiles:
+					var v := state.body_at(tpos)
+					if v != null and eff_dmg > 0:
+						if v.faction == EWTypes.Faction.ENEMY:
+							ctx.award_reaction_flux("FRIENDLY_FIRE", tpos)
+						EWMatter.apply_damage(ctx, v, eff_dmg, false, "BOSS_VENT")
+					EWMatter.apply_thermal(ctx, tpos, +1)
+
+		EWTypes.IntentKind.WIND_SHIFT:
+			state.wind = intent.dir
+			ctx.emit("WIND_CHANGE", {"wind": state.wind, "pos": enemy.pos, "text": "敵方改風：" + EWTypes.DIR_NAMES[state.wind]})
+			var gtiles: Array = tiles.duplicate()
+			var dv := EWTypes.dir_vec(intent.dir)
+			gtiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+				return (a.x * dv.x + a.y * dv.y) > (b.x * dv.x + b.y * dv.y)
+			)
+			for gp in gtiles:
+				EWKinetics.apply_impulse(ctx, gp, intent.dir, 1, EWTypes.ImpulseMedium.GUST)
+
+		EWTypes.IntentKind.BUILD_WALL:
+			for bp in tiles:
+				var occ := state.body_at(bp)
+				if occ != null:
+					if eff_dmg > 0:
+						EWMatter.apply_damage(ctx, occ, eff_dmg, false, "ENEMY_MELEE")
+					if occ.hp > 0:
+						EWKinetics.apply_impulse(ctx, bp, intent.dir, 1, EWTypes.ImpulseMedium.STRIKE)
+				else:
+					var ter := state.cell_at(bp).terrain
+					if ter.kind != EWTypes.TerrainKind.WALL and ter.kind != EWTypes.TerrainKind.PIT:
+						ter.kind = EWTypes.TerrainKind.WALL
+						ter.elevation = 2
+						ter.material = EWTypes.TerrainMaterial.WOOD
+						ter.durability = 2
+						state.cell_at(bp).surface = null
+						state.cell_at(bp).air = null
+						state.overwatch_traps.erase(bp)
+						ctx.emit("TERRAIN_BUILD", {"pos": bp, "text": "築起木柵"})
+
+	EWKinetics.drain_queue(ctx)
+	return true
 
 
 static func end_of_round_cleanup(ctx: EWSimCtx) -> void:

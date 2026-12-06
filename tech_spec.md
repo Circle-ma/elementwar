@@ -29,7 +29,11 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 12. `ew_scenarios.gd` (`EWScenarios`, Tier 11)：自 `res://levels/builtin/*.json` 純資料載入全部 10 個官方戰役／試煉關卡＋共用宣告式建構輔助
 13. `ew_campaign.gd` (`EWCampaign`, Tier 12) & `ew_tutorial.gd` (`EWTutorial`, Tier 12)：4 關三大氣候遠征戰役、戰間封印物構築與 6 堂互動教學
 14. `ew_bot.gd` (`EWBot`, Tier 13)：6 軸策略多樣性基準評測與 `recommend_actions()` 戰術排序推演器
-15. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI、常駐 JSONL REPL 與 17 項編輯器 MCP 工具（配合 `tools/repo_check.py` 靜態驗證 DAG、可攜性、檔案行數預算與 MCP 對等性）
+15. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI、常駐 JSONL REPL 與 17 項編輯器 MCP 工具（配合 `tools/repo_check.py` 10 項靜態守門驗證 DAG、無頭純淨度、表現層唯讀隔離、可攜性、檔案行數預算與 MCP 對等性）
+16. **可插拔表現層（`godot/scripts/presentation/`，嚴格唯讀、零邏輯呼叫）**：
+    - `EWVisualPack`：將核心純語意鍵（`visual_key` / `style_key` / `terrain` / `surface` / `air`）映射至選配 `Texture2D` 貼圖（`register_texture()` / `register_texture_manifest()`）與零資源向量退回配色；內建 `create_schematic()` 與極簡扁平線框 `create_wireframe()`。
+    - `EWPresentationFrame`：由 `BoardView` 產生的唯讀單幀快照 DTO（含快取敵方意圖預演與 Beat 4 `active_enemy_id`）。
+    - `EWBoardSkin` / `EWSchematicSkin`：抽象 2D 畫筆介面與中性無頭示意圖實作，可透過 `MainController.set_board_skin()` / `BoardView.set_skin()` 整組抽換為像素、手繪、等距或 3D 視圖而不改動任何核心或輸入代碼；`EWAudio` 亦提供 `register_stream()` / `register_audio_manifest()` 逐鍵覆寫外部音訊檔。
 
 ---
 

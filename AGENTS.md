@@ -20,7 +20,7 @@
 │   └── skills/               # elementwars-toolchain, godot-expert, godot-getting-started, godot-playtest-and-debug
 ├── tools/
 │   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package
-│   ├── repo_check.py         # 8-check static DAG, UID, MCP parity, file-budget, portability, builtin/custom JSON & doc-sync audit (<0.1s)
+│   ├── repo_check.py         # 10-check static DAG, headless core purity, presentation isolation, UID, MCP parity, file-budget, portability & JSON audit (<0.1s)
 │   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 17 EW tools live)
 │   └── hooks/                # Portable git pre-commit & pre-push hooks (`./tools/ew_dev.sh install-hooks`)
 └── godot/                    # Godot 4.7 project root (res://)
@@ -29,9 +29,10 @@
     │   └── bridge_ambush.json # Example custom Schema v5 level
     ├── scenes/Main.tscn      # Single root Control scene
     ├── scripts/
-    │   ├── core/             # Zero-UI, zero-RNG acyclic simulation DAG (see §2)
+    │   ├── core/             # 100% pure headless, zero-UI, zero-Color, zero-RNG acyclic simulation DAG (see §2)
+    │   ├── presentation/     # Strictly read-only swappable art/asset layer (EWVisualPack, EWPresentationFrame, EWBoardSkin, EWSchematicSkin, EWBoardFX)
     │   ├── tools/            # EWAgentTools (shared CLI/REPL/MCP service) + EWMCPTools (17 @mcp_tool entries)
-    │   └── ui/               # MainController, EWMainHUD (semantic Control names + agent UI snapshot), BoardView, CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel, EWAudio
+    │   └── ui/               # Thin input/layout shell: MainController, EWMainHUD, BoardView (~325 LOC delegating to EWBoardSkin), EWAudio (asset-overridable synth), CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel
     └── tests/                # agent_cli.gd (CLI + JSONL REPL), test_runner.gd + suites/*, ui_smoke_test.gd, ui_snapshot.gd, playability_bench.gd
 ```
 
@@ -60,6 +61,7 @@
 - **Path Boundary**: `res://` maps to `<repo-root>/godot/`. Filesystem tools (`read_file`/`write_file`/`edit_file`) MUST use filesystem paths (`godot/...`), NEVER `res://...` (enforced by PreToolUse hook). Godot MCP tools (`godot_*`) use `res://...`.
 - **Zero Hardcoded Home Paths**: Never commit machine-local absolute home paths (enforced by `tools/repo_check.py` portability check).
 - **Pure Simulation**: `EWSim.simulate(state, cmd)` must never mutate `state`, use RNG, or call UI/SceneTree APIs; all rejections must supply a stable `error_code`.
+- **Headless Core & Read-Only Presentation**: `scripts/core/` must contain ZERO `Color(`, `Texture`, `Sprite`, `Shader`, `CanvasItem`, `Control`, `Audio*`, `draw_*`, or emoji icon tables (enforced by `repo_check.py` `core_headless`). `scripts/presentation/` must stay strictly read-only with ZERO `EWSim`/`EWAI`/`MainController` calls (enforced by `pres_isolation`). Swap art incrementally via `EWVisualPack.register_texture()` / `register_texture_manifest()`, toggle flat blueprint mode via `EWVisualPack.create_wireframe()`, or replace `BoardView`'s renderer via `set_skin(EWBoardSkin)`. Override audio keys incrementally via `EWAudio.register_stream()` / `register_audio_manifest()`.
 - **Single Source of Truth**: Define static entities in `EWTypes` and built-in stages in `godot/levels/builtin/*.json`.
 - **Strict Beat FSM**: `Beat.PLAYER` accepts hero actions / `WORLD_PULSE` / `END_TURN`; `PULSE` accepts `ENEMY_EXEC`; `ENEMY_EXEC` accepts `ADVANCE_ROUND`.
 - **Typed GDScript 4.7 & Size Hygiene**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`). Pass `gdlint` (`max-line-length: 160`, `max-file-lines: 1600`) and stay within `tools/repo_check.py`'s agent ceiling (`<= 1500` lines/file). Keep `@mcp_tool` declarations in `ew_mcp_tools.gd` single-line and delegating solely through `EWAgentTools`.

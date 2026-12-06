@@ -608,3 +608,37 @@ static func test_dual_core_audit_upgrades(t: EWTestCtx) -> void:
 		if String(ev.get("type", "")) == "SURFACE" and String(ev.get("substance", "")) == "OIL" and String(ev.get("sfx_key", "")) != "":
 			has_oil_sub = true
 	t.check(has_oil_sub, "Audit8(TypedEvents): OIL_CASK SURFACE emits typed substance=OIL and sfx_key")
+
+	# 8. Pure headless core contract: semantic visual_key / style_key / op_kind and ZERO Color objects in EWTypes
+	var keys_ok := true
+	for reg: Dictionary in [EWTypes.HEROES, EWTypes.ENEMIES, EWTypes.PROPS, EWTypes.SKILLS]:
+		for rk in reg.keys():
+			var entry: Dictionary = reg[rk]
+			if String(entry.get("visual_key", "")) == "":
+				keys_ok = false
+	for sk_k in EWTypes.SKILLS.keys():
+		var sk_d: Dictionary = EWTypes.SKILLS[sk_k]
+		if sk_d.has("color") or String(sk_d.get("style_key", "")) == "" or String(sk_d.get("op_kind", "")) == "":
+			keys_ok = false
+	t.check(keys_ok, "Audit9(HeadlessTypes): all EWTypes defs expose visual_key and SKILLS have op_kind/style_key without Color")
+
+	# 9. Beat 4 stepped enemy execution matches atomic ENEMY_EXEC bit-exactly (hash & event count)
+	var pulse_res := EWSim.simulate(aq, {"type": "WORLD_PULSE"})
+	var pulse_st: EWState = pulse_res["state"]
+	var atomic_exec := EWSim.simulate(pulse_st, {"type": "ENEMY_EXEC"})
+	var stepped_exec := EWSim.simulate_stepped_enemy_exec(pulse_st)
+	var s_steps: Array = stepped_exec.get("steps", [])
+	var order_mono := true
+	var prev_ord := -1
+	for st_item in s_steps:
+		var ord_v: int = int((st_item as Dictionary).get("order", -1))
+		if ord_v < prev_ord:
+			order_mono = false
+		prev_ord = ord_v
+	t.check(
+		bool(stepped_exec["valid"]) and
+		(stepped_exec["state"] as EWState).compute_hash() == (atomic_exec["state"] as EWState).compute_hash() and
+		(stepped_exec["events"] as Array).size() == (atomic_exec["events"] as Array).size() and
+		not s_steps.is_empty() and order_mono,
+		"Audit10(SteppedBeat4): simulate_stepped_enemy_exec matches ENEMY_EXEC hash/events bit-exactly with ordered steps"
+	)

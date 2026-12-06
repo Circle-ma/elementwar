@@ -166,6 +166,25 @@ static func _collect_chain_parts(tags: Dictionary) -> Array[String]:
 	return out
 
 
+static func simulate_stepped_enemy_exec(orig_state: EWState) -> Dictionary:
+	## Pure deterministic Beat 4 resolution returning bit-exact final state + per-enemy
+	## intermediate state/event snapshots (steps: Array[Dictionary]) for true #1 -> #N playback.
+	var ctx := EWSimCtx.new()
+	ctx.state = orig_state.clone()
+	if ctx.state.game_status != "PLAYING":
+		return _make_result(ctx, false, "戰鬥已結束", "GAME_OVER")
+	if ctx.state.beat != EWTypes.Beat.PULSE:
+		return _make_result(ctx, false, "非法狀態機轉換：僅可在 Beat 3 (PULSE) 之後執行 ENEMY_EXEC", "INVALID_BEAT")
+	var steps: Array = []
+	EWTurn.exec_enemy_intents(ctx, steps, true)
+	EWKinetics.drain_queue(ctx)
+	_refresh_intent_cancellations(ctx.state)
+	_check_victory_defeat(ctx)
+	var out := _make_result(ctx, true, "")
+	out["steps"] = steps
+	return out
+
+
 static func preview_end_turn(orig_state: EWState) -> Dictionary:
 	## Pure deterministic preview of Beat 3 World Pulse + Beat 4 Enemy Exec + Spawn Portal Resolution
 	## (without advancing into next round's Beat 1 AI movement so board positions stay readable).
@@ -461,9 +480,23 @@ static func _exec_skill(
 			state.flux -= 1
 
 	ctx.active_actor_id = body_id
-	ctx.emit("CAST", {"body_id": body_id, "skill_id": skill_id, "from": b.pos, "to": target, "empowered": empowered})
+	ctx.emit("CAST", {
+		"body_id": body_id, "skill_id": skill_id, "visual_key": String(sk.get("visual_key", "")),
+		"from": b.pos, "to": target, "empowered": empowered,
+	})
 
-	match skill_id:
+	_dispatch_skill_op(ctx, b, sk, target, dir, empowered)
+	EWKinetics.drain_queue(ctx)
+	ctx.active_actor_id = ""
+	return [true, "", ""]
+
+
+static func _dispatch_skill_op(
+	ctx: EWSimCtx, b: EWState.BodyEntity, sk: Dictionary, target: Vector2i, dir: int, empowered: bool
+) -> void:
+	var state := ctx.state
+	var op_kind: String = String(sk.get("op_kind", ""))
+	match op_kind:
 		"SHOVE":
 			var push_dir := EWTypes.vec_to_dir(target - b.pos)
 			var f := 2 if empowered else 1
@@ -476,12 +509,12 @@ static func _exec_skill(
 			):
 				if shoved_b.armor > 0:
 					shoved_b.armor -= 1
-				ctx.emit("STATUS", {"pos": target, "body_id": shoved_b.id, "text": "銹雷聖杯·推蝕剝甲充雷！"})
+				ctx.emit("STATUS", {"pos": target, "body_id": shoved_b.id, "sfx_key": "blight", "text": "銹雷聖杯·推蝕剝甲充雷！"})
 				EWMatter.apply_spark(ctx, target)
 				EWKinetics.drain_queue(ctx)
 			EWKinetics.apply_impulse(ctx, target, push_dir, f, EWTypes.ImpulseMedium.STRIKE)
 
-		"ARC_LANCE":
+		"SPARK":
 			if empowered:
 				ctx.conductive_range_bonus = 2
 			EWMatter.apply_spark(ctx, target)
@@ -501,34 +534,44 @@ static func _exec_skill(
 				var toward_hero := EWTypes.vec_to_dir(b.pos - target)
 				var away_hero := EWTypes.opposite_dir(toward_hero)
 				var m_dir := away_hero if dir == away_hero else toward_hero
-				var m_force := 4 if empowered else 3
-				EWKinetics.apply_impulse(ctx, target, m_dir, m_force, EWTypes.ImpulseMedium.MAGNET)
+				EWKinetics.apply_impulse(ctx, target, m_dir, 4 if empowered else 3, EWTypes.ImpulseMedium.MAGNET)
 			elif dist == 1:
 				var s_dir := EWTypes.vec_to_dir(target - b.pos)
-				var s_force := 3 if empowered else 2
 				EWMatter.apply_spark(ctx, target)
 				EWKinetics.drain_queue(ctx)
 				if state.bodies.has(b.id) and b.hp > 0 and not b.stunned and not b.frozen and state.body_at(target) != null:
-					EWKinetics.apply_impulse(ctx, target, s_dir, s_force, EWTypes.ImpulseMedium.STRIKE)
+					EWKinetics.apply_impulse(ctx, target, s_dir, 3 if empowered else 2, EWTypes.ImpulseMedium.STRIKE)
 
-		"IRON_SPIKE":
-			var spike := EWMatter.create_prop_from_def("IRON_SPIKE", "spike_%d_%d_%d" % [state.round, target.x, target.y], target)
-			state.add_body(spike)
-			ctx.emit("SPAWN", {"pos": target, "body_id": spike.id, "text": "釘入鐵楔"})
+		"SPAWN_PROP":
+			var pkey: String = String(sk.get("prop_key", "IRON_SPIKE"))
+			var pid := "%s_%d_%d_%d" % [pkey.to_lower(), state.round, target.x, target.y]
+			var prop := EWMatter.create_prop_from_def(pkey, pid, target)
+			state.add_body(prop)
+			ctx.emit("SPAWN", {"pos": target, "body_id": prop.id, "sfx_key": "push", "text": String(sk.get("spawn_text", "放置物件"))})
 
-		"RIME_SNAP":
-			var targets: Array[Vector2i] = [target]
-			if empowered:
+		"THERMAL":
+			var delta := int(sk.get("thermal_delta", 1))
+			var emp_shape: String = String(sk.get("empower_shape", "PAIR"))
+			if empowered and emp_shape == "LINE_3":
 				var axis_d := EWTypes.Dir.N if dir in [EWTypes.Dir.N, EWTypes.Dir.S] else EWTypes.Dir.E
 				var dv := EWTypes.dir_vec(axis_d)
+				var line_tiles: Array[Vector2i] = [target]
 				for off: int in [-1, 1]:
 					var np: Vector2i = target + dv * off
 					if state.in_bounds(np):
-						targets.append(np)
-			for tpos in targets:
-				EWMatter.apply_thermal(ctx, tpos, -1)
+						line_tiles.append(np)
+				for tpos in line_tiles:
+					EWMatter.apply_thermal(ctx, tpos, delta)
+			else:
+				EWMatter.apply_thermal(ctx, target, delta)
+				if empowered:
+					var sp_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
+					var p2 := target + EWTypes.dir_vec(sp_dir)
+					if state.in_bounds(p2):
+						EWKinetics.drain_queue(ctx)
+						EWMatter.apply_thermal(ctx, p2, delta)
 
-		"VITRIOL_VIAL":
+		"BLIGHT":
 			EWMatter.apply_blight(ctx, target, b)
 			if empowered:
 				var sp_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
@@ -537,24 +580,18 @@ static func _exec_skill(
 					EWKinetics.drain_queue(ctx)
 					EWMatter.apply_blight(ctx, p2, b)
 
-		"WATER_FLASK":
+		"SPLASH_LIQUID":
 			var spread_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
+			var sub := int(sk.get("substance", EWTypes.Substance.WATER))
+			var sub_name: String = String(sk.get("substance_name", "WATER"))
+			var s_txt: String = String(sk.get("splash_text", "潑灑"))
 			var tiles: Array[Vector2i] = [target]
 			var p2 := target + EWTypes.dir_vec(spread_dir)
 			if state.in_bounds(p2) and state.cell_at(p2).terrain.kind != EWTypes.TerrainKind.WALL:
 				tiles.append(p2)
 			for tpos in tiles:
-				EWMatter.splash_liquid(ctx, tpos, EWTypes.Substance.WATER, spread_dir)
-				ctx.emit("SURFACE", {"pos": tpos, "substance": "WATER", "sfx_key": "water", "text": "潑水"})
-
-		"CINDER_SURGE":
-			EWMatter.apply_thermal(ctx, target, +1)
-			if empowered:
-				var spread_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
-				var p2 := target + EWTypes.dir_vec(spread_dir)
-				if state.in_bounds(p2):
-					EWKinetics.drain_queue(ctx)
-					EWMatter.apply_thermal(ctx, p2, +1)
+				EWMatter.splash_liquid(ctx, tpos, sub, spread_dir)
+				ctx.emit("SURFACE", {"pos": tpos, "substance": sub_name, "sfx_key": "water", "text": s_txt})
 
 		"GALE_SHIFT":
 			var gdir := dir if dir != EWTypes.Dir.NONE else EWTypes.vec_to_dir(target - b.pos)
@@ -578,20 +615,6 @@ static func _exec_skill(
 				EWKinetics.apply_impulse(ctx, tpos, gdir, 2 if empowered else 1, EWTypes.ImpulseMedium.GUST)
 			state.wind = gdir
 			ctx.emit("WIND_CHANGE", {"wind": gdir, "pos": target, "text": "風向：" + EWTypes.DIR_NAMES[gdir]})
-
-		"OIL_CASK":
-			var spread_dir := dir if dir != EWTypes.Dir.NONE else EWTypes.Dir.E
-			var tiles: Array[Vector2i] = [target]
-			var p2 := target + EWTypes.dir_vec(spread_dir)
-			if state.in_bounds(p2) and state.cell_at(p2).terrain.kind != EWTypes.TerrainKind.WALL:
-				tiles.append(p2)
-			for tpos in tiles:
-				EWMatter.splash_liquid(ctx, tpos, EWTypes.Substance.OIL, spread_dir)
-				ctx.emit("SURFACE", {"pos": tpos, "substance": "OIL", "sfx_key": "water", "text": "覆油"})
-
-	EWKinetics.drain_queue(ctx)
-	ctx.active_actor_id = ""
-	return [true, "", ""]
 
 
 static func _advance_to_next_round(ctx: EWSimCtx) -> void:

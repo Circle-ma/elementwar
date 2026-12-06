@@ -10,6 +10,7 @@ var state: EWState
 var campaign: EWCampaign = EWCampaign.new()
 var audio: Node = EWAudioScript.new()
 var settings: EWSettings = EWSettings.new()
+var visual_pack: EWVisualPack = EWVisualPack.create_schematic()
 var tutorial_ui: TutorialUI = TutorialUI.new()
 var tutorial_active: bool = false
 var tutorial_lesson_id: String = ""
@@ -141,7 +142,22 @@ func _set_campaign_visible(vis: bool) -> void:
 
 func _build_ui() -> void:
 	var coach_slot := EWMainHUD.build_ui(self)
+	if board_view != null:
+		board_view.set_visual_pack(visual_pack)
 	_wire_tutorial_ui(coach_slot)
+
+
+func set_visual_pack(new_pack: EWVisualPack) -> void:
+	visual_pack = new_pack if new_pack != null else EWVisualPack.create_schematic()
+	if board_view != null:
+		board_view.set_visual_pack(visual_pack)
+	if state != null:
+		_refresh_action_bar()
+
+
+func set_board_skin(new_skin: EWBoardSkin) -> void:
+	if board_view != null:
+		board_view.set_skin(new_skin)
 
 
 func get_agent_ui_snapshot() -> Dictionary:
@@ -395,6 +411,7 @@ func _apply_loaded_state(new_st: EWState) -> void:
 	_set_result_visible(false)
 	_set_campaign_visible(false)
 	chain_banner.visible = false
+	board_view.active_enemy_id = ""
 	board_view.visual_offsets.clear()
 	log_box.clear()
 	_append_log("[color=#f2cf66]=== 載入：%s (序列 %d) ===[/color]" % [state.scenario_title, state.sequence_rank])
@@ -1003,6 +1020,7 @@ func _clear_container(box: Node) -> void:
 
 func _clear_transient_fx() -> void:
 	if board_view != null:
+		board_view.active_enemy_id = ""
 		board_view.clear_fx()
 	if audio != null:
 		audio.clear_scheduled()
@@ -1081,12 +1099,54 @@ func _on_end_turn() -> void:
 		return
 
 	_append_log("[color=#ff7a7a]--- Beat 4：敵勢結算 ---[/color]")
-	_apply_beat_result(EWSim.simulate(state, {"type": "ENEMY_EXEC"}), "[敵勢]")
-	_refresh_ui()
-
-	await get_tree().create_timer(settings.get_beat_delay_sec()).timeout
-	if epoch != session_epoch:
-		return
+	var exec_res := EWSim.simulate_stepped_enemy_exec(state)
+	var steps: Array = exec_res.get("steps", [])
+	var beat_sec := settings.get_beat_delay_sec()
+	if steps.is_empty():
+		_apply_beat_result(exec_res, "[敵勢]")
+		_refresh_ui()
+		await get_tree().create_timer(beat_sec).timeout
+		if epoch != session_epoch:
+			return
+	else:
+		var step_sec := maxf(0.04, beat_sec / float(steps.size()))
+		var emitted_count := 1 # Index 0 is the Beat 4 BEAT header event
+		for raw_step in steps:
+			var step: Dictionary = raw_step
+			var step_evs: Array = step.get("events", [])
+			emitted_count += step_evs.size()
+			board_view.active_enemy_id = String(step.get("enemy_id", ""))
+			state = step["state"] as EWState
+			board_view.state = state
+			board_view.spawn_event_fx(step_evs)
+			audio.play_for_events(step_evs, "")
+			for ev in step_evs:
+				var txt: String = String(ev.get("text", ""))
+				if txt != "":
+					_append_log("  [敵勢] %s" % txt)
+			_refresh_ui()
+			await get_tree().create_timer(step_sec).timeout
+			if epoch != session_epoch:
+				board_view.active_enemy_id = ""
+				return
+		board_view.active_enemy_id = ""
+		var all_evs: Array = exec_res.get("events", [])
+		var tail_evs: Array = all_evs.slice(emitted_count) if emitted_count < all_evs.size() else []
+		state = exec_res["state"] as EWState
+		board_view.state = state
+		if not tail_evs.is_empty():
+			board_view.spawn_event_fx(tail_evs)
+			audio.play_for_events(tail_evs, String(exec_res.get("chain_name", "")))
+			for ev in tail_evs:
+				var txt: String = String(ev.get("text", ""))
+				if txt != "":
+					_append_log("  [敵勢] %s" % txt)
+		elif String(exec_res.get("chain_name", "")) != "":
+			audio.play_for_events([], String(exec_res.get("chain_name", "")))
+		var banner_txt := String(exec_res.get("chain_summary", exec_res.get("chain_name", "")))
+		if banner_txt != "":
+			_show_chain_banner(banner_txt)
+		_refresh_ui()
 	if state.game_status != "PLAYING":
 		is_animating = false
 		_refresh_ui()

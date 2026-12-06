@@ -1,9 +1,10 @@
 class_name EWAudio
 extends Node
 
-## ELEMENT WARS - Zero-Asset 8-Voice Scheduled Procedural Elemental Synth Audio
+## ELEMENT WARS - Swappable Audio Bank with Zero-Asset 8-Voice Procedural Synth Fallback
 ## Uses typed event sfx_key (zero CJK substring coupling), domino-synced cascade timing,
 ## and ascending pentatonic pitch escalation for multi-reaction chains.
+## Override any key incrementally via register_stream() or register_audio_manifest().
 
 const SAMPLE_RATE: int = 22050
 const POOL_SIZE: int = 8
@@ -14,6 +15,7 @@ var muted: bool = false
 var master_volume: float = 0.75
 var _players: Array[AudioStreamPlayer] = []
 var _streams: Dictionary = {}
+var _custom_streams: Dictionary = {} # User/asset overrides that take precedence over synth defaults
 var _scheduled: Array[Dictionary] = []
 var _next_player: int = 0
 
@@ -47,6 +49,41 @@ func _base_volume_db() -> float:
 	if master_volume <= 0.001:
 		return -80.0
 	return linear_to_db(clampf(master_volume, 0.01, 1.0)) - 5.5
+
+
+func register_stream(sfx_key: String, stream: AudioStream) -> void:
+	## Registers (or clears when null) an external AudioStream override for a semantic sfx_key.
+	if sfx_key == "":
+		return
+	if stream == null:
+		_custom_streams.erase(sfx_key)
+		if enabled:
+			_build_bank()
+		else:
+			_streams.erase(sfx_key)
+	else:
+		_custom_streams[sfx_key] = stream
+		_streams[sfx_key] = stream
+
+
+func register_audio_manifest(path_map: Dictionary) -> int:
+	## Loads res:// AudioStream resources into sfx_key slots; skips missing assets gracefully.
+	var loaded := 0
+	for raw_k in path_map.keys():
+		var skey: String = String(raw_k)
+		var res_path: String = String(path_map[raw_k])
+		if res_path != "" and ResourceLoader.exists(res_path):
+			var res: Resource = load(res_path)
+			if res is AudioStream:
+				register_stream(skey, res as AudioStream)
+				loaded += 1
+	return loaded
+
+
+func get_stream(sfx_key: String) -> AudioStream:
+	if _streams.has(sfx_key):
+		return _streams[sfx_key] as AudioStream
+	return null
 
 
 func play(sfx_id: String, volume_offset_db: float = 0.0, pitch_scale: float = 1.0) -> void:
@@ -178,6 +215,8 @@ func _build_bank() -> void:
 	_streams["chain"] = _synth_chime(0.34, [523.25, 659.25, 783.99, 1046.5], 0.26)
 	_streams["victory"] = _synth_chime(0.50, [523.25, 659.25, 783.99, 1318.5], 0.34)
 	_streams["defeat"] = _synth_chime(0.45, [311.13, 277.18, 220.0], 0.32)
+	for raw_k in _custom_streams.keys():
+		_streams[raw_k] = _custom_streams[raw_k]
 
 
 func _make_wav(samples: PackedByteArray) -> AudioStreamWAV:

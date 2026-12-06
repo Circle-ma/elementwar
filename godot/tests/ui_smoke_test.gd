@@ -359,6 +359,32 @@ func _run_all() -> void:
 	_assert(bool(main.call("load_level_for_agent", "bridge_ambush")) and main.state.scenario_id == "bridge_ambush",
 		"AgentUI: load_level_for_agent() loads custom JSON levels directly into live UI")
 
+	# 10. Swappable Art & Audio Asset Adapter Isolation (Zero Simulation Hash Impact)
+	var h_pre_swap: int = main.state.compute_hash()
+	var wf_pack := EWVisualPack.create_wireframe()
+	var dummy_tex := ImageTexture.new()
+	wf_pack.register_texture("hero.storm_forger", dummy_tex)
+	var skipped_cnt := wf_pack.register_texture_manifest({"hero.missing": "res://assets/does_not_exist.png"})
+	main.call("set_visual_pack", wf_pack)
+	main.call("set_board_skin", EWSchematicSkin.new())
+	await process_frame
+	var frame_dto := bv.build_presentation_frame()
+	_assert(
+		wf_pack.minimal_mode and wf_pack.get_texture("hero.storm_forger") == dummy_tex and skipped_cnt == 0,
+		"Presentation: EWVisualPack wireframe preset, Texture2D slot & missing-manifest skip work cleanly"
+	)
+	_assert(
+		frame_dto.state == main.state and bv.skin.get_skin_id() == "schematic_2d" and main.state.compute_hash() == h_pre_swap,
+		"Presentation: Hot-swapping EWVisualPack & EWBoardSkin leaves simulation state hash untouched"
+	)
+	var dummy_wav := AudioStreamWAV.new()
+	main.audio.call("register_stream", "overload", dummy_wav)
+	_assert(main.audio.call("get_stream", "overload") == dummy_wav,
+		"Presentation: EWAudio.register_stream() stores external AudioStream override in headless mode")
+	main.audio.call("register_stream", "overload", null)
+	main.call("set_visual_pack", EWVisualPack.create_schematic())
+	await process_frame
+
 	main.queue_free()
 	await process_frame
 	await process_frame

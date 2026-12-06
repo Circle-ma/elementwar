@@ -40,6 +40,10 @@ NON_CORE_CLASSES = [
     "MainController",
     "BoardView",
     "EWBoardFX",
+    "EWVisualPack",
+    "EWPresentationFrame",
+    "EWBoardSkin",
+    "EWSchematicSkin",
     "EWTheme",
     "EWSettings",
     "TutorialUI",
@@ -50,6 +54,36 @@ NON_CORE_CLASSES = [
     "CampaignDraftUI",
     "EWAgentTools",
     "EWMCPTools",
+]
+
+CORE_FORBIDDEN_PRESENTATION_RE = re.compile(
+    r"\b(?:"
+    r"Color\s*\(|"
+    r"Texture|Texture2D|ImageTexture|Sprite2D|Sprite3D|Shader|ShaderMaterial|"
+    r"CanvasItem|Control|Node2D|Node3D|"
+    r"AudioServer|AudioStream|AudioStreamPlayer|RenderingServer|"
+    r"StyleBox|StyleBoxFlat|Theme|ThemeDB|Font|SystemFont|VERB_ICONS|"
+    r"draw_(?:rect|circle|line|string|arc|polyline|colored_polygon|texture|texture_rect)\s*\("
+    r")\b"
+)
+
+PRESENTATION_FORBIDDEN_CLASSES = [
+    "EWSim",
+    "EWMatter",
+    "EWKinetics",
+    "EWTurn",
+    "EWAI",
+    "EWQueries",
+    "EWCampaign",
+    "EWTutorial",
+    "EWBot",
+    "EWScenarios",
+    "EWSerializer",
+    "MainController",
+    "EWMainHUD",
+    "SandboxPanel",
+    "TutorialUI",
+    "CampaignDraftUI",
 ]
 
 STALE_TERMS = [
@@ -119,6 +153,37 @@ def check_core_dag() -> list[str]:
             if other_tier >= tier and re.search(rf"\b{re.escape(other_cls)}\b", code):
                 errors.append(
                     f"DAG: {fname} (tier {tier}) illegally references {other_cls} (tier {other_tier})"
+                )
+    return errors
+
+
+def check_core_headless_purity() -> list[str]:
+    """Ensure scripts/core/ stays 100% pure headless logic with zero art/UI/audio/Color dependencies."""
+    errors: list[str] = []
+    core_dir = GODOT_DIR / "scripts" / "core"
+    for gd in sorted(core_dir.glob("*.gd")):
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(code.splitlines(), 1):
+            m = CORE_FORBIDDEN_PRESENTATION_RE.search(line)
+            if m:
+                errors.append(
+                    f"HeadlessCore: {gd.relative_to(ROOT)}:{lineno} must not use presentation token '{m.group(0).strip()}'"
+                )
+    return errors
+
+
+def check_presentation_isolation() -> list[str]:
+    """Ensure scripts/presentation/ is strictly read-only (zero simulation, AI, or HUD controller calls)."""
+    errors: list[str] = []
+    pres_dir = GODOT_DIR / "scripts" / "presentation"
+    if not pres_dir.exists():
+        return ["Presentation: missing godot/scripts/presentation/ directory"]
+    for gd in sorted(pres_dir.glob("*.gd")):
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"))
+        for bad in PRESENTATION_FORBIDDEN_CLASSES:
+            if re.search(rf"\b{re.escape(bad)}\b", code):
+                errors.append(
+                    f"Presentation: {gd.relative_to(ROOT)} must stay read-only and not reference {bad}"
                 )
     return errors
 
@@ -292,6 +357,8 @@ def main() -> int:
     as_json = "--json" in sys.argv[1:]
     checks = {
         "core_dag": check_core_dag(),
+        "core_headless": check_core_headless_purity(),
+        "pres_isolation": check_presentation_isolation(),
         "uid_hygiene": check_uid_hygiene(),
         "mcp_facade": check_mcp_facade(),
         "file_budgets": check_file_budgets(),
