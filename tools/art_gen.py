@@ -94,6 +94,9 @@ def compose_prompt(manifest: dict, asset: dict) -> str:
     if kind == "icon":
         suffix = manifest.get("icon_suffix", "")
         return f"{prefix}\n\nEMBLEM SUBJECT:\n{core}\n\nBADGE FORMAT:\n{suffix}"
+    if kind == "material":
+        suffix = manifest.get("material_suffix", "")
+        return f"{core}\n\nSEAMLESS TEXTURE CAPTURE RULES:\n{suffix}"
     # anchor or custom diorama
     return f"{prefix}\n\n{core}"
 

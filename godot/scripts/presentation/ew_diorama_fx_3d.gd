@@ -9,7 +9,7 @@ const SHADER_ELEMENT := preload("res://shaders/paper_element_3d.gdshader")
 const SHADER_CARDSTOCK := preload("res://shaders/paper_cardstock_3d.gdshader")
 
 const MAX_SHARDS: int = 160
-const MAX_AMBIENT: int = 44
+const MAX_AMBIENT: int = 24
 
 var _bolts_root: Node3D = null
 var _rings_root: Node3D = null
@@ -62,14 +62,19 @@ func _setup_ambient_multimesh() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.instance_count = MAX_AMBIENT
-	var quad := BoxMesh.new()
-	quad.size = Vector3(0.055, 0.055, 0.012)
-	mm.mesh = quad
+	# Soft glowing spherical sunlight/snow bokeh motes (zero blocky white square rectangles!)
+	var orb := SphereMesh.new()
+	orb.radius = 0.024
+	orb.height = 0.048
+	orb.radial_segments = 10
+	orb.rings = 6
+	mm.mesh = orb
 	_ambient_mm.multimesh = mm
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_ambient_mm.material_override = mat
 	_ambient_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ambient_mm)
@@ -353,7 +358,7 @@ func _tick_ambient(delta: float, ambient_temp: int, wind: int) -> void:
 		var is_frost := ambient_temp == EWTypes.AmbientTemp.FROST
 		var is_arid := ambient_temp == EWTypes.AmbientTemp.ARID
 		var vy := randf_range(-0.55, -0.25) if is_frost else (randf_range(0.30, 0.65) if is_arid else randf_range(-0.08, 0.14))
-		var col := Color(0.96, 0.99, 1.0, 0.85) if is_frost else (Color(1.0, 0.68, 0.28, 0.88) if is_arid else Color(1.0, 0.92, 0.64, 0.68))
+		var col := Color(0.84, 0.94, 1.0, 0.42) if is_frost else (Color(1.0, 0.62, 0.24, 0.48) if is_arid else Color(1.0, 0.90, 0.62, 0.34))
 		_ambient.append({
 			"pos": Vector3(randf_range(-0.8, _board_w + 0.8), randf_range(0.3, 3.4), randf_range(-0.8, _board_h + 0.8)),
 			"vel": Vector3(randf_range(-0.18, 0.18), vy, randf_range(-0.18, 0.18)),

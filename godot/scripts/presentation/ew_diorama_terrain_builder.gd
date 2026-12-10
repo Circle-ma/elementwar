@@ -73,31 +73,31 @@ static func biome_palette(ambient_temp: int) -> Dictionary:
 		}
 	if ambient_temp == EWTypes.AmbientTemp.FROST:
 		return {
-			"stone": Color(0.79, 0.85, 0.91),
-			"stone_alt": Color(0.70, 0.78, 0.87),
-			"stone_edge": Color(0.42, 0.52, 0.65),
+			"stone": Color(0.66, 0.76, 0.86),
+			"stone_alt": Color(0.56, 0.67, 0.79),
+			"stone_edge": Color(0.34, 0.44, 0.58),
 			"wood": Color(0.48, 0.38, 0.30),
 			"wood_edge": Color(0.32, 0.24, 0.19),
-			"metal": Color(0.44, 0.53, 0.65),
-			"metal_edge": Color(0.28, 0.35, 0.46),
-			"moss": Color(0.46, 0.70, 0.72),
-			"pit": Color(0.14, 0.28, 0.44),
-			"gold": Color(0.80, 0.73, 0.52),
-			"shadow_tint": Color(0.38, 0.49, 0.68),
+			"metal": Color(0.40, 0.50, 0.64),
+			"metal_edge": Color(0.24, 0.32, 0.44),
+			"moss": Color(0.34, 0.64, 0.66),
+			"pit": Color(0.10, 0.24, 0.42),
+			"gold": Color(0.84, 0.74, 0.48),
+			"shadow_tint": Color(0.34, 0.46, 0.68),
 		}
-	# TEMPERATE (Rich warm tactile limestone + fresh moss sage + champagne brass)
+	# TEMPERATE (Rich sunlit limestone & travertine cardstock + fresh botanical sage + champagne brass)
 	return {
-		"stone": Color(0.80, 0.76, 0.67),
-		"stone_alt": Color(0.72, 0.69, 0.60),
-		"stone_edge": Color(0.48, 0.45, 0.39),
+		"stone": Color(0.76, 0.71, 0.60),
+		"stone_alt": Color(0.66, 0.61, 0.51),
+		"stone_edge": Color(0.44, 0.40, 0.34),
 		"wood": Color(0.56, 0.37, 0.23),
 		"wood_edge": Color(0.36, 0.22, 0.13),
-		"metal": Color(0.36, 0.43, 0.52),
+		"metal": Color(0.36, 0.44, 0.54),
 		"metal_edge": Color(0.22, 0.28, 0.36),
-		"moss": Color(0.32, 0.56, 0.34),
-		"pit": Color(0.10, 0.28, 0.39),
-		"gold": Color(0.82, 0.67, 0.36),
-		"shadow_tint": Color(0.36, 0.44, 0.60),
+		"moss": Color(0.28, 0.54, 0.30),
+		"pit": Color(0.08, 0.24, 0.36),
+		"gold": Color(0.86, 0.70, 0.38),
+		"shadow_tint": Color(0.34, 0.42, 0.58),
 	}
 
 
@@ -107,16 +107,31 @@ func clear_children(node: Node3D) -> void:
 		ch.queue_free()
 
 
-func rebuild_terrain(root: Node3D, state: EWState) -> void:
+func rebuild_terrain(root: Node3D, state: EWState, pack: EWVisualPack = null) -> void:
 	clear_children(root)
 	if state == null:
 		return
 	var pal := biome_palette(state.ambient_temp)
-	var shadow_t: Color = pal["shadow_tint"]
-	var gold_mat := _cardstock_mat("gold_%d" % state.ambient_temp, pal["gold"], (pal["gold"] as Color).darkened(0.18), shadow_t, 0.28, 0.74)
-	var moss_mat := _cardstock_mat("moss_%d" % state.ambient_temp, pal["moss"], (pal["moss"] as Color).darkened(0.22), shadow_t, 0.90, 0.0)
-	var daisy_mat := _cardstock_mat("daisy", Color(0.99, 0.98, 0.94), Color(0.92, 0.88, 0.76), shadow_t, 0.85, 0.0)
-	var pit_mat := _cardstock_mat("pit_%d" % state.ambient_temp, pal["pit"], (pal["pit"] as Color).darkened(0.25), shadow_t, 0.78, 0.0)
+	var stone_vk := "mat.stone_arid" if state.ambient_temp == EWTypes.AmbientTemp.ARID else (
+		"mat.stone_frost" if state.ambient_temp == EWTypes.AmbientTemp.FROST else "mat.stone_temperate"
+	)
+	var st_tex: Texture2D = pack.get_texture(stone_vk) if pack != null else null
+	var st_nrm: Texture2D = pack.get_normal_texture(stone_vk) if pack != null else null
+	var wd_tex: Texture2D = pack.get_texture("mat.wood_craft") if pack != null else null
+	var wd_nrm: Texture2D = pack.get_normal_texture("mat.wood_craft") if pack != null else null
+	var mt_tex: Texture2D = pack.get_texture("mat.metal_brass") if pack != null else null
+	var mt_nrm: Texture2D = pack.get_normal_texture("mat.metal_brass") if pack != null else null
+	var mats_ctx := {
+		"st_tex": st_tex, "st_nrm": st_nrm,
+		"wd_tex": wd_tex, "wd_nrm": wd_nrm,
+		"mt_tex": mt_tex, "mt_nrm": mt_nrm,
+		"biome": state.ambient_temp,
+	}
+
+	var gold_mat := _cardstock_mat("gold_%d" % state.ambient_temp, pal["gold"], (pal["gold"] as Color).darkened(0.20), 0.24, 0.86)
+	var moss_mat := _cardstock_mat("moss_%d" % state.ambient_temp, pal["moss"], (pal["moss"] as Color).darkened(0.24), 0.88, 0.0)
+	var daisy_mat := _cardstock_mat("daisy", Color(0.99, 0.97, 0.92), Color(0.90, 0.86, 0.74), 0.82, 0.0)
+	var pit_mat := _cardstock_mat("pit_%d" % state.ambient_temp, pal["pit"], (pal["pit"] as Color).darkened(0.28), 0.78, 0.0)
 
 	# Chasm floor plane beneath the entire board
 	var chasm := MeshInstance3D.new()
@@ -126,13 +141,22 @@ func rebuild_terrain(root: Node3D, state: EWState) -> void:
 	chasm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(chasm)
 
-	# Outer chamfered diorama board frame
-	var rim_mat := _cardstock_mat("frame_%d" % state.ambient_temp, pal["stone_edge"], (pal["stone_edge"] as Color).darkened(0.25), shadow_t, 0.86, 0.0)
+	# Outer beveled diorama board plinth + champagne-gold mitered fillet trim
+	var rim_mat := _cardstock_mat(
+		"frame_%d" % state.ambient_temp, pal["stone_edge"], (pal["stone_edge"] as Color).darkened(0.26),
+		0.84, 0.0, st_tex, st_nrm, 0.42, 0.65
+	)
 	var frame_box := MeshInstance3D.new()
-	frame_box.mesh = _get_box(Vector3(float(state.width) + 0.52, 0.22, float(state.height) + 0.52))
+	frame_box.mesh = _get_beveled_box(Vector3(float(state.width) + 0.54, 0.24, float(state.height) + 0.54), 0.045)
 	frame_box.material_override = rim_mat
-	frame_box.position = Vector3(float(state.width) * 0.5, ELEV_PIT_Y - 0.18, float(state.height) * 0.5)
+	frame_box.position = Vector3(float(state.width) * 0.5, ELEV_PIT_Y - 0.19, float(state.height) * 0.5)
 	root.add_child(frame_box)
+
+	var rim_gold := MeshInstance3D.new()
+	rim_gold.mesh = _get_beveled_box(Vector3(float(state.width) + 0.62, 0.055, float(state.height) + 0.62), 0.018)
+	rim_gold.material_override = gold_mat
+	rim_gold.position = Vector3(float(state.width) * 0.5, ELEV_PIT_Y - 0.27, float(state.height) * 0.5)
+	root.add_child(rim_gold)
 
 	for y in range(state.height):
 		for x in range(state.width):
@@ -142,43 +166,56 @@ func rebuild_terrain(root: Node3D, state: EWState) -> void:
 			if t.kind == EWTypes.TerrainKind.PIT:
 				continue
 			if t.kind == EWTypes.TerrainKind.BRIDGE:
-				_build_bridge_tile(root, c, t, pal, shadow_t)
+				_build_bridge_tile(root, c, t, pal, mats_ctx, gold_mat)
 			elif t.kind == EWTypes.TerrainKind.WALL:
-				_build_wall_tile(root, c, t, pal, shadow_t, gold_mat)
+				_build_wall_tile(root, c, t, pal, mats_ctx, gold_mat)
 			else:
-				_build_floor_tile(root, c, t, pal, shadow_t, gold_mat, moss_mat, daisy_mat)
+				_build_floor_tile(root, c, t, pal, mats_ctx, gold_mat, moss_mat, daisy_mat)
 
 
 func _build_floor_tile(
 	root: Node3D, c: Vector2i, t: EWState.TerrainLayer, pal: Dictionary,
-	shadow_t: Color, gold_mat: Material, moss_mat: Material, daisy_mat: Material
+	mats_ctx: Dictionary, gold_mat: Material, moss_mat: Material, daisy_mat: Material
 ) -> void:
 	var checker := ((c.x + c.y) % 2) == 0
 	var base_c: Color = pal["stone"] if checker else pal["stone_alt"]
 	var edge_c: Color = pal["stone_edge"]
-	var rough := 0.88
+	var rough := 0.84
 	var metal := 0.0
-	var key := "fl_st_%d_%d" % [c.x % 2 + c.y % 2, int(t.elevation)]
+	var tex: Texture2D = mats_ctx["st_tex"] as Texture2D
+	var nrm: Texture2D = mats_ctx["st_nrm"] as Texture2D
+	var t_scale := 0.44
+	var n_depth := 0.88
+	var key := "fl_st_%d_%d_%d" % [int(mats_ctx["biome"]), int(checker), int(t.elevation)]
 	if t.material == EWTypes.TerrainMaterial.WOOD:
 		base_c = pal["wood"]
 		edge_c = pal["wood_edge"]
-		key = "fl_wd_%d" % t.burning_fuel
+		rough = 0.72
+		tex = mats_ctx["wd_tex"] as Texture2D
+		nrm = mats_ctx["wd_nrm"] as Texture2D
+		t_scale = 0.55
+		n_depth = 0.95
+		key = "fl_wd_%d_%d" % [int(mats_ctx["biome"]), t.burning_fuel]
 		if t.burning_fuel > 0:
 			base_c = base_c.lerp(Color(0.32, 0.16, 0.10), 0.45)
 	elif t.material == EWTypes.TerrainMaterial.METAL:
 		base_c = pal["metal"]
 		edge_c = pal["metal_edge"]
-		rough = 0.38
-		metal = 0.58
-		key = "fl_mt"
+		rough = 0.34
+		metal = 0.64
+		tex = mats_ctx["mt_tex"] as Texture2D
+		nrm = mats_ctx["mt_nrm"] as Texture2D
+		t_scale = 0.95
+		n_depth = 1.05
+		key = "fl_mt_%d" % int(mats_ctx["biome"])
 
 	var top_y := ELEV_FLOOR2_Y if t.elevation >= 2 else ELEV_FLOOR1_Y
 	var bot_y := ELEV_PIT_Y
 	var total_h := top_y - bot_y
-	var mat := _cardstock_mat(key + "_" + str(base_c.to_rgba32()), base_c, edge_c, shadow_t, rough, metal)
+	var mat := _cardstock_mat(key, base_c, edge_c, rough, metal, tex, nrm, t_scale, n_depth)
 
-	# Multi-layered cardstock stack: base plinth + crisp slightly inset upper sheet
-	var lower_h := maxf(0.18, total_h - 0.14)
+	# Multi-layered beveled cardstock stack: base plinth + crisp 45-deg chamfered upper crown sheet!
+	var lower_h := maxf(0.18, total_h - 0.15)
 	var m_low := MeshInstance3D.new()
 	m_low.mesh = _get_box(Vector3(0.985, lower_h, 0.985))
 	m_low.material_override = mat
@@ -186,140 +223,197 @@ func _build_floor_tile(
 	root.add_child(m_low)
 
 	var m_top := MeshInstance3D.new()
-	m_top.mesh = _get_box(Vector3(0.96, 0.14, 0.96))
+	m_top.mesh = _get_beveled_box(Vector3(0.962, 0.15, 0.962), 0.042)
 	m_top.material_override = mat
-	m_top.position = Vector3(float(c.x) + 0.5, top_y - 0.07, float(c.y) + 0.5)
+	m_top.position = Vector3(float(c.x) + 0.5, top_y - 0.075, float(c.y) + 0.5)
 	root.add_child(m_top)
 
-	# Elevated high-ground gets champagne-gold corner trim accents & mid-step cardboard layer!
+	# Elevated high-ground gets gleaming beveled champagne-gold fillet moulding!
 	if t.elevation >= 2:
 		var mid_step := MeshInstance3D.new()
-		mid_step.mesh = _get_box(Vector3(0.975, 0.06, 0.975))
+		mid_step.mesh = _get_beveled_box(Vector3(0.985, 0.058, 0.985), 0.018)
 		mid_step.material_override = gold_mat
-		mid_step.position = Vector3(float(c.x) + 0.5, top_y - 0.16, float(c.y) + 0.5)
+		mid_step.position = Vector3(float(c.x) + 0.5, top_y - 0.165, float(c.y) + 0.5)
 		root.add_child(mid_step)
 
-	# Metal floor conductive brass inlay strips
+	# Metal floor conductive brass inlay strips (chamfered gleaming astrolabe rails)
 	if t.material == EWTypes.TerrainMaterial.METAL or t.temp_conductive_rounds > 0:
-		var inlay_m := gold_mat if t.temp_conductive_rounds == 0 else _element_mat("law_cond", 6, Color(0.28, 0.90, 1.0, 0.9), Color(1.0, 0.95, 0.55), 1.8)
+		var inlay_m := gold_mat if t.temp_conductive_rounds == 0 else _element_mat("law_cond", 6, Color(0.28, 0.90, 1.0, 0.9), Color(1.0, 0.95, 0.55), 0.90)
 		var strip := MeshInstance3D.new()
-		strip.mesh = _get_box(Vector3(0.76, 0.025, 0.10))
+		strip.mesh = _get_beveled_box(Vector3(0.74, 0.022, 0.075), 0.008)
 		strip.material_override = inlay_m
 		strip.position = Vector3(float(c.x) + 0.5, top_y + 0.008, float(c.y) + 0.5)
 		root.add_child(strip)
 		var strip2 := MeshInstance3D.new()
-		strip2.mesh = _get_box(Vector3(0.10, 0.025, 0.76))
+		strip2.mesh = _get_beveled_box(Vector3(0.075, 0.022, 0.74), 0.008)
 		strip2.material_override = inlay_m
 		strip2.position = Vector3(float(c.x) + 0.5, top_y + 0.008, float(c.y) + 0.5)
 		root.add_child(strip2)
 
-	# Water source brass-and-aqua valve badge
+	# Water source ornate brass-and-aqua valve badge
 	if t.is_water_source:
 		var valve := MeshInstance3D.new()
-		valve.mesh = _get_cyl(0.22, 0.06)
+		valve.mesh = _get_cyl(0.24, 0.055)
 		valve.material_override = gold_mat
-		valve.position = Vector3(float(c.x) + 0.5, top_y + 0.03, float(c.y) + 0.5)
+		valve.position = Vector3(float(c.x) + 0.5, top_y + 0.028, float(c.y) + 0.5)
 		root.add_child(valve)
 		var core := MeshInstance3D.new()
-		core.mesh = _get_cyl(0.14, 0.075)
-		core.material_override = _element_mat("src_water", 0, Color(0.15, 0.76, 0.96, 0.95), Color(0.84, 0.98, 1.0), 1.3)
-		core.position = Vector3(float(c.x) + 0.5, top_y + 0.038, float(c.y) + 0.5)
+		core.mesh = _get_cyl(0.15, 0.070)
+		core.material_override = _element_mat("src_water", 0, Color(0.12, 0.72, 0.94, 0.95), Color(0.84, 0.98, 1.0), 0.75)
+		core.position = Vector3(float(c.x) + 0.5, top_y + 0.036, float(c.y) + 0.5)
 		root.add_child(core)
 
-	# Deterministic delicate papercraft moss tuft & wildflowers on stone tile corners (zero flicker!)
-	var h := (c.x * 73 + c.y * 37 + t.elevation * 13) % 13
+	# Delicate radial paper-cut origami botanical rosette & tiny golden blossom (zero blocky cubes!)
+	var h := (c.x * 73 + c.y * 37 + t.elevation * 13) % 15
 	if t.material == EWTypes.TerrainMaterial.STONE and h <= 2:
-		var corner_x := 0.34 if (h % 2 == 0) else -0.34
-		var corner_z := 0.34 if (c.x % 2 == 0) else -0.34
-		var tuft := MeshInstance3D.new()
-		tuft.mesh = _get_box(Vector3(0.18, 0.045, 0.15))
-		tuft.material_override = moss_mat
-		tuft.position = Vector3(float(c.x) + 0.5 + corner_x, top_y + 0.022, float(c.y) + 0.5 + corner_z)
-		tuft.rotation.y = float(h) * 0.6
-		root.add_child(tuft)
+		var corner_x := 0.35 if (h % 2 == 0) else -0.35
+		var corner_z := 0.35 if (c.x % 2 == 0) else -0.35
+		var base_p := Vector3(float(c.x) + 0.5 + corner_x, top_y + 0.015, float(c.y) + 0.5 + corner_z)
+		for li in range(3):
+			var leaf := MeshInstance3D.new()
+			leaf.mesh = _get_prism(Vector3(0.09, 0.14, 0.018))
+			leaf.material_override = moss_mat
+			var ang := float(h) * 0.7 + float(li) * 2.1
+			leaf.position = base_p + Vector3(cos(ang) * 0.045, 0.02, sin(ang) * 0.045)
+			leaf.rotation = Vector3(0.95, -ang, 0.25)
+			root.add_child(leaf)
 		if h == 0:
 			var flw := MeshInstance3D.new()
-			flw.mesh = _get_cyl(0.045, 0.03)
+			flw.mesh = _get_cyl(0.036, 0.022)
 			flw.material_override = daisy_mat
-			flw.position = tuft.position + Vector3(0.02, 0.035, -0.02)
+			flw.position = base_p + Vector3(0.0, 0.04, 0.0)
 			root.add_child(flw)
+			var bud := MeshInstance3D.new()
+			bud.mesh = _get_cyl(0.016, 0.028)
+			bud.material_override = gold_mat
+			bud.position = base_p + Vector3(0.0, 0.045, 0.0)
+			root.add_child(bud)
 
 
-func _build_bridge_tile(root: Node3D, c: Vector2i, t: EWState.TerrainLayer, pal: Dictionary, shadow_t: Color) -> void:
+func _build_bridge_tile(
+	root: Node3D, c: Vector2i, t: EWState.TerrainLayer, pal: Dictionary,
+	mats_ctx: Dictionary, gold_mat: Material
+) -> void:
 	var wc: Color = pal["wood"]
 	if t.burning_fuel > 0:
 		wc = wc.lerp(Color(0.32, 0.14, 0.08), 0.5)
 	elif t.durability <= 1:
 		wc = wc.darkened(0.22)
-	var mat := _cardstock_mat("bridge_%d_%d" % [t.burning_fuel, t.durability], wc, pal["wood_edge"], shadow_t, 0.82, 0.0)
+	var mat := _cardstock_mat(
+		"bridge_%d_%d_%d" % [int(mats_ctx["biome"]), t.burning_fuel, t.durability],
+		wc, pal["wood_edge"], 0.70, 0.0,
+		mats_ctx["wd_tex"] as Texture2D, mats_ctx["wd_nrm"] as Texture2D, 0.65, 0.95
+	)
 	var cx := float(c.x) + 0.5
 	var cz := float(c.y) + 0.5
-	# 5 crisp slotted laser-cut wooden planks spanning the chasm
+	# 5 chamfered laser-cut slatted wooden bridge planks spanning the chasm
 	for i in range(5):
 		var plank := MeshInstance3D.new()
-		plank.mesh = _get_box(Vector3(0.15, 0.09, 0.90))
+		plank.mesh = _get_beveled_box(Vector3(0.155, 0.088, 0.92), 0.016)
 		plank.material_override = mat
-		plank.position = Vector3(cx - 0.36 + float(i) * 0.18, ELEV_FLOOR1_Y - 0.045, cz)
+		plank.position = Vector3(cx - 0.36 + float(i) * 0.18, ELEV_FLOOR1_Y - 0.044, cz)
 		root.add_child(plank)
-	# Twin longitudinal side rails + tiny carved rail posts
+	# Twin chamfered side beams + decorative brass bolt posts
 	for sz in [-0.43, 0.43]:
 		var rail := MeshInstance3D.new()
-		rail.mesh = _get_box(Vector3(0.96, 0.12, 0.07))
+		rail.mesh = _get_beveled_box(Vector3(0.96, 0.11, 0.072), 0.015)
 		rail.material_override = mat
-		rail.position = Vector3(cx, ELEV_FLOOR1_Y + 0.03, cz + sz)
+		rail.position = Vector3(cx, ELEV_FLOOR1_Y + 0.025, cz + sz)
 		root.add_child(rail)
+		for sx in [-0.40, 0.40]:
+			var post := MeshInstance3D.new()
+			post.mesh = _get_cyl(0.036, 0.18)
+			post.material_override = gold_mat
+			post.position = Vector3(cx + sx, ELEV_FLOOR1_Y + 0.07, cz + sz)
+			root.add_child(post)
 
 
 func _build_wall_tile(
 	root: Node3D, c: Vector2i, t: EWState.TerrainLayer, pal: Dictionary,
-	shadow_t: Color, gold_mat: Material
+	mats_ctx: Dictionary, gold_mat: Material
 ) -> void:
-	var base_c: Color = (pal["stone"] as Color).darkened(0.08)
-	var edge_c: Color = (pal["stone_edge"] as Color).darkened(0.12)
-	var rough := 0.86
+	var base_c: Color = (pal["stone"] as Color).darkened(0.06)
+	var edge_c: Color = (pal["stone_edge"] as Color).darkened(0.10)
+	var rough := 0.82
 	var metal := 0.0
+	var tex: Texture2D = mats_ctx["st_tex"] as Texture2D
+	var nrm: Texture2D = mats_ctx["st_nrm"] as Texture2D
+	var t_scale := 0.46
 	if t.material == EWTypes.TerrainMaterial.WOOD:
 		base_c = pal["wood"]
 		edge_c = pal["wood_edge"]
+		rough = 0.72
+		tex = mats_ctx["wd_tex"] as Texture2D
+		nrm = mats_ctx["wd_nrm"] as Texture2D
+		t_scale = 0.62
 	elif t.material == EWTypes.TerrainMaterial.METAL:
 		base_c = pal["metal"]
 		edge_c = pal["metal_edge"]
-		rough = 0.34
-		metal = 0.62
+		rough = 0.32
+		metal = 0.66
+		tex = mats_ctx["mt_tex"] as Texture2D
+		nrm = mats_ctx["mt_nrm"] as Texture2D
+		t_scale = 0.90
 
-	var mat := _cardstock_mat("wall_%d_%d" % [t.material, t.burning_fuel], base_c, edge_c, shadow_t, rough, metal)
+	var mat := _cardstock_mat(
+		"wall_%d_%d_%d" % [int(mats_ctx["biome"]), t.material, t.burning_fuel],
+		base_c, edge_c, rough, metal, tex, nrm, t_scale, 0.95
+	)
 	var cx := float(c.x) + 0.5
 	var cz := float(c.y) + 0.5
 	var top_y := ELEV_FLOOR2_Y + WALL_HEIGHT * 0.55
 	var h := top_y - ELEV_PIT_Y
 
+	# Multi-tiered beveled architectural parapet (plinth base + sculpted shaft + overhanging beveled crown!)
+	var base_plinth := MeshInstance3D.new()
+	base_plinth.mesh = _get_beveled_box(Vector3(0.97, 0.28, 0.97), 0.032)
+	base_plinth.material_override = mat
+	base_plinth.position = Vector3(cx, ELEV_FLOOR1_Y + 0.06, cz)
+	root.add_child(base_plinth)
+
 	var body := MeshInstance3D.new()
-	body.mesh = _get_box(Vector3(0.92, h, 0.92))
+	body.mesh = _get_beveled_box(Vector3(0.88, h, 0.88), 0.035)
 	body.material_override = mat
 	body.position = Vector3(cx, ELEV_PIT_Y + h * 0.5, cz)
 	root.add_child(body)
 
+	# Champagne-gold architectural frieze molding below overhanging crown
+	var frieze := MeshInstance3D.new()
+	frieze.mesh = _get_beveled_box(Vector3(0.94, 0.065, 0.94), 0.016)
+	frieze.material_override = gold_mat
+	frieze.position = Vector3(cx, top_y - 0.16, cz)
+	root.add_child(frieze)
+
 	var cap := MeshInstance3D.new()
-	cap.mesh = _get_box(Vector3(0.98, 0.11, 0.98))
+	cap.mesh = _get_beveled_box(Vector3(0.98, 0.125, 0.98), 0.036)
 	cap.material_override = gold_mat if t.material == EWTypes.TerrainMaterial.METAL else mat
-	cap.position = Vector3(cx, top_y - 0.05, cz)
+	cap.position = Vector3(cx, top_y - 0.062, cz)
 	root.add_child(cap)
+
+	# 4 small beveled stone crenellations on corners for crafted miniature silhouette!
+	for ox in [-0.34, 0.34]:
+		for oz in [-0.34, 0.34]:
+			var merlon := MeshInstance3D.new()
+			merlon.mesh = _get_beveled_box(Vector3(0.22, 0.085, 0.22), 0.022)
+			merlon.material_override = mat
+			merlon.position = Vector3(cx + ox, top_y + 0.038, cz + oz)
+			root.add_child(merlon)
 
 	if t.temp_conductive_rounds > 0:
 		var band := MeshInstance3D.new()
 		band.mesh = _get_box(Vector3(0.99, 0.10, 0.99))
-		band.material_override = _element_mat("wall_cond", 6, Color(0.28, 0.92, 1.0, 0.92), Color(1.0, 0.94, 0.45), 2.1)
+		band.material_override = _element_mat("wall_cond", 6, Color(0.28, 0.92, 1.0, 0.92), Color(1.0, 0.94, 0.45), 0.92)
 		band.position = Vector3(cx, top_y - 0.34, cz)
 		root.add_child(band)
 	if t.temp_brittle_rounds > 0:
 		var b_band := MeshInstance3D.new()
 		b_band.mesh = _get_box(Vector3(1.00, 0.09, 1.00))
-		b_band.material_override = _element_mat("wall_brit", 6, Color(1.0, 0.42, 0.72, 0.92), Color(1.0, 0.92, 0.96), 2.0)
+		b_band.material_override = _element_mat("wall_brit", 6, Color(1.0, 0.42, 0.72, 0.92), Color(1.0, 0.92, 0.96), 0.92)
 		b_band.position = Vector3(cx, top_y - 0.52, cz)
 		root.add_child(b_band)
 
 
-func rebuild_surfaces_and_air(surf_root: Node3D, air_root: Node3D, state: EWState) -> void:
+func rebuild_surfaces_and_air(surf_root: Node3D, air_root: Node3D, state: EWState, pack: EWVisualPack = null) -> void:
 	clear_children(surf_root)
 	clear_children(air_root)
 	if state == null:
@@ -327,6 +421,8 @@ func rebuild_surfaces_and_air(surf_root: Node3D, air_root: Node3D, state: EWStat
 	var wind_v := Vector2(EWTypes.dir_vec(state.wind))
 	if wind_v.length_squared() < 0.01:
 		wind_v = Vector2(0.7, 0.3)
+	var w_tex: Texture2D = pack.get_texture("mat.water_vellum") if pack != null else null
+	var w_nrm: Texture2D = pack.get_normal_texture("mat.water_vellum") if pack != null else null
 	var blaze_lights := 0
 
 	for y in range(state.height):
@@ -338,7 +434,7 @@ func rebuild_surfaces_and_air(surf_root: Node3D, air_root: Node3D, state: EWStat
 			var cz := float(y) + 0.5
 
 			if cell.surface != null:
-				_build_surface_tile(surf_root, cell.surface, cx, top_y, cz, wind_v, blaze_lights < 6)
+				_build_surface_tile(surf_root, cell.surface, cx, top_y, cz, wind_v, blaze_lights < 6, w_tex, w_nrm)
 				if cell.surface.substance == EWTypes.Substance.OIL and cell.surface.phase == 1:
 					blaze_lights += 1
 			if cell.air != null:
@@ -347,19 +443,19 @@ func rebuild_surfaces_and_air(surf_root: Node3D, air_root: Node3D, state: EWStat
 
 func _build_surface_tile(
 	root: Node3D, s: EWState.SurfaceLayer, cx: float, top_y: float, cz: float,
-	wind_v: Vector2, allow_light: bool
+	wind_v: Vector2, allow_light: bool, w_tex: Texture2D = null, w_nrm: Texture2D = null
 ) -> void:
 	if s.substance == EWTypes.Substance.WATER and s.phase == 0:
-		# Contour-stacked layered deep cerulean-turquoise paper water (2 crisp jewel depth plates)
-		var m_deep := _element_mat("water_deep", 0, Color(0.05, 0.44, 0.74, 0.94), Color(0.48, 0.88, 0.98), 0.35, wind_v)
+		# Handcrafted layered Washi-vellum jewel cerulean water with flowing specular ripples!
+		var m_deep := _element_mat("water_deep", 0, Color(0.03, 0.34, 0.62, 0.96), Color(0.46, 0.86, 0.98), 0.20, wind_v, w_tex, w_nrm)
 		var p1 := MeshInstance3D.new()
-		p1.mesh = _get_box(Vector3(0.94, 0.044, 0.94))
+		p1.mesh = _get_beveled_box(Vector3(0.93, 0.044, 0.93), 0.014)
 		p1.material_override = m_deep
 		p1.position = Vector3(cx, top_y + 0.022, cz)
 		root.add_child(p1)
-		var m_top := _element_mat("water_top", 0, Color(0.12, 0.66, 0.88, 0.88), Color(0.76, 0.96, 1.0), 0.48, wind_v)
+		var m_top := _element_mat("water_top", 0, Color(0.10, 0.58, 0.84, 0.86), Color(0.80, 0.96, 1.0), 0.26, wind_v, w_tex, w_nrm)
 		var p2 := MeshInstance3D.new()
-		p2.mesh = _get_box(Vector3(0.76, 0.024, 0.76))
+		p2.mesh = _get_beveled_box(Vector3(0.76, 0.022, 0.76), 0.008)
 		p2.material_override = m_top
 		p2.position = Vector3(cx, top_y + 0.052, cz)
 		root.add_child(p2)
@@ -378,7 +474,7 @@ func _build_surface_tile(
 		shard.rotation = Vector3(0.15, 0.6, -0.18)
 		root.add_child(shard)
 	elif s.substance == EWTypes.Substance.OIL and s.phase == 0:
-		var m_oil := _element_mat("oil_surf", 2, Color(0.26, 0.17, 0.12, 0.92), Color(0.70, 0.42, 0.22), 0.25)
+		var m_oil := _element_mat("oil_surf", 2, Color(0.11, 0.07, 0.04, 0.96), Color(0.46, 0.26, 0.10), 0.10)
 		var p := MeshInstance3D.new()
 		p.mesh = _get_cyl(0.45, 0.030)
 		p.material_override = m_oil
@@ -452,51 +548,51 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 	if st == null:
 		return
 
-	# Reachable / Smart Move / Flux Shift / Valid Target tiles
+	# Reachable / Smart Move / Flux Shift / Valid Target tiles (crisp artisan filigree, ZERO bloom wash!)
 	var move_tiles: Dictionary = frame.reachable_tiles if not frame.reachable_tiles.is_empty() else frame.smart_reachable_tiles
-	var m_move := _element_mat("tac_move", 6, Color(0.22, 0.74, 0.98, 0.56), Color(0.68, 0.94, 1.0), 1.25)
+	var m_move := _element_mat("tac_move", 6, Color(0.14, 0.62, 0.92, 0.88), Color(0.72, 0.94, 1.0), 0.52)
 	for raw_p in move_tiles.keys():
 		if raw_p is Vector2i and st.in_bounds(raw_p as Vector2i):
-			_add_ground_inlay(root, st, raw_p as Vector2i, m_move, 0.90, 0.058)
+			_add_ground_inlay(root, st, raw_p as Vector2i, m_move, 0.90, 0.044)
 
-	var m_flux := _element_mat("tac_flux", 6, Color(0.98, 0.78, 0.24, 0.64), Color(1.0, 0.95, 0.56), 1.55)
+	var m_flux := _element_mat("tac_flux", 6, Color(0.92, 0.68, 0.16, 0.92), Color(1.0, 0.94, 0.56), 0.68)
 	for fp: Vector2i in frame.smart_flux_tiles:
 		if st.in_bounds(fp):
-			_add_ground_inlay(root, st, fp, m_flux, 0.88, 0.062)
+			_add_ground_inlay(root, st, fp, m_flux, 0.88, 0.048)
 
-	var m_tgt := _element_mat("tac_tgt", 6, Color(0.96, 0.72, 0.24, 0.72), Color(1.0, 0.94, 0.62), 1.75)
+	var m_tgt := _element_mat("tac_tgt", 6, Color(0.94, 0.66, 0.14, 0.94), Color(1.0, 0.94, 0.62), 0.78)
 	for tp: Vector2i in frame.valid_targets:
 		if st.in_bounds(tp):
-			_add_ground_inlay(root, st, tp, m_tgt, 0.92, 0.068)
+			_add_ground_inlay(root, st, tp, m_tgt, 0.92, 0.054)
 
-	# Overwatch traps (Sequence 7 glowing golden rune tile)
-	var m_ow := _element_mat("tac_ow", 6, Color(0.98, 0.82, 0.26, 0.85), Color(1.0, 0.96, 0.65), 2.1)
+	# Overwatch traps (Sequence 7 gilded rune tile)
+	var m_ow := _element_mat("tac_ow", 6, Color(0.95, 0.74, 0.18, 0.94), Color(1.0, 0.96, 0.65), 0.88)
 	for raw_op in st.overwatch_traps.keys():
 		if raw_op is Vector2i and st.in_bounds(raw_op as Vector2i):
-			_add_ground_inlay(root, st, raw_op as Vector2i, m_ow, 0.78, 0.074)
+			_add_ground_inlay(root, st, raw_op as Vector2i, m_ow, 0.78, 0.058)
 
-	# Spawn Portals (Hollow glowing coral-magenta rift ring + crisp inlaid sigil, no solid candle!)
-	var m_sp := _element_mat("tac_spawn", 6, Color(0.92, 0.14, 0.36, 0.90), Color(1.0, 0.62, 0.76), 1.45)
+	# Spawn Portals (Hollow coral-magenta rift ring + crisp inlaid sigil)
+	var m_sp := _element_mat("tac_spawn", 6, Color(0.88, 0.12, 0.34, 0.94), Color(1.0, 0.62, 0.76), 0.82)
 	for sp: EWState.SpawnTelegraph in st.pending_spawns:
 		if st.in_bounds(sp.pos):
-			_add_ground_inlay(root, st, sp.pos, m_sp, 0.88, 0.074)
+			_add_ground_inlay(root, st, sp.pos, m_sp, 0.88, 0.058)
 			var halo := MeshInstance3D.new()
 			var htm := TorusMesh.new()
 			htm.inner_radius = 0.28
-			htm.outer_radius = 0.34
-			htm.rings = 6
+			htm.outer_radius = 0.33
+			htm.rings = 16
 			halo.mesh = htm
 			halo.material_override = m_sp
 			var ty := unit_stand_y(st.cell_at(sp.pos))
-			halo.position = coord_to_world(sp.pos, ty + 0.14)
+			halo.position = coord_to_world(sp.pos, ty + 0.13)
 			halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(halo)
 
-	# Enemy Intent telegraph tiles (Coral-magenta vs Cancel-green vs Boss-cyan magnet / orange vent)
-	var m_int := _element_mat("tac_intent", 6, Color(0.96, 0.18, 0.40, 0.78), Color(1.0, 0.72, 0.80), 2.0)
-	var m_cancel := _element_mat("tac_cancel", 6, Color(0.22, 0.88, 0.48, 0.76), Color(0.75, 1.0, 0.82), 1.8)
-	var m_mag := _element_mat("tac_mag", 6, Color(0.26, 0.78, 1.0, 0.76), Color(0.80, 0.96, 1.0), 1.8)
-	var m_oilp := _element_mat("tac_oilp", 6, Color(0.96, 0.54, 0.16, 0.74), Color(1.0, 0.86, 0.46), 1.7)
+	# Enemy Intent telegraph tiles (Crisp coral-crimson vs Emerald-cancel vs Cyan-magnet / Amber-oil)
+	var m_int := _element_mat("tac_intent", 6, Color(0.92, 0.16, 0.34, 0.92), Color(1.0, 0.72, 0.80), 0.74)
+	var m_cancel := _element_mat("tac_cancel", 6, Color(0.16, 0.78, 0.42, 0.92), Color(0.75, 1.0, 0.82), 0.74)
+	var m_mag := _element_mat("tac_mag", 6, Color(0.18, 0.70, 0.96, 0.90), Color(0.80, 0.96, 1.0), 0.74)
+	var m_oilp := _element_mat("tac_oilp", 6, Color(0.92, 0.46, 0.12, 0.90), Color(1.0, 0.86, 0.46), 0.74)
 	for i in range(frame.intent_now.size()):
 		var now_d: Dictionary = frame.intent_now[i]
 		if not bool(now_d.get("active", false)):
@@ -518,9 +614,9 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 
 	# Hover cursor tile highlight
 	if st.in_bounds(frame.hovered_tile):
-		var hc := Color(0.28, 0.92, 1.0, 0.92) if frame.sandbox_edit_mode else Color(1.0, 0.88, 0.44, 0.94)
-		var m_hov := _element_mat("tac_hov_%d" % int(frame.sandbox_edit_mode), 6, hc, Color(1.0, 0.98, 0.86), 2.3)
-		_add_ground_inlay(root, st, frame.hovered_tile, m_hov, 0.96, 0.092)
+		var hc := Color(0.20, 0.84, 0.98, 0.94) if frame.sandbox_edit_mode else Color(0.96, 0.76, 0.22, 0.96)
+		var m_hov := _element_mat("tac_hov_%d" % int(frame.sandbox_edit_mode), 6, hc, Color(1.0, 0.98, 0.82), 0.92)
+		_add_ground_inlay(root, st, frame.hovered_tile, m_hov, 0.95, 0.068)
 
 
 func _add_ground_inlay(root: Node3D, st: EWState, c: Vector2i, mat: Material, sz: float, y_off: float) -> void:
@@ -534,26 +630,38 @@ func _add_ground_inlay(root: Node3D, st: EWState, c: Vector2i, mat: Material, sz
 
 
 func _cardstock_mat(
-	key: String, base_col: Color, edge_col: Color, shadow_tint: Color, rough: float, metal: float
+	key: String, base_col: Color, edge_col: Color, rough: float, metal: float,
+	albedo_tex: Texture2D = null, normal_tex: Texture2D = null,
+	tex_scale: float = 0.48, normal_depth: float = 0.85
 ) -> ShaderMaterial:
-	if _mat_cache.has(key):
-		return _mat_cache[key] as ShaderMaterial
+	var full_key := "%s_%d" % [key, albedo_tex.get_instance_id() if albedo_tex != null else 0]
+	if _mat_cache.has(full_key):
+		return _mat_cache[full_key] as ShaderMaterial
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_CARDSTOCK
 	m.set_shader_parameter("base_color", base_col)
 	m.set_shader_parameter("edge_color", edge_col)
-	m.set_shader_parameter("shadow_tint", shadow_tint)
 	m.set_shader_parameter("roughness_val", rough)
 	m.set_shader_parameter("metallic_val", metal)
-	_mat_cache[key] = m
+	m.set_shader_parameter("tex_scale", tex_scale)
+	m.set_shader_parameter("normal_depth", normal_depth)
+	if albedo_tex != null:
+		m.set_shader_parameter("use_albedo_tex", true)
+		m.set_shader_parameter("albedo_tex", albedo_tex)
+	if normal_tex != null:
+		m.set_shader_parameter("use_normal_tex", true)
+		m.set_shader_parameter("normal_tex", normal_tex)
+	_mat_cache[full_key] = m
 	return m
 
 
 func _element_mat(
-	key: String, mode_i: int, pcol: Color, acol: Color, em_str: float, flow: Vector2 = Vector2(1.0, 0.0)
+	key: String, mode_i: int, pcol: Color, acol: Color, em_str: float,
+	flow: Vector2 = Vector2(1.0, 0.0), surf_tex: Texture2D = null, surf_nrm: Texture2D = null
 ) -> ShaderMaterial:
-	if _mat_cache.has(key):
-		return _mat_cache[key] as ShaderMaterial
+	var full_key := "%s_%d" % [key, surf_tex.get_instance_id() if surf_tex != null else 0]
+	if _mat_cache.has(full_key):
+		return _mat_cache[full_key] as ShaderMaterial
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_ELEMENT
 	m.set_shader_parameter("mode", mode_i)
@@ -561,8 +669,80 @@ func _element_mat(
 	m.set_shader_parameter("accent_color", acol)
 	m.set_shader_parameter("emission_strength", em_str)
 	m.set_shader_parameter("flow_dir", flow)
-	_mat_cache[key] = m
+	if surf_tex != null:
+		m.set_shader_parameter("use_surface_tex", true)
+		m.set_shader_parameter("surface_tex", surf_tex)
+	if surf_nrm != null:
+		m.set_shader_parameter("surface_normal_tex", surf_nrm)
+	_mat_cache[full_key] = m
 	return m
+
+
+func _get_beveled_box(sz: Vector3, bevel: float = 0.038) -> ArrayMesh:
+	## Procedural 3D top-chamfered cardstock prism catching crisp physical sunlight highlights along every edge!
+	var b := minf(bevel, minf(sz.x, minf(sz.y, sz.z)) * 0.32)
+	var k := "bv_%.3f_%.3f_%.3f_%.3f" % [sz.x, sz.y, sz.z, b]
+	if _box_cache.has(k):
+		return _box_cache[k] as ArrayMesh
+	var hx := sz.x * 0.5
+	var hy := sz.y * 0.5
+	var hz := sz.z * 0.5
+	var ix := hx - b
+	var iz := hz - b
+	var sy := hy - b
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Helper closure to emit one flat-shaded quad with crisp outward normal & planar UV
+	var emit_quad := func(a: Vector3, b_pt: Vector3, c_pt: Vector3, d_pt: Vector3) -> void:
+		var n := (c_pt - a).cross(b_pt - a).normalized()
+		st.set_normal(n)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(a)
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(b_pt)
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(c_pt)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(a)
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(c_pt)
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(d_pt)
+
+	# Inner crown top face (y = +hy)
+	var t0 := Vector3(-ix, hy, -iz)
+	var t1 := Vector3(ix, hy, -iz)
+	var t2 := Vector3(ix, hy, iz)
+	var t3 := Vector3(-ix, hy, iz)
+	emit_quad.call(t0, t1, t2, t3)
+
+	# Shoulder ring (y = +sy)
+	var m0 := Vector3(-hx, sy, -hz)
+	var m1 := Vector3(hx, sy, -hz)
+	var m2 := Vector3(hx, sy, hz)
+	var m3 := Vector3(-hx, sy, hz)
+
+	# Bottom ring (y = -hy)
+	var l0 := Vector3(-hx, -hy, -hz)
+	var l1 := Vector3(hx, -hy, -hz)
+	var l2 := Vector3(hx, -hy, hz)
+	var l3 := Vector3(-hx, -hy, hz)
+
+	# 4 angled 45-degree chamfer bevel strips around the top rim!
+	emit_quad.call(m0, m1, t1, t0)
+	emit_quad.call(m1, m2, t2, t1)
+	emit_quad.call(m2, m3, t3, t2)
+	emit_quad.call(m3, m0, t0, t3)
+
+	# 4 vertical cardstock walls
+	emit_quad.call(l0, l1, m1, m0)
+	emit_quad.call(l1, l2, m2, m1)
+	emit_quad.call(l2, l3, m3, m2)
+	emit_quad.call(l3, l0, m0, m3)
+
+	# Bottom face
+	emit_quad.call(l3, l2, l1, l0)
+
+	st.generate_tangents()
+	var mesh := st.commit()
+	_box_cache[k] = mesh
+	return mesh
 
 
 func _get_box(sz: Vector3) -> BoxMesh:

@@ -53,24 +53,45 @@ func _build_rig(b: EWState.BodyEntity, pack: EWVisualPack) -> void:
 	var is_boss := archetype == "BOSS_FURNACE"
 	var plinth_r := 0.46 if is_boss else (0.34 if faction != EWTypes.Faction.PROP else 0.30)
 
-	# 1. Real 3D Octagonal Brushed Champagne-Brass Plinth
+	# 1. Luxury 2-Tiered Brushed Champagne-Brass Plinth + Recessed Velvet Cushion
 	plinth_mesh = MeshInstance3D.new()
 	var pm := CylinderMesh.new()
-	pm.top_radius = plinth_r
-	pm.bottom_radius = plinth_r * 1.08
-	pm.height = 0.072
-	pm.radial_segments = 8
+	pm.top_radius = plinth_r * 0.98
+	pm.bottom_radius = plinth_r * 1.09
+	pm.height = 0.070
+	pm.radial_segments = 16
 	plinth_mesh.mesh = pm
 	var pmat := ShaderMaterial.new()
 	pmat.shader = SHADER_CARDSTOCK
-	pmat.set_shader_parameter("base_color", Color(0.84, 0.72, 0.44))
-	pmat.set_shader_parameter("edge_color", Color(0.64, 0.50, 0.26))
-	pmat.set_shader_parameter("roughness_val", 0.30)
-	pmat.set_shader_parameter("metallic_val", 0.74)
+	pmat.set_shader_parameter("base_color", Color(0.88, 0.74, 0.42))
+	pmat.set_shader_parameter("edge_color", Color(0.64, 0.50, 0.24))
+	pmat.set_shader_parameter("roughness_val", 0.22)
+	pmat.set_shader_parameter("metallic_val", 0.86)
 	plinth_mesh.material_override = pmat
-	plinth_mesh.position = Vector3(0.0, 0.036, 0.0)
+	plinth_mesh.position = Vector3(0.0, 0.035, 0.0)
 	plinth_mesh.visible = not is_ghost_preview
 	add_child(plinth_mesh)
+
+	var pad := MeshInstance3D.new()
+	var pad_m := CylinderMesh.new()
+	pad_m.top_radius = plinth_r * 0.82
+	pad_m.bottom_radius = plinth_r * 0.85
+	pad_m.height = 0.016
+	pad_m.radial_segments = 16
+	pad.mesh = pad_m
+	var pad_mat := ShaderMaterial.new()
+	pad_mat.shader = SHADER_CARDSTOCK
+	var pad_col := Color(0.18, 0.30, 0.46) if faction == EWTypes.Faction.HERO else (
+		Color(0.42, 0.16, 0.22) if faction == EWTypes.Faction.ENEMY else Color(0.32, 0.30, 0.26)
+	)
+	pad_mat.set_shader_parameter("base_color", pad_col)
+	pad_mat.set_shader_parameter("edge_color", pad_col.darkened(0.25))
+	pad_mat.set_shader_parameter("roughness_val", 0.92)
+	pad.material_override = pad_mat
+	pad.position = Vector3(0.0, 0.072, 0.0)
+	pad.visible = not is_ghost_preview
+	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pad)
 
 	# Selection / Active Faction Halo Ring around plinth
 	ring_mesh = MeshInstance3D.new()

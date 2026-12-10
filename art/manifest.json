@@ -6,6 +6,7 @@
   "tarot_suffix": "Vertical 2:3 museum-grade heirloom Tarot bookmark card photographed straight-on flat-lay filling the entire frame edge-to-edge: warm textured cold-press cotton ivory outer margin with delicate champagne-gold astrolabe filigree frame, inside which a thin multi-layered 3D sculpted papercraft bas-relief illustration (smooth folded dyed cotton paper layers + embossed metallic champagne-gold foil + subtle soft natural relief shadows, NO bulky thick box frame, NO ink comic outlines) shows a crisp symmetrical duality — upper half radiant sunlit blessing emblem, lower half deep Prussian-slate indigo double-edged curse emblem. CRITICAL: ZERO text, ZERO words, ZERO letters, ZERO numerals anywhere on the card.",
   "portrait_suffix": "Clean close-up 1:1 head-and-shoulders studio macro portrait of this exact handcrafted 3D Japanese papercraft figurine (matching the reference character design faithfully), three-quarter heroic angle, smooth sculpted folded cotton paper planes and fine paper grain, soft warm sunlit golden key light, framed cleanly against a soft luminous pastel-parchment and champagne-gold circular halo gradient backdrop, ZERO ink outlines, ZERO text, ZERO UI borders.",
   "icon_suffix": "Clean centered 1:1 museum-grade alchemical emblem medallion crafted from thin layered 3D sculpted dyed cotton paper and brushed champagne-gold foil filigree mounted on a smooth warm deep-Prussian slate circular matte paper badge, crisp studio daylight with subtle delicate relief shadow, luminous vivid jewel-tone elemental accent, ultra-readable silhouette at small icon size, ZERO ink outlines, ZERO text, ZERO letters.",
+  "material_suffix": "Strict straight-down 90-degree flat-lay orthographic seamless tileable surface texture filling 100% of the frame edge-to-edge with completely even diffuse shadowless daylight (ZERO perspective distortion, ZERO vignette, ZERO directional cast shadows, ZERO objects, ZERO borders, ZERO frames, ZERO text). Fine tactile handcrafted Japanese Tant cotton paper micro-fiber detail suitable for 3D PBR material tiling.",
   "assets": [
     {
       "id": "anchor_heroes",
@@ -519,6 +520,83 @@
       "aspect_ratio": "1:1",
       "target_height_px": 128,
       "prompt": "A miniature brass-bound walnut oil flask spilling a glossy shimmering warm-amber droplet ringed by a tiny orange ember spark."
+    },
+    {
+      "id": "mat_stone_temperate",
+      "group": "materials",
+      "visual_key": "mat.stone_temperate",
+      "kind": "material",
+      "aspect_ratio": "1:1",
+      "target_height_px": 512,
+      "gen_normal": true,
+      "gen_emission": false,
+      "prompt": "Handcrafted warm sunlit ivory-limestone Japanese Tant dyed cotton paper craft board surface: delicate cold-press cotton fibers, soft creamy travertine stone warmth (#E4DBC8), subtle embossed natural paper pores and faint hairline warm sandstone mineral veining, artisan architectural miniature feel."
+    },
+    {
+      "id": "mat_stone_arid",
+      "group": "materials",
+      "visual_key": "mat.stone_arid",
+      "kind": "material",
+      "aspect_ratio": "1:1",
+      "target_height_px": 512,
+      "gen_normal": true,
+      "gen_emission": false,
+      "prompt": "Sun-baked Mediterranean terracotta and warm golden-ochre sandstone Japanese Tant cotton paper craft surface (#D49C72): rich handmade fibrous paper grain, subtle warm burnt-sienna mineral flecks and finely pressed sandstone strata, luminous sunlit desert craft aesthetic."
+    },
+    {
+      "id": "mat_stone_frost",
+      "group": "materials",
+      "visual_key": "mat.stone_frost",
+      "kind": "material",
+      "aspect_ratio": "1:1",
+      "target_height_px": 512,
+      "gen_normal": true,
+      "gen_emission": false,
+      "prompt": "Alpine glacial silver-ivory and pale celadon-blue Japanese Washi cotton paper craft stone surface (#D2E2EE): delicate translucent frosted paper fibers, faint crystalline silver-blue ice mineral veins, serene sunlit Frieren winter sanctuary aesthetic."
+    },
+    {
+      "id": "mat_wood_craft",
+      "group": "materials",
+      "visual_key": "mat.wood_craft",
+      "kind": "material",
+      "aspect_ratio": "1:1",
+      "target_height_px": 512,
+      "gen_normal": true,
+      "gen_emission": false,
+      "prompt": "Handcrafted warm honey-cedar and satin walnut wood-grain Japanese craft cardstock surface (#A8764C): fine parallel carved wood fibers, warm golden amber wood pores, subtle craftsman plank seam joinery, refined miniature architectural model feel."
+    },
+    {
+      "id": "mat_metal_brass",
+      "group": "materials",
+      "visual_key": "mat.metal_brass",
+      "kind": "material",
+      "aspect_ratio": "1:1",
+      "target_height_px": 512,
+      "gen_normal": true,
+      "gen_emission": false,
+      "prompt": "Engraved brushed Prussian-slate steel and inlaid antique champagne-gold filigree astrolabe conductor plate (#586C80 with fine #D6B46A geometric brass lines): fine satin brushed metallic sheen, delicate recessed geometric celestial grid lines, luxury miniature diorama metalwork."
+    },
+    {
+      "id": "mat_desk_atelier",
+      "group": "materials",
+      "visual_key": "mat.desk_atelier",
+      "kind": "material",
+      "aspect_ratio": "1:1",
+      "target_height_px": 512,
+      "gen_normal": true,
+      "gen_emission": false,
+      "prompt": "Sunlit European-Japanese artisan cartographer workshop table crafted from warm satin honey-oak wood (#C4A47C): smooth fine natural oak wood grain with delicate subtle golden-tan wood rings and warm natural craftsman oil polish, clean serene unobstructed desk background."
+    },
+    {
+      "id": "mat_water_vellum",
+      "group": "materials",
+      "visual_key": "mat.water_vellum",
+      "kind": "material",
+      "aspect_ratio": "1:1",
+      "target_height_px": 512,
+      "gen_normal": true,
+      "gen_emission": false,
+      "prompt": "Handcrafted layered translucent Japanese cerulean-turquoise dyed Washi paper water texture (#2488B8 to #68D4EA): graceful soft flowing concentric ripple currents, delicate pale aqua sunlit caustic highlights and subtle handmade paper fiber translucency."
     }
   ]
 }

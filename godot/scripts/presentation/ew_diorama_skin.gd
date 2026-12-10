@@ -8,7 +8,7 @@ extends EWBoardSkin
 
 const SHADER_POST := preload("res://shaders/diorama_post_2d.gdshader")
 
-var viewport_container: SubViewportContainer = null
+var viewport_rect: TextureRect = null
 var subviewport: SubViewport = null
 var stage: EWDioramaStage = null
 var _post_mat: ShaderMaterial = null
@@ -31,45 +31,67 @@ func attach_to_view(board_view: Control) -> void:
 		# In GPU-less headless CI, run pure-math projection with zero SubViewport GPU overhead!
 		return
 
-	viewport_container = SubViewportContainer.new()
-	viewport_container.name = "DioramaViewportContainer"
-	viewport_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	viewport_container.stretch = true
-	viewport_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_post_mat = ShaderMaterial.new()
-	_post_mat.shader = SHADER_POST
-	_post_mat.set_shader_parameter("dof_strength", 0.45 if _dof_enabled else 0.0)
-	viewport_container.material = _post_mat
-
+	# Mount an independent high-resolution Retina/SSAA SubViewport displayed via TextureRect
+	# so macOS Retina 2x displays render at TRUE native physical pixels (zero 2x upscale blur!).
 	subviewport = SubViewport.new()
 	subviewport.name = "DioramaSubViewport"
 	subviewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	subviewport.msaa_3d = Viewport.MSAA_4X
+	subviewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	subviewport.anisotropic_filtering_level = Viewport.ANISOTROPY_16X
 	subviewport.use_taa = false
 	subviewport.own_world_3d = true
 	subviewport.handle_input_locally = false
-	viewport_container.add_child(subviewport)
 
 	stage = EWDioramaStage.new()
 	stage.name = "EWDioramaStage"
 	stage.set_parallax_enabled(_parallax_enabled)
 	subviewport.add_child(stage)
 
-	board_view.add_child(viewport_container)
-	board_view.move_child(viewport_container, 0)
+	viewport_rect = TextureRect.new()
+	viewport_rect.name = "DioramaViewportRect"
+	viewport_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	viewport_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	viewport_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	viewport_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	viewport_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_post_mat = ShaderMaterial.new()
+	_post_mat.shader = SHADER_POST
+	_post_mat.set_shader_parameter("dof_strength", 0.0)
+	viewport_rect.material = _post_mat
+	viewport_rect.add_child(subviewport)
+
+	board_view.add_child(viewport_rect)
+	board_view.move_child(viewport_rect, 0)
+	_sync_subviewport_resolution()
+	viewport_rect.texture = subviewport.get_texture()
 
 
 func detach_from_view(_board_view: Control) -> void:
-	if is_instance_valid(viewport_container):
-		var p := viewport_container.get_parent()
+	if is_instance_valid(viewport_rect):
+		var p := viewport_rect.get_parent()
 		if p != null:
-			p.remove_child(viewport_container)
-		viewport_container.queue_free()
-	viewport_container = null
+			p.remove_child(viewport_rect)
+		viewport_rect.queue_free()
+	viewport_rect = null
 	subviewport = null
 	stage = null
 	_post_mat = null
 	_host_view = null
+
+
+func _sync_subviewport_resolution() -> void:
+	if subviewport == null:
+		return
+	var dpi_scale := 1.0
+	if DisplayServer.get_name() != "headless":
+		dpi_scale = clampf(DisplayServer.screen_get_scale(), 1.0, 2.0)
+	# Always render at >=1.5x SSAA (and full 2.0x physical Retina pixels on macOS HiDPI!)
+	var ss := maxf(dpi_scale, 1.5)
+	var tw := clampi(int(round(_view_size.x * ss)), 640, 3200)
+	var th := clampi(int(round(_view_size.y * ss)), 360, 1800)
+	if subviewport.size.x != tw or subviewport.size.y != th:
+		subviewport.size = Vector2i(tw, th)
 
 
 func set_safe_rect(rect: Rect2) -> void:
@@ -81,10 +103,9 @@ func set_safe_rect(rect: Rect2) -> void:
 func set_visual_options(dof_enabled: bool, parallax_enabled: bool) -> void:
 	_dof_enabled = dof_enabled
 	_parallax_enabled = parallax_enabled
-	if _post_mat != null:
-		_post_mat.set_shader_parameter("dof_strength", 0.45 if _dof_enabled else 0.0)
 	if stage != null:
 		stage.set_parallax_enabled(_parallax_enabled)
+		stage.set_dof_enabled(_dof_enabled)
 
 
 func update_hover_pointer(local_px: Vector2) -> void:
@@ -111,6 +132,7 @@ func tick_visuals(
 	_last_state = frame.state
 	if frame.view_size.x > 10.0 and frame.view_size.y > 10.0:
 		_view_size = frame.view_size
+	_sync_subviewport_resolution()
 	if stage != null:
 		stage.set_viewport_metrics(_view_size, _safe_rect)
 		stage.sync_frame(delta, frame, pack, fx)

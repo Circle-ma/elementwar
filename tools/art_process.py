@@ -389,6 +389,65 @@ def extract_circular_coin_icon(img: Image.Image, target_sz: int) -> Image.Image:
     return sq
 
 
+def make_seamless_tile(img: Image.Image, target_sz: int) -> Image.Image:
+    """Normalizes lighting flatly and applies periodic half-shift crossfade for 100% seamless PBR tiling."""
+    im = img.convert("RGB").resize((target_sz, target_sz), Image.Resampling.LANCZOS)
+    arr = np.asarray(im, dtype=np.float32) / 255.0
+
+    # Flatten any low-frequency studio lighting falloff so large tiled surfaces stay completely even
+    low_freq = np.stack([ndimage.gaussian_filter(arr[:, :, c], sigma=target_sz * 0.14, mode="reflect") for c in range(3)], axis=2)
+    mean_col = np.mean(arr, axis=(0, 1), keepdims=True)
+    arr = np.clip(arr - (low_freq - mean_col) * 0.72, 0.0, 1.0)
+
+    # Periodic offset blend: blend original with half-shifted copy using smooth diamond center mask
+    h, w, _ = arr.shape
+    shifted = np.roll(np.roll(arr, h // 2, axis=0), w // 2, axis=1)
+    y = np.abs(np.linspace(-1.0, 1.0, h, dtype=np.float32))
+    x = np.abs(np.linspace(-1.0, 1.0, w, dtype=np.float32))
+    # Smooth weight = 1 in center, 0 on edges -> eliminates every single seam cleanly
+    wy = 0.5 * (1.0 + np.cos(np.pi * np.clip((y - 0.58) / 0.42, 0.0, 1.0)))
+    wx = 0.5 * (1.0 + np.cos(np.pi * np.clip((x - 0.58) / 0.42, 0.0, 1.0)))
+    mask = (wy[:, None] * wx[None, :])[:, :, None]
+    seamless = arr * mask + shifted * (1.0 - mask)
+    return Image.fromarray(np.clip(seamless * 255.0, 0, 255).astype(np.uint8), mode="RGB")
+
+
+def synthesize_tile_normal_map(rgb_img: Image.Image, strength: float = 2.6) -> Image.Image:
+    """Synthesizes a 100% seamlessly tileable tangent-space normal map (periodic wrap Sobel)."""
+    arr = np.asarray(rgb_img.convert("RGB"), dtype=np.float32) / 255.0
+    lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    fine = ndimage.gaussian_filter(lum, sigma=0.75, mode="wrap")
+    mid = ndimage.gaussian_filter(lum, sigma=2.2, mode="wrap")
+    height = fine * 0.62 + mid * 0.38
+    gx = ndimage.sobel(height, axis=1, mode="wrap") * strength
+    gy = ndimage.sobel(height, axis=0, mode="wrap") * strength
+    nx = -gx
+    ny = -gy
+    nz = np.ones_like(nx)
+    norm = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
+    nx, ny, nz = nx / norm, ny / norm, nz / norm
+    out = np.dstack([
+        np.clip((nx * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8),
+        np.clip((ny * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8),
+        np.clip((nz * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8),
+    ])
+    return Image.fromarray(out, mode="RGB")
+
+
+def enforce_godot_mipmap_imports() -> int:
+    """Ensures every Godot .png.import under assets/papercraft generates crisp mipmaps (zero mosaic!)."""
+    updated = 0
+    for imp_p in sorted(OUT_ROOT.rglob("*.png.import")):
+        txt = imp_p.read_text(encoding="utf-8", errors="ignore")
+        new_txt = txt.replace("mipmaps/generate=false", "mipmaps/generate=true")
+        if imp_p.name.endswith("_n.png.import"):
+            new_txt = new_txt.replace("compress/normal_map=0", "compress/normal_map=1")
+        if new_txt != txt:
+            imp_p.write_text(new_txt, encoding="utf-8")
+            updated += 1
+    return updated
+
+
 def find_raw_for_asset(asset: dict) -> Path | None:
     if asset.get("output_rel"):
         p = ROOT / asset["output_rel"]
@@ -455,6 +514,7 @@ def process_asset(asset: dict) -> dict | None:
         "tarot": "relics",
         "portrait": "portraits",
         "icon": "icons",
+        "material": "materials",
     }.get(kind, "misc")
     out_dir = OUT_ROOT / sub_dir
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -465,13 +525,20 @@ def process_asset(asset: dict) -> dict | None:
     foot_uv = [0.5, 0.98]
 
     if kind == "unit":
+        # Export crisp Retina-ready resolution (1.5x up to 960px from 1024px studio captures!)
+        hi_h = min(960, int(round(target_h * 1.5)))
         matted = chroma_matte_and_despill(raw_img, str(asset.get("chroma_hex", "#48B870")))
-        final_img, foot_uv = crop_align_normalize(matted, target_h)
+        final_img, foot_uv = crop_align_normalize(matted, hi_h)
         final_img.save(albedo_path, optimize=True)
         if asset.get("gen_normal", True):
             synthesize_normal_map(final_img).save(normal_path, optimize=True)
         if asset.get("gen_emission", True):
             synthesize_emission_mask(final_img, "unit").save(emission_path, optimize=True)
+    elif kind == "material":
+        tile = make_seamless_tile(raw_img, target_h)
+        tile.save(albedo_path, optimize=True)
+        if asset.get("gen_normal", True):
+            synthesize_tile_normal_map(tile).save(normal_path, optimize=True)
     elif kind == "tarot":
         # Auto-trim outer table margin cleanly to the ivory card border, then preserve crisp 2:3 card
         trimmed = trim_tarot_card(raw_img)
@@ -529,7 +596,10 @@ def rebuild_pack_manifest(manifest: dict, processed_now: dict[str, dict]) -> Pat
         facing = str(asset.get("facing", "front"))
         rec = processed_now.get(aid)
         if rec is None:
-            sub_dir = {"unit": "units", "tarot": "relics", "portrait": "portraits", "icon": "icons"}.get(asset.get("kind", "unit"), "misc")
+            sub_dir = {
+                "unit": "units", "tarot": "relics", "portrait": "portraits",
+                "icon": "icons", "material": "materials",
+            }.get(asset.get("kind", "unit"), "misc")
             ap = OUT_ROOT / sub_dir / f"{aid}.png"
             if not ap.exists():
                 continue
@@ -628,6 +698,7 @@ def main() -> int:
                 print(f"[PROC] {rec['id']:32s} -> {rec['texture']} foot={rec['foot_uv']}")
 
     pack_path = rebuild_pack_manifest(manifest, processed_now)
+    mip_fixed = enforce_godot_mipmap_imports()
     qa_sheets = []
     for grp, items in sorted(sheets_by_group.items()):
         sp = QA_DIR / f"contact_sheet_{grp}.png"
@@ -642,7 +713,7 @@ def main() -> int:
             "qa_sheets": qa_sheets,
         }, ensure_ascii=False, indent=2))
     else:
-        print(f"Updated {pack_path.relative_to(ROOT)} ({len(processed_now)} assets processed, {len(qa_sheets)} QA sheets)")
+        print(f"Updated {pack_path.relative_to(ROOT)} ({len(processed_now)} assets processed, {len(qa_sheets)} QA sheets, {mip_fixed} mipmap imports enabled)")
     return 0
 
 
