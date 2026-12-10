@@ -1,0 +1,66 @@
+# ELEMENT WARS v5 — Art Direction Bible
+## 〈高彩日光 × 流暢真·3D 日本立體紙雕 × 浮雕燙金塔羅〉
+
+> Single source of truth governing every procedural 3D shader, lighting rig, UI token, and AI-generated asset (`gemini-nano-banana-3`).
+
+---
+
+## 1. Core Aesthetic Pillars
+
+1. **Medium — Smooth Sculpted 3D Japanese Papercraft (ペーパークラフト)**
+   - Crafted from fine embossed dyed Japanese cotton paper (`Tant` / `washi` cardstock), curved/pleated layered garments, crisp laser-cut matte champagne-gold foil inlays, and backlit translucent colored vellum/stained-glass magic.
+   - **Strictly Forbidden**: 2D flat cutout standees, white die-cut sticker borders, black ink comic outlines, heavy comic hatching, Western comic anatomy, cheap glossy plastic anime CGI, fanservice/chibi moe proportions, and dark gothic gloom.
+2. **Atmosphere — Radiant Sunlit Miniature Diorama**
+   - Airy, warm, poetic Japanese fantasy palette inspired by *Frieren: Beyond Journey's End* and *Fantasian* handcrafted miniatures, lifted with crisp jewel-toned elemental vibrancy.
+   - Shadows are **transparent cool sky-blue / dusty lavender** — NEVER muddy or pitch black.
+3. **Proportions & Character Dignity**
+   - Sleek, heroic, dignified **~4.2-head-tall Japanese JRPG figurine** proportions (inspired by Akihiko Yoshida / *Bravely Default* / *Frieren*). Calm, composed, cool silhouettes; expressive folded cloaks, helms, hoods, scarves, and alchemical gear.
+4. **Camera & Studio Lighting Lock (Critical for 2.5D/3D Seam-Free Integration)**
+   - **Camera**: Elevated `38°` isometric three-quarter angle, low telephoto perspective (zero fisheye distortion).
+   - **Key Light**: Soft warm golden-white studio sunlight from **upper-left `45°`**, casting clean gentle bounce light; soft cool sky-blue fill from right.
+   - **Plinth Rule**: Production character/enemy sprites are generated **bare-footed / standing cleanly on the seamless chroma backdrop WITHOUT any pedestal** — Godot mounts every unit onto an identical real 3D octagonal brushed-brass plinth with true directional shadow.
+
+---
+
+## 2. Three Active Biome Color Scripts
+
+| Biome / Stage | Sun / Key Light | Sky Fill / Shadow Tint | Cardstock Stone | Wood / Accent | Ambient Particle |
+|---|---|---|---|---|---|
+| **TEMPERATE** (`蓄水迴廊`) | `#FFF1D6` Warm Afternoon | `#6E7FA3` Clear Sky-Lavender | `#EFE7D5` Warm Limestone + `#6BA368` Moss | `#A8744A` Carved Oak + `#D8B66E` Champagne Brass | Floating Golden Dust Motes |
+| **ARID** (`煉油斷橋` / `深淵磁爐`) | `#FFD194` Golden Hour Sunset | `#756E8E` Dusk Periwinkle | `#E8BA88` Sunlit Ochre Sandstone | `#7A4E34` Burnt Walnut + `#44586E` Slate Bronze | Slow Rising Warm Gold Embers |
+| **FROST** (`風嘯祭壇`) | `#EFF7FF` Crisp Morning Sun | `#7D93B8` Glacial Iris-Blue | `#EEF4FA` Cotton Snow-White + `#94A9C7` Frost Slate | `#8B6D52` Frosted Cedar + `#D5C79B` Cool Champagne | Gentle Drifting Paper Snowflakes |
+
+---
+
+## 3. Fixed Functional Elemental & Tactical Palette (Constant Across All Biomes)
+
+| Domain | Primary Hex | Highlight / Core | 3D Papercraft Material Language |
+|---|---|---|---|
+| **HEAT / BLAZE** | `#FF5A1F` Tangerine | `#FFF0A0` Sunlit Gold | Multi-layer curled translucent vellum flames + warm orange local light |
+| **FROST / ICE** | `#32E6FF` Glass Aqua | `#ECFDFF` Frost White | Faceted translucent origami crystal planes + delicate gold fold seams |
+| **SPARK / OVERLOAD** | `#FFE338` Electric Gold | `#A278FF` Periwinkle Violet | Sharp layered vellum lightning arcs + sparkling ground inlays |
+| **BLIGHT / ACID** | `#3CE86B` Vivid Emerald | `#C8FFCF` Acid Glow | Glossy luminous jade resin puddle + rising emerald droplets |
+| **GUST / WIND** | `#68F0C4` Mint Teal | `#E8FFF8` Airy Mist | Flowing curled translucent paper wind ribbons |
+| **MAGNET / METAL** | `#4492FF` Cobalt Cyan | `#D8ECFF` Arc Silver | Hovering geometric brass-and-cyan concentric halo rings |
+| **WATER / VAPOR** | `#22B2DF` Cerulean | `#B4F4FF` Translucent Foam | Contour-stacked layered turquoise paper water / airy white-aqua vellum mist |
+| **OIL / WAX / SMOKE** | `#7A4624` Iridescent Oil | `#D6883E` Amber Ember | Glossy dark amber film / matte wax seal / hollow charcoal-rimmed vellum smoke |
+| **ENEMY TELEGRAPH / RIFT** | `#F52E66` Coral Magenta | `#FFB8CC` Rose Pulse | Crisp inlaid floor chevrons & vertical rift sigil (distinct from orange fire!) |
+
+---
+
+## 4. Unit Scale Hierarchy & Complementary Chroma Backdrops
+
+To guarantee clean zero-halo matting (never eating teal cloaks or green wind ribbons), every generated unit uses a **complementary matte chroma backdrop**:
+
+| Asset Group | Chroma Backdrop | Target World Height (Tiles) |
+|---|---|---|
+| Blue / Gold / White / Red-Gold Units (`Kael`, `Iron Knight`, `Arsonist`, `Timber Warden`, `Oil Barrel`, `Metal Husk`) | Matte Pastel Green `#48B870` | Hero `1.00–1.08`, Heavy `1.16`, Light `0.95` |
+| Teal / Mint / Cyan / White-Silver Units (`Vela`, `Sol`, `Sniper`, `Gale Priest`, `Storm Hound`, `Boss Furnace`, `Water Tank`, `Iron Pillar`) | Matte Warm Magenta `#D84898` | Vela/Sol `1.00`, Hound `0.74`, Boss `1.88` |
+
+---
+
+## 5. UI Design System — Dual Theme Contract
+
+- **Default (`ATELIER_LIGHT` — 暖象牙精裝手帳)**：Translucent warm ivory cotton paper panels (`#F6F0E3` @ 92%), deep Prussian-slate ink (`#1E2A3A`), fine matte champagne-gold borders (`#C9A45A`), WCAG AA ≥ 4.5:1 semantic ink tokens (`EWTheme.bb()`).
+- **Sealed Artifact Relics (`relic.*`)**: Tall `2:3` **thin 3D bas-relief papercraft × embossed champagne-gold Tarot cards** — symmetric top (luminous Blessing) vs bottom (deep Prussian-indigo Curse), zero text, paired with hover tilt foil-glint shader (`foil_tarot_2d.gdshader`).
+- **Tactical Blueprint (`BLUEPRINT_DARK`, Toggle `[V]`)**: Preserves original high-contrast obsidian dark theme & `EWSchematicSkin` with zero data loss.

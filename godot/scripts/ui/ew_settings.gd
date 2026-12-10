@@ -26,6 +26,11 @@ const ANIM_SPEED_OPTIONS: Array[Dictionary] = [
 	{"value": 3.5, "label": "3.5× (極速結算)"},
 ]
 
+const SKIN_OPTIONS: Array[Dictionary] = [
+	{"id": "diorama_3d", "label": "3D 日光立體紙雕劇場 [V]"},
+	{"id": "schematic_2d", "label": "2D 戰術藍圖視圖 [V]"},
+]
+
 var fullscreen: bool = false
 var stretch_aspect: String = "expand"
 var ui_scale: float = 1.0
@@ -34,6 +39,9 @@ var audio_volume: float = 0.75
 var anim_speed: float = 1.0
 var screen_shake: bool = true
 var locale: String = "zh_TW"
+var board_skin: String = "diorama_3d"
+var post_fx_dof: bool = true
+var camera_parallax: bool = true
 
 # Settings Modal UI Refs
 var backdrop: ColorRect
@@ -42,6 +50,9 @@ var _chk_fullscreen: CheckButton
 var _opt_aspect: OptionButton
 var _opt_scale: OptionButton
 var _opt_locale: OptionButton
+var _opt_skin: OptionButton
+var _chk_dof: CheckButton
+var _chk_parallax: CheckButton
 var _chk_mute: CheckButton
 var _slider_vol: HSlider
 var _lbl_vol_val: Label
@@ -64,6 +75,10 @@ func load_from_disk() -> void:
 	screen_shake = bool(cfg.get_value("gameplay", "screen_shake", true))
 	var loc := String(cfg.get_value("gameplay", "locale", "zh_TW"))
 	locale = loc if loc in EWLocale.SUPPORTED_LOCALES else "zh_TW"
+	var sk := String(cfg.get_value("display", "board_skin", "diorama_3d"))
+	board_skin = sk if sk in ["diorama_3d", "schematic_2d"] else "diorama_3d"
+	post_fx_dof = bool(cfg.get_value("display", "post_fx_dof", true))
+	camera_parallax = bool(cfg.get_value("display", "camera_parallax", true))
 
 
 func save_to_disk() -> void:
@@ -73,6 +88,9 @@ func save_to_disk() -> void:
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "stretch_aspect", stretch_aspect)
 	cfg.set_value("display", "ui_scale", ui_scale)
+	cfg.set_value("display", "board_skin", board_skin)
+	cfg.set_value("display", "post_fx_dof", post_fx_dof)
+	cfg.set_value("display", "camera_parallax", camera_parallax)
 	cfg.set_value("audio", "muted", audio_muted)
 	cfg.set_value("audio", "volume", audio_volume)
 	cfg.set_value("gameplay", "anim_speed", anim_speed)
@@ -90,6 +108,9 @@ func reset_defaults() -> void:
 	anim_speed = 1.0
 	screen_shake = true
 	locale = "zh_TW"
+	board_skin = "diorama_3d"
+	post_fx_dof = true
+	camera_parallax = true
 	save_to_disk()
 	_sync_modal_controls()
 	settings_changed.emit()
@@ -102,6 +123,7 @@ func apply_to_runtime(host: Node, audio_node: Node, board: BoardView) -> void:
 		audio_node.set("master_volume", audio_volume)
 	if board != null:
 		board.shake_enabled = screen_shake
+		board.set_visual_options(post_fx_dof, camera_parallax)
 
 	var win: Window = host.get_window() if host != null and host.is_inside_tree() else null
 	if win != null:
@@ -143,7 +165,7 @@ func build_modal(parent: Control) -> void:
 	var title := Label.new()
 	title.text = "⚙ 系統與顯示設定"
 	title.theme_type_variation = &"LabelSubheading"
-	title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	EWTheme.bind_color(title, "cyan")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
 
@@ -153,7 +175,7 @@ func build_modal(parent: Control) -> void:
 	hdr.add_child(btn_close)
 
 	v.add_child(HSeparator.new())
-	v.add_child(EWTheme.make_section_label("顯示與比例 (即時生效)", EWTheme.COLOR_ACCENT_GOLD))
+	v.add_child(EWTheme.make_section_label("顯示與比例 (即時生效)", "gold"))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -214,8 +236,44 @@ func build_modal(parent: Control) -> void:
 	)
 	grid.add_child(_opt_locale)
 
+	grid.add_child(_row_label("棋盤美術表現 [V]"))
+	_opt_skin = OptionButton.new()
+	EWTheme.configure_bounded_option(_opt_skin, 240.0)
+	_opt_skin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for sk_opt in SKIN_OPTIONS:
+		_opt_skin.add_item(String(sk_opt["label"]))
+	_opt_skin.item_selected.connect(func(idx: int) -> void:
+		if _syncing or idx < 0 or idx >= SKIN_OPTIONS.size():
+			return
+		board_skin = String(SKIN_OPTIONS[idx]["id"])
+		_commit_change()
+	)
+	grid.add_child(_opt_skin)
+
+	grid.add_child(_row_label("微縮景深柔焦"))
+	_chk_dof = CheckButton.new()
+	_chk_dof.text = "啟用 Tilt-Shift 景深"
+	_chk_dof.toggled.connect(func(on: bool) -> void:
+		if _syncing:
+			return
+		post_fx_dof = on
+		_commit_change()
+	)
+	grid.add_child(_chk_dof)
+
+	grid.add_child(_row_label("微縮鏡頭視差"))
+	_chk_parallax = CheckButton.new()
+	_chk_parallax.text = "滑鼠微視差運鏡"
+	_chk_parallax.toggled.connect(func(on: bool) -> void:
+		if _syncing:
+			return
+		camera_parallax = on
+		_commit_change()
+	)
+	grid.add_child(_chk_parallax)
+
 	v.add_child(HSeparator.new())
-	v.add_child(EWTheme.make_section_label("音效與演出節奏", EWTheme.COLOR_ACCENT_GOLD))
+	v.add_child(EWTheme.make_section_label("音效與演出節奏", "gold"))
 
 	var grid2 := GridContainer.new()
 	grid2.columns = 2
@@ -305,7 +363,7 @@ func _row_label(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.custom_minimum_size = Vector2(150, 0)
-	l.add_theme_color_override("font_color", EWTheme.COLOR_TEXT)
+	EWTheme.bind_color(l, "text")
 	return l
 
 
@@ -348,6 +406,15 @@ func _sync_modal_controls() -> void:
 			if String(EWLocale.LOCALE_LABELS[i]["id"]) == locale:
 				_opt_locale.select(i)
 				break
+	if _opt_skin != null:
+		for i in range(SKIN_OPTIONS.size()):
+			if String(SKIN_OPTIONS[i]["id"]) == board_skin:
+				_opt_skin.select(i)
+				break
+	if _chk_dof != null:
+		_chk_dof.button_pressed = post_fx_dof
+	if _chk_parallax != null:
+		_chk_parallax.button_pressed = camera_parallax
 	_syncing = false
 
 

@@ -307,6 +307,7 @@ func play_timeline(
 					if sc != "":
 						var bcol := Color(0.58, 0.92, 1.0) if et == "SHATTER" else Color(1.0, 0.38, 0.34)
 						ghost_bodies.append({
+							"coord": dp,
 							"pos_px": dp_px,
 							"short_code": sc,
 							"faction": int(ev.get("faction", EWTypes.Faction.ENEMY)),
@@ -444,6 +445,8 @@ func add_floater(coord: Vector2i, center_px: Vector2, text: String, col: Color, 
 	tile_slots[coord] = slot + 1
 	var y_stack := -10.0 - float(slot) * 18.0
 	floaters.append({
+		"coord": coord,
+		"slot": slot,
 		"pos_px": center_px + Vector2(0.0, y_stack),
 		"text": text,
 		"color": col,

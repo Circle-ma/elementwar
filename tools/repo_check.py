@@ -51,6 +51,12 @@ NON_CORE_CLASSES = [
     "EWPresentationFrame",
     "EWBoardSkin",
     "EWSchematicSkin",
+    "EWDioramaSkin",
+    "EWDioramaStage",
+    "EWDioramaTerrainBuilder",
+    "EWDioramaUnitRig",
+    "EWDioramaFX3D",
+    "EWDioramaOverlay2D",
     "EWTheme",
     "EWSettings",
     "TutorialUI",
@@ -92,6 +98,12 @@ SERVICES_FORBIDDEN_CLASSES = [
     "EWPresentationFrame",
     "EWBoardSkin",
     "EWSchematicSkin",
+    "EWDioramaSkin",
+    "EWDioramaStage",
+    "EWDioramaTerrainBuilder",
+    "EWDioramaUnitRig",
+    "EWDioramaFX3D",
+    "EWDioramaOverlay2D",
     "EWTheme",
     "EWSettings",
     "TutorialUI",
@@ -455,6 +467,75 @@ def check_custom_levels() -> list[str]:
     return errors
 
 
+def check_art_integrity() -> list[str]:
+    errors: list[str] = []
+    manifest_p = ROOT / "art" / "manifest.json"
+    if manifest_p.exists():
+        try:
+            mdoc = json.loads(manifest_p.read_text(encoding="utf-8"))
+            if not isinstance(mdoc, dict) or not isinstance(mdoc.get("assets"), list):
+                errors.append("Art: art/manifest.json must contain top-level 'assets' array")
+            else:
+                seen_ids: set[str] = set()
+                for item in mdoc["assets"]:
+                    aid = str(item.get("id", ""))
+                    if not aid:
+                        errors.append("Art: manifest entry missing 'id'")
+                    elif aid in seen_ids:
+                        errors.append(f"Art: duplicate asset id '{aid}' in art/manifest.json")
+                    seen_ids.add(aid)
+        except Exception as exc:
+            errors.append(f"Art: art/manifest.json parse error: {exc}")
+
+    pack_p = GODOT_DIR / "assets" / "papercraft" / "pack_manifest.json"
+    if pack_p.exists():
+        try:
+            pdoc = json.loads(pack_p.read_text(encoding="utf-8"))
+            entries = pdoc.get("entries", {})
+            if not isinstance(entries, dict):
+                errors.append("Art: pack_manifest.json 'entries' must be an object")
+            else:
+                for vk, ent in entries.items():
+                    if not isinstance(ent, dict):
+                        continue
+                    for fk in ("texture", "normal", "emission", "back_texture", "back_normal", "back_emission"):
+                        rp = str(ent.get(fk, ""))
+                        if not rp:
+                            continue
+                        if not rp.startswith("res://"):
+                            errors.append(f"Art: {vk}.{fk} must start with res:// ({rp})")
+                            continue
+                        fs_p = GODOT_DIR / rp[6:]
+                        if not fs_p.exists():
+                            errors.append(f"Art: Missing asset referenced by pack_manifest {vk}.{fk}: {rp}")
+                        elif fs_p.stat().st_size > 2_000_000:
+                            errors.append(
+                                f"Art: Oversized runtime texture ({fs_p.stat().st_size} bytes > 2MB): {fs_p.relative_to(ROOT)}"
+                            )
+        except Exception as exc:
+            errors.append(f"Art: pack_manifest.json parse error: {exc}")
+    return errors
+
+
+def check_shader_hygiene() -> list[str]:
+    errors: list[str] = []
+    sh_dir = GODOT_DIR / "shaders"
+    if not sh_dir.exists():
+        return errors
+    valid_types = {"spatial", "canvas_item", "particles", "sky", "fog"}
+    for sp in sorted(sh_dir.glob("*.gdshader")):
+        text = sp.read_text(encoding="utf-8", errors="replace")
+        if not text.strip():
+            errors.append(f"Shader: Empty shader file {sp.relative_to(ROOT)}")
+            continue
+        m = re.search(r"^\s*shader_type\s+([a-z_]+)\s*;", text, re.MULTILINE)
+        if not m or m.group(1) not in valid_types:
+            errors.append(f"Shader: Missing or invalid shader_type in {sp.relative_to(ROOT)}")
+        if HARDCODED_HOME_RE.search(text):
+            errors.append(f"Shader: Hardcoded home path in {sp.relative_to(ROOT)}")
+    return errors
+
+
 def main() -> int:
     as_json = "--json" in sys.argv[1:]
     checks = {
@@ -472,6 +553,8 @@ def main() -> int:
         "stale_terms": check_stale_terms(),
         "builtin_levels": check_builtin_levels(),
         "custom_levels": check_custom_levels(),
+        "art_integrity": check_art_integrity(),
+        "shader_hygiene": check_shader_hygiene(),
     }
     all_errors = [e for errs in checks.values() for e in errs]
     ok = len(all_errors) == 0

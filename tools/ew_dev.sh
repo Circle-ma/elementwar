@@ -31,7 +31,8 @@ require_godot() {
     exit 1
   fi
   local cache="$GODOT_DIR/.godot/global_script_class_cache.cfg"
-  if [[ ! -f "$cache" ]] || find "$GODOT_DIR/scripts" "$GODOT_DIR/tests" -name "*.gd" -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
+  if [[ ! -f "$cache" ]] || find "$GODOT_DIR/scripts" "$GODOT_DIR/tests" "$GODOT_DIR/assets" "$GODOT_DIR/shaders" \
+    \( -name "*.gd" -o -name "*.png" -o -name "*.jpg" -o -name "*.gdshader" \) -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
     "$GODOT_BIN" --headless --path "$GODOT_DIR" --import >/dev/null 2>&1 || true
   fi
 }
@@ -57,6 +58,7 @@ Commands:
   cli           Forward arguments to pure-JSON/ASCII headless AI Agent CLI (res://tests/agent_cli.gd)
   repl          Start persistent JSONL stdin/stdout headless Agent server (sub-2ms per request)
   snap          Capture visual PNG screenshot + pure-JSON UI layout & defect telemetry ([--level=...] [--size=WxH] [--out=png] [--headless-audit])
+  art           AI Asset-as-Code pipeline: art <status|gen|process|verify> [args...]
   install-hooks Install portable git pre-commit and pre-push verification hooks
   doctor        Run environment, repo_check & live godot-editor-mcp diagnostics [--json]
   mcp-probe     Run live end-to-end MCP JSON-RPC + Godot 4.7 Editor bridge handshake test (verifies all 20 EW tools)
@@ -98,24 +100,35 @@ run_snap() {
   require_godot
   local headless_only=1
   local size_val="1600x900"
+  local fwd_args=()
   local arg
   for arg in "$@"; do
     case "$arg" in
       --out=*)
         headless_only=0
+        local raw_out="${arg#--out=}"
+        if [[ "$raw_out" != /* && "$raw_out" != res://* && "$raw_out" != user://* ]]; then
+          raw_out="$PWD/$raw_out"
+        fi
+        fwd_args+=("--out=$raw_out")
         ;;
       --headless-audit)
         headless_only=1
+        fwd_args+=("$arg")
         ;;
       --size=*)
         size_val="${arg#--size=}"
+        fwd_args+=("$arg")
+        ;;
+      *)
+        fwd_args+=("$arg")
         ;;
     esac
   done
   if [[ "$headless_only" -eq 1 ]]; then
-    "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/ui_snapshot.gd -- "$@"
+    "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/ui_snapshot.gd -- "${fwd_args[@]}"
   else
-    "$GODOT_BIN" --no-header --audio-driver Dummy --windowed --resolution "$size_val" --path "$GODOT_DIR" -s res://tests/ui_snapshot.gd -- "$@"
+    "$GODOT_BIN" --no-header --audio-driver Dummy --windowed --resolution "$size_val" --path "$GODOT_DIR" -s res://tests/ui_snapshot.gd -- "${fwd_args[@]}"
   fi
 }
 
@@ -220,6 +233,35 @@ case "$cmd" in
     ;;
   snap)
     run_snap "$@"
+    ;;
+  art)
+    local_uv="${UV_BIN:-$(command -v uv 2>/dev/null || printf '%s' "$HOME/.local/bin/uv")}"
+    sub="${1:-status}"
+    shift || true
+    case "$sub" in
+      status)
+        "$local_uv" run --script "$ROOT_DIR/tools/art_gen.py" --status "$@"
+        ;;
+      gen)
+        "$local_uv" run --script "$ROOT_DIR/tools/art_gen.py" "$@"
+        ;;
+      process)
+        "$local_uv" run --script "$ROOT_DIR/tools/art_process.py" "$@"
+        ;;
+      verify)
+        python3 "$ROOT_DIR/tools/repo_check.py"
+        mkdir -p "$ROOT_DIR/art/qa/snaps"
+        run_snap --level=aqueduct_trial --size=1600x900 --out="$ROOT_DIR/art/qa/snaps/v_aqueduct.png"
+        run_snap --level=oil_bridge_ambush --size=1600x900 --out="$ROOT_DIR/art/qa/snaps/v_arid.png"
+        run_snap --level=gale_altar --size=1600x900 --out="$ROOT_DIR/art/qa/snaps/v_frost.png"
+        run_snap --level=boss_furnace --size=1600x900 --pulse-preview --out="$ROOT_DIR/art/qa/snaps/v_boss.png"
+        echo "Visual QA snapshots saved under art/qa/snaps/"
+        ;;
+      *)
+        echo "Usage: ./tools/ew_dev.sh art <status|gen|process|verify> [args...]" >&2
+        exit 1
+        ;;
+    esac
     ;;
   install-hooks)
     install_git_hooks

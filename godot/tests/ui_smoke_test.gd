@@ -425,6 +425,69 @@ func _run_all() -> void:
 	EWStorage.clear_active_run(smoke_save, true)
 	EWStorage.remove_file(smoke_rep)
 
+	# 12. 3D Papercraft Diorama, Shaders, Dual Theme, Isometric Picking & Tarot Draft Verification
+	var shader_paths: Array[String] = [
+		"res://shaders/paper_cardstock_3d.gdshader",
+		"res://shaders/papercraft_unit_3d.gdshader",
+		"res://shaders/paper_element_3d.gdshader",
+		"res://shaders/diorama_post_2d.gdshader",
+		"res://shaders/foil_tarot_2d.gdshader",
+	]
+	for sp_path in shader_paths:
+		var sh: Shader = load(sp_path) as Shader
+		_assert(sh != null, "Diorama: Shader loads cleanly (%s)" % sp_path)
+
+	ew_set.board_skin = "diorama_3d"
+	main.call("_on_settings_changed")
+	await process_frame
+	var h_pre_dio: int = main.state.compute_hash()
+	_assert(
+		bv.skin.get_skin_id() == "diorama_3d" and EWTheme.active_mode == EWTheme.Mode.ATELIER_LIGHT,
+		"Diorama: Default board_skin='diorama_3d' activates EWDioramaSkin + ATELIER_LIGHT theme"
+	)
+	_assert(
+		bv.visual_pack != null and bv.visual_pack.pack_id.begins_with("papercraft") and bv.visual_pack.get_loaded_count() >= 30,
+		"Diorama: Papercraft visual pack loaded %d textures (>=30)" % (bv.visual_pack.get_loaded_count() if bv.visual_pack != null else 0)
+	)
+	var light_gold_bb := EWTheme.hex("gold")
+	var dio_geom := bv.get_grid_geometry()
+	_assert(bool(dio_geom.get("valid", false)) and (dio_geom.get("tiles", {}) as Dictionary).has("3,4"),
+		"Diorama: EWDioramaSkin exposes valid 3D projected tile geometry")
+	var dio_dir := bv.skin.screen_delta_to_dir(Vector2i(3, 4), Vector2(60.0, 20.0))
+	_assert(dio_dir != EWTypes.Dir.NONE, "Diorama: Isometric screen_delta_to_dir maps drag vector to cardinal Dir")
+
+	main.call("toggle_visual_skin")
+	await process_frame
+	_assert(
+		bv.skin.get_skin_id() == "schematic_2d" and EWTheme.active_mode == EWTheme.Mode.BLUEPRINT_DARK,
+		"Diorama: [V] toggle switches cleanly to schematic_2d + BLUEPRINT_DARK"
+	)
+	var dark_gold_bb := EWTheme.hex("gold")
+	_assert(
+		light_gold_bb != dark_gold_bb,
+		"DualTheme: Semantic tokens adapt contrast (%s vs %s)" % [light_gold_bb, dark_gold_bb]
+	)
+	_assert_layout_fits(main, "compact_1280x720_schematic", 1280.0, 720.0)
+
+	main.call("toggle_visual_skin")
+	await process_frame
+	_assert(
+		bv.skin.get_skin_id() == "diorama_3d" and EWTheme.active_mode == EWTheme.Mode.ATELIER_LIGHT and main.state.compute_hash() == h_pre_dio,
+		"Diorama: Toggle back to diorama_3d restores ATELIER_LIGHT with zero simulation hash change"
+	)
+	_assert_layout_fits(main, "compact_1280x720_diorama", 1280.0, 720.0)
+
+	main.call("start_expedition")
+	await process_frame
+	main.state.game_status = "VICTORY"
+	main.call("_refresh_ui")
+	await process_frame
+	var draft_ui: CampaignDraftUI = main.get("campaign_draft_ui") as CampaignDraftUI
+	_assert(
+		draft_ui != null and draft_ui.is_visible() and draft_ui.relics_box.get_child_count() == 3 and draft_ui.visual_pack != null,
+		"TarotDraft: CampaignDraftUI opens with 3 papercraft Tarot cards & bound EWVisualPack"
+	)
+
 	main.queue_free()
 	await process_frame
 	await process_frame

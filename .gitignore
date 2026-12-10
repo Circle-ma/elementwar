@@ -23,3 +23,7 @@ __pycache__/
 !.env.example
 *.pem
 *.key
+
+# AI Art Factory raw outputs & transient QA sheets (keep art/art_bible.md, manifest.json & anchors/)
+art/raw/
+art/qa/

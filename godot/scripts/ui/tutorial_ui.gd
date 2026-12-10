@@ -71,13 +71,13 @@ func _build_coach_panel(parent: Control) -> void:
 
 	lbl_coach_title = Label.new()
 	lbl_coach_title.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
-	lbl_coach_title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_GOLD)
+	EWTheme.bind_color(lbl_coach_title, "gold")
 	EWTheme.configure_clipped_label(lbl_coach_title, true)
 	hdr.add_child(lbl_coach_title)
 
 	lbl_coach_dots = Label.new()
 	lbl_coach_dots.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	lbl_coach_dots.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
+	EWTheme.bind_color(lbl_coach_dots, "sky")
 	hdr.add_child(lbl_coach_dots)
 
 	var btn_list := Button.new()
@@ -106,20 +106,20 @@ func _build_coach_panel(parent: Control) -> void:
 	lbl_coach_instruction = Label.new()
 	EWTheme.configure_wrapped_label(lbl_coach_instruction)
 	lbl_coach_instruction.add_theme_font_size_override("font_size", EWTheme.FONT_TITLE)
-	lbl_coach_instruction.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
+	EWTheme.bind_color(lbl_coach_instruction, "text")
 	v.add_child(lbl_coach_instruction)
 
 	lbl_coach_why = Label.new()
 	EWTheme.configure_wrapped_label(lbl_coach_why)
 	lbl_coach_why.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
-	lbl_coach_why.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
+	EWTheme.bind_color(lbl_coach_why, "sky")
 	v.add_child(lbl_coach_why)
 
 	lbl_coach_stuck = Label.new()
 	lbl_coach_stuck.visible = false
 	EWTheme.configure_wrapped_label(lbl_coach_stuck)
 	lbl_coach_stuck.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	lbl_coach_stuck.add_theme_color_override("font_color", Color(1.0, 0.58, 0.36))
+	EWTheme.bind_color(lbl_coach_stuck, "amber")
 	v.add_child(lbl_coach_stuck)
 
 
@@ -170,7 +170,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	EWTheme.configure_wrapped_label(sub)
 	sub.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	sub.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SKY)
+	EWTheme.bind_color(sub, "sky")
 	v.add_child(sub)
 
 	var cards := HBoxContainer.new()
@@ -181,7 +181,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	var btn_tut := _make_welcome_card(
 		"📖 新手實戰學院\n[ 推薦 · 5 分鐘精通 ]",
 		"6 堂 1 分鐘互動微戰役\n• 三段式金色聚光燈，絕不迷路\n• 手把手學會全部操作與元素連鎖\n• 隨時免費 [Z] 悔棋或跳課",
-		EWTheme.COLOR_ACCENT_GOLD, true
+		"gold", true
 	)
 	btn_tut.pressed.connect(func() -> void:
 		hide_welcome()
@@ -192,7 +192,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	var btn_exp := _make_welcome_card(
 		"⚔ 四關遠征戰役\n[ 完整戰役體驗 ]",
 		"已熟悉基本規則？\n• 序列 9 → 6 逐關晉升權能\n• 戰後挑選雙刃封印物構築小隊\n• 迎戰最終首領深淵磁爐守望者",
-		EWTheme.COLOR_ACCENT_CYAN, false
+		"cyan", false
 	)
 	btn_exp.pressed.connect(func() -> void:
 		hide_welcome()
@@ -203,7 +203,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	var btn_puz := _make_welcome_card(
 		"✦ 湧現試煉 / 自由挑戰\n[ 解謎與沙盒 ]",
 		"直接進入戰術實驗室\n• 6 個招牌湧現連鎖解謎試煉\n• 隨時按 [F2] 開啟開發者沙盒\n• 自由編輯地形並一鍵測試",
-		EWTheme.COLOR_ACCENT_SUCCESS, false
+		"success", false
 	)
 	btn_puz.pressed.connect(func() -> void:
 		hide_welcome()
@@ -230,14 +230,14 @@ func _build_welcome_overlay(parent: Control) -> void:
 	foot.add_child(btn_close)
 
 
-func _make_welcome_card(head: String, body: String, accent: Color, featured: bool) -> Button:
+func _make_welcome_card(head: String, body: String, accent_token: String, featured: bool) -> Button:
 	var btn := Button.new()
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.text = "%s\n\n%s" % [head, body]
 	btn.theme_type_variation = &"ButtonCardFeatured" if featured else &"ButtonCard"
-	btn.add_theme_color_override("font_color", accent)
+	EWTheme.bind_color(btn, accent_token)
 	return btn
 
 
@@ -272,7 +272,7 @@ func _build_lesson_picker(parent: Control) -> void:
 
 	picker_progress_lbl = Label.new()
 	picker_progress_lbl.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	picker_progress_lbl.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_SUCCESS)
+	EWTheme.bind_color(picker_progress_lbl, "success")
 	hdr.add_child(picker_progress_lbl)
 
 	picker_grid = GridContainer.new()
@@ -310,7 +310,7 @@ func show_lesson_picker(completed_map: Dictionary) -> void:
 		var tags_arr: Array = m["tags"]
 		var tag_str := " · ".join(PackedStringArray(tags_arr))
 		btn.text = "%s  [%s]\n%s\n標籤：%s" % [String(m["title"]), status_str, String(m["subtitle"]), tag_str]
-		btn.add_theme_color_override("font_color", Color(0.58, 0.96, 0.68) if is_done else Color(0.92, 0.95, 1.0))
+		EWTheme.bind_color(btn, "success" if is_done else "text")
 		btn.pressed.connect(func() -> void:
 			hide_lesson_picker()
 			start_lesson_requested.emit(lid)
@@ -355,7 +355,7 @@ func _build_complete_overlay(parent: Control) -> void:
 	v.add_child(btns)
 
 	btn_complete_primary = Button.new()
-	btn_complete_primary.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42))
+	EWTheme.bind_color(btn_complete_primary, "gold")
 	btn_complete_primary.pressed.connect(func() -> void:
 		hide_complete()
 		if _complete_is_final:
@@ -423,7 +423,7 @@ func _build_codex_overlay(parent: Control) -> void:
 	var title := Label.new()
 	title.text = "📘 ELEMENT WARS v5 · 隨身規則圖鑑（隨時按 [H] 查閱）"
 	title.theme_type_variation = &"LabelSubheading"
-	title.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	EWTheme.bind_color(title, "cyan")
 	EWTheme.configure_clipped_label(title, true)
 	hdr.add_child(title)
 
@@ -480,11 +480,16 @@ func is_codex_visible() -> bool:
 	return codex_backdrop != null and codex_backdrop.visible
 
 
+func refresh_theme() -> void:
+	if codex_body != null:
+		select_codex_tab(active_codex_tab)
+
+
 func select_codex_tab(tab_idx: int) -> void:
 	active_codex_tab = clampi(tab_idx, 0, 3)
 	for i in range(codex_tab_btns.size()):
 		if i == active_codex_tab:
-			codex_tab_btns[i].add_theme_color_override("font_color", Color(1.0, 0.90, 0.38))
+			codex_tab_btns[i].add_theme_color_override("font_color", EWTheme.col("gold"))
 		else:
 			codex_tab_btns[i].remove_theme_color_override("font_color")
 	match active_codex_tab:
@@ -495,35 +500,41 @@ func select_codex_tab(tab_idx: int) -> void:
 
 
 static func _codex_controls_text() -> String:
+	var g := EWTheme.hex("gold")
+	var ok := EWTheme.hex("success")
 	return "\n".join([
-		"[color=#ffe45c][b]■ 滑鼠直覺操作[/b][/color]",
-		"• [b]懸停任意格[/b]：右側即時檢視四層物質，選定技能時更會顯示 [color=#5ce68a]100% 確定性未來預演[/color]（零隨機！）。",
+		"[color=%s][b]■ 滑鼠直覺操作[/b][/color]" % g,
+		"• [b]懸停任意格[/b]：右側即時檢視四層物質，選定技能時更會顯示 [color=%s]100%% 確定性未來預演[/color]（零隨機！）。" % ok,
 		"• [b]按住左鍵拖曳選向 (Drag-to-Aim)[/b]：使用方向技（御風推／淨水瓶／火油瓶／磁軌牽引等）時，在目標格按住拖曳即可即時調整方向並放開施放。",
-		"• [b]右鍵[/b]：施放方向技時快速旋轉方向／切換磁力推拉；其餘時候取消目前技能模式。",
+		"• [b]右鍵[/b]：隨時取消目前技能模式；拖曳或按 [Tab]／滾輪旋轉方向。",
 		"",
-		"[color=#ffe45c][b]■ 完整快捷鍵一覽[/b][/color]",
+		"[color=%s][b]■ 完整快捷鍵一覽[/b][/color]" % g,
 		"• [b][1] / [2] / [3][/b]：切換卡爾（雷鑄士）／維拉（霜蝕師）／索爾（焚風者）",
 		"• [b][M][/b]：移動（每輪 1 次）　　[b][F][/b]：靈步（耗 1 靈能額外微調 1 格）",
 		"• [b][Q] / [W][/b]：英雄專屬雙主技　　[b][E][/b]：通用近身推擊　　[b][C][/b]：速投觸媒（免主行動、耗 1 靈能、每英雄每輪限 1 次！）",
 		"• [b][Shift][/b]：序列 8 靈能增幅 (+1 靈)　　[b][T][/b]：序列 7 延時符 (1靈·免動·僅埋空地/裂隙)　　[b][L][/b]：序列 6 轉律 (1靈·4格免動)",
 		"• [b][P][/b]：切換 Beat 3 世界脈搏預覽（查看風吹霧、火蔓延與液體下流軌跡）",
 		"• [b][Z][/b]：免費悔棋一步　　[b][R][/b]：重置本回合　　[b][Space][/b]：結束回合 → 世界脈搏 → 敵勢結算",
-		"• [b][H][/b]：開關本規則圖鑑　　[b][F11][/b]：切換全螢幕　　[b][⚙][/b]：顯示比例、縮放、音量與演出速度設定　　[b][F2][/b]：開發者沙盒",
+		"• [b][V][/b]：切換 3D 立體紙雕 / 2D 戰術藍圖　　[b][H][/b]：規則圖鑑　　[b][F11][/b]：全螢幕　　[b][F2][/b]：開發者沙盒",
 	])
 
 
 static func _codex_matter_text() -> String:
+	var cy := EWTheme.hex("cyan")
+	var fi := EWTheme.hex("fire")
+	var da := EWTheme.hex("danger")
+	var g := EWTheme.hex("gold")
 	return "\n".join([
-		"[color=#66d9ff][b]■ 水系循環 (WATER · 液/固/氣)[/b][/color]",
-		"• [b]積水 (液)[/b]：導電、令踏入者沾染 [color=#66d9ff]WET 潮濕[/color]；遇 [b]熱[/b] → 瞬沸為 [b]水霧[/b]；遇 [b]霜[/b] → 凍為 [b]冰面[/b]（可封存雷/蝕印！）。",
+		"[color=%s][b]■ 水系循環 (WATER · 液/固/氣)[/b][/color]" % cy,
+		"• [b]積水 (液)[/b]：導電、令踏入者沾染 [color=%s]WET 潮濕[/color]；遇 [b]熱[/b] → 瞬沸為 [b]水霧[/b]；遇 [b]霜[/b] → 凍為 [b]冰面[/b]（可封存雷/蝕印！）。" % cy,
 		"• [b]冰面 (固)[/b]：滑面、易碎；空地推擊射出 [b]2 格碎晶波[/b]（封存⚡雷印於末端過載）；對站立在 [b]冰面[/b] 上的單位施 [b]霜[/b] 亦直接凍結為活體冰雕！",
-		"• [b]水霧 (氣)[/b]：遮蔽遠程狙擊視線 (LOS)、導電、可攜帶雷/蝕印；遇 [b]霜[/b] → 凝結降下 [b]雷雨/毒雨[/b]；遇炭煙會將其 [color=#66d9ff]潤濕壓制[/color]。",
+		"• [b]水霧 (氣)[/b]：遮蔽遠程狙擊視線 (LOS)、導電、可攜帶雷/蝕印；遇 [b]霜[/b] → 凝結降下 [b]雷雨/毒雨[/b]；遇炭煙會將其 [color=%s]潤濕壓制[/color]。" % cy,
 		"",
-		"[color=#ff944d][b]■ 油系循環 (OIL · 液/固/氣)[/b][/color]",
-		"• [b]油面 (液)[/b]：可燃、滑面、沾染 [color=#ff944d]OILED 覆油[/color]；遇 [b]熱[/b] → 烈焰（每輪冒 [b]炭煙[/b]）；遇 [b]霜[/b] → 黏滯 [b]凝脂[/b]（煞停滑行）。",
-		"• [b]炭煙 (氣)[/b]：遮蔽視線且 [color=#ff6633][b]高度易爆！[/b][/color] 遭遇主動 [b]熱[/b] 或 [b]雷[/b] 立刻引爆 [b]4 格炭煙閃爆[/b]（全網 2 穿甲傷、爆心易碎、外圍【力2震飛】連重甲也移位！）。",
+		"[color=%s][b]■ 油系循環 (OIL · 液/固/氣)[/b][/color]" % fi,
+		"• [b]油面 (液)[/b]：可燃、滑面、沾染 [color=%s]OILED 覆油[/color]；遇 [b]熱[/b] → 烈焰（每輪冒 [b]炭煙[/b]）；遇 [b]霜[/b] → 黏滯 [b]凝脂[/b]（煞停滑行）。" % fi,
+		"• [b]炭煙 (氣)[/b]：遮蔽視線且 [color=%s][b]高度易爆！[/b][/color] 遭遇主動 [b]熱[/b] 或 [b]雷[/b] 立刻引爆 [b]4 格炭煙閃爆[/b]（全網 2 穿甲傷、爆心易碎、外圍【力2震飛】連重甲也移位！）。" % da,
 		"",
-		"[color=#ffe45c][b]■ 單槽沾染規則 (WET 與 OILED 互斥覆寫)[/b][/color]",
+		"[color=%s][b]■ 單槽沾染規則 (WET 與 OILED 互斥覆寫)[/b][/color]" % g,
 		"• [b]WET 潮濕 / 站立冰面[/b]：潮濕導電；遇 [b]霜[/b] 凍成 [b]活體冰雕 (FROZEN)[/b]（不打跳過本輪；受任意傷害或撞擊立刻碎冰爆 [b]+2 穿甲[/b]）；潮濕遇 [b]熱[/b] 蒸乾起水霧。",
 		"• [b]易碎 (BRITTLE) 與道具引爆[/b]：易碎目標受任意[b]動能撞擊[/b]（撞牆／台階／對撞／高台墜撞／碎晶波／堵門壓傷）即引爆 [b]+2 穿甲碎甲爆發[/b]；火油桶受火直擊立刻爆燃潑油，蓄水缸／冰塊被炸毀亦完整釋放載體！",
 		"• [b]OILED 覆油[/b]：被推 [b]無視重型且額外滑行 +1 格[/b]；遇 [b]熱[/b] → [b]油火爆燃 (2 穿甲＋冒煙，可與熱震疊加！)[/b]；遇 [b]霜[/b] → [b]凝脂定身 (ROOTED)[/b]（斷衝鋒且次輪 Beat 1 移動歸零！）。",
@@ -533,16 +544,22 @@ static func _codex_matter_text() -> String:
 
 
 static func _codex_beats_text() -> String:
+	var g := EWTheme.hex("gold")
+	var da := EWTheme.hex("danger")
+	var cy := EWTheme.hex("cyan")
+	var rf := EWTheme.hex("rift")
+	var sk := EWTheme.hex("sky")
+	var am := EWTheme.hex("amber")
 	return "\n".join([
-		"[color=#ffe45c][b]■ 嚴格四拍律動 (每回合固定順序)[/b][/color]",
-		"1. [color=#ff7a7a][b]Beat 1 敵勢鎖定[/b][/color]：敵人先移動（霜寒單位移動 -2），接著鎖定攻擊「座標」並顯示 #1 #2 編號紅線。",
-		"2. [color=#ffe45c][b]Beat 2 我方介入[/b][/color]：英雄自由移動、施技、推敵改道、遮擋視線或埋設延時符（全程可按 [Z] 悔棋）。",
-		"3. [color=#66d9ff][b]Beat 3 世界脈搏（早於敵人出手！）[/b][/color]：依序結算 ① 烈焰順風蔓延與燒毀木橋/木台 → ② 雲霧順風漂移 → ③ 液體往低處傾瀉 → ④ 蝕毒傷害與冰融。按 [P] 可提前預演！",
-		"4. [color=#ff7a7a][b]Beat 4 敵勢結算[/b][/color]：依 #1→#2 順序執行未失效意圖（狙擊手為直線射線，推位改道／插鐵楔擋槍／推敵借刀皆適用！）。",
-		"5. [color=#ff72aa][b]增援裂隙 (Spawn Portals)[/b][/color]：紅色裂隙代表下輪現身的敵軍！肉身站位／推敵可 [b]堵門鎮壓[/b]（延遲 1 輪＋壓傷 1＋回饋 +1 靈能）；鐵楔可無傷延遲（不返還靈能）；燒斷裂隙木橋更可讓增援直接墜淵秒殺！",
+		"[color=%s][b]■ 嚴格四拍律動 (每回合固定順序)[/b][/color]" % g,
+		"1. [color=%s][b]Beat 1 敵勢鎖定[/b][/color]：敵人先移動（霜寒單位移動 -2），接著鎖定攻擊「座標」並顯示 #1 #2 編號紅線。" % da,
+		"2. [color=%s][b]Beat 2 我方介入[/b][/color]：英雄自由移動、施技、推敵改道、遮擋視線或埋設延時符（全程可按 [Z] 悔棋）。" % g,
+		"3. [color=%s][b]Beat 3 世界脈搏（早於敵人出手！）[/b][/color]：依序結算 ① 烈焰順風蔓延與燒毀木橋/木台 → ② 雲霧順風漂移 → ③ 液體往低處傾瀉 → ④ 蝕毒傷害與冰融。按 [P] 可提前預演！" % cy,
+		"4. [color=%s][b]Beat 4 敵勢結算[/b][/color]：依 #1→#2 順序執行未失效意圖（狙擊手為直線射線，推位改道／插鐵楔擋槍／推敵借刀皆適用！）。" % da,
+		"5. [color=%s][b]增援裂隙 (Spawn Portals)[/b][/color]：紅色裂隙代表下輪現身的敵軍！肉身站位／推敵可 [b]堵門鎮壓[/b]（延遲 1 輪＋壓傷 1＋回饋 +1 靈能）；鐵楔可無傷延遲（不返還靈能）；燒斷裂隙木橋更可讓增援直接墜淵秒殺！" % rf,
 		"",
-		"[color=#99e6ff][b]■ 3D 高度、三大活態氣候與動能法則[/b][/color]",
-		"• [b]三大氣候[/b]：溫帶（標準）／ [color=#5ceeff]凜冬[/color]（永冰、火短命、Beat 3 靜止積水自然結冰！）／ [color=#ff9944]燥熱[/color]（火燃料 +1、冰 1 脈衝融化、Beat 3 非水源積水蒸發為水霧！）。",
+		"[color=%s][b]■ 3D 高度、三大活態氣候與動能法則[/b][/color]" % sk,
+		"• [b]三大氣候[/b]：溫帶（標準）／ [color=%s]凜冬[/color]（永冰、火短命、Beat 3 靜止積水自然結冰！）／ [color=%s]燥熱[/color]（火燃料 +1、冰 1 脈衝融化、Beat 3 非水源積水蒸發為水霧！）。" % [cy, am],
 		"• [b]上坡成本[/b]：由高度 1 爬上 ▲2 高台需額外消耗 +1 移動力；高台遠程/投擲技能獲得 [b]+1 射程[/b]。",
 		"• [b]高度撞擊[/b]：將低地敵人推向 ▲2 高台側面觸發「撞高台」傷；從 ▲2 推落低地觸發 [b]高台墜撞 (1 穿甲)[/b]（若目標易碎再引爆 +2 穿甲！）；木質高台與木橋燃盡皆會坍塌！",
 		"• [b]輕型 vs 重型[/b]：輕型受力 1 即移動；重型免疫力量 1 普通推擊，但 [b]冰面／覆油／磁軌牽引／增幅推擊(力2)[/b] 皆可推動重型！",
@@ -550,21 +567,25 @@ static func _codex_beats_text() -> String:
 
 
 static func _codex_sequences_relics_text() -> String:
+	var g := EWTheme.hex("gold")
+	var pu := EWTheme.hex("purple")
+	var ok := EWTheme.hex("success")
+	var da := EWTheme.hex("danger")
 	var lines: PackedStringArray = [
-		"[color=#ffe45c][b]■ 序列晉升 (遠征每克復一關晉升 1 階，解鎖新法則)[/b][/color]",
-		"• [b]序列 9[/b]：基礎四動詞（熱／霜／雷／蝕）＋ 推擊 ＋ [color=#ffe45c][b]1 靈能速投觸媒 [C][/b][/color] ＋ 靈步 [F]（基礎行動觸發對敵湧現賺取靈能，所有免動特技統一耗 1 靈能！）。",
-		"• [b]序列 8[/b]：解鎖 [color=#ffe45c][b][Shift] 靈能增幅[/b][/color]（耗 1 靈強化全技能範圍、導電 6 格延伸、推力或濺射）。",
-		"• [b]序列 7[/b]：解鎖 [color=#ffe45c][b][T] 延時符 (Overwatch)[/b][/color]（耗 1 靈免動、駐留 2 輪，僅可埋於空地或增援裂隙，攔截 Beat 1 走位、衝鋒與裂隙現身！）。",
-		"• [b]序列 6[/b]：解鎖 [color=#d68aff][b][L] 物質轉律[/b][/color]（每輪 1 次免主行動耗 1 靈，任一英雄 4 格內改寫材質：導電牆／易碎破壁／血肉鍍金磁吸！）。",
-		"• [b]戰間抉擇[/b]：收容雙刃封印物恢復 [color=#66e699]+2 HP[/color]；放棄並休整淨化恢復 [color=#66e699]+3 HP & 下關起手 +1 靈能[/color]。",
+		"[color=%s][b]■ 序列晉升 (遠征每克復一關晉升 1 階，解鎖新法則)[/b][/color]" % g,
+		"• [b]序列 9[/b]：基礎四動詞（熱／霜／雷／蝕）＋ 推擊 ＋ [color=%s][b]1 靈能速投觸媒 [C][/b][/color] ＋ 靈步 [F]（基礎行動觸發對敵湧現賺取靈能，所有免動特技統一耗 1 靈能！）。" % g,
+		"• [b]序列 8[/b]：解鎖 [color=%s][b][Shift] 靈能增幅[/b][/color]（耗 1 靈強化全技能範圍、導電 6 格延伸、推力或濺射）。" % g,
+		"• [b]序列 7[/b]：解鎖 [color=%s][b][T] 延時符 (Overwatch)[/b][/color]（耗 1 靈免動、駐留 2 輪，僅可埋於空地或增援裂隙，攔截 Beat 1 走位、衝鋒與裂隙現身！）。" % g,
+		"• [b]序列 6[/b]：解鎖 [color=%s][b][L] 物質轉律[/b][/color]（每輪 1 次免主行動耗 1 靈，任一英雄 4 格內改寫材質：導電牆／易碎破壁／血肉鍍金磁吸！）。" % pu,
+		"• [b]戰間抉擇[/b]：收容雙刃封印物恢復 [color=%s]+2 HP[/color]；放棄並休整淨化恢復 [color=%s]+3 HP & 下關起手 +1 靈能[/color]。" % [ok, ok],
 		"",
-		"[color=#ffe45c][b]■ 六件雙刃封印物 (善用代價可化詛咒為武器)[/b][/color]",
+		"[color=%s][b]■ 六件雙刃封印物 (善用代價可化詛咒為武器)[/b][/color]" % g,
 	]
 	for rid: String in EWTypes.RELICS.keys():
 		var rdef: Dictionary = EWTypes.RELICS[rid]
 		lines.append(
-			"• [color=#ffd27a][b]%s[/b][/color]\n   [color=#66e699]✦ 權能[/color]：%s　｜　[color=#ff8066]⚠ 代價[/color]：%s" % [
-				String(rdef["name"]), String(rdef["blessing"]), String(rdef["curse"])
+			"• [color=%s][b]%s[/b][/color]\n   [color=%s]✦ 權能[/color]：%s　｜　[color=%s]⚠ 代價[/color]：%s" % [
+				g, String(rdef["name"]), ok, String(rdef["blessing"]), da, String(rdef["curse"])
 			]
 		)
 	return "\n".join(lines)

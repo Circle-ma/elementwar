@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "pack_id": "papercraft_diorama_v1",
+  "entries": {
+    "enemy.arsonist": {
+      "kind": "unit",
+      "world_height": 0.98,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/units/enemy_arsonist_front.png",
+      "normal": "res://assets/papercraft/units/enemy_arsonist_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_arsonist_front_e.png"
+    },
+    "enemy.boss_furnace": {
+      "kind": "unit",
+      "world_height": 1.88,
+      "foot_uv": [
+        0.5,
+        0.9804
+      ],
+      "texture": "res://assets/papercraft/units/enemy_boss_furnace_front.png",
+      "normal": "res://assets/papercraft/units/enemy_boss_furnace_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_boss_furnace_front_e.png"
+    },
+    "enemy.boss_furnace_vent": {
+      "kind": "unit",
+      "world_height": 1.88,
+      "foot_uv": [
+        0.5,
+        0.9804
+      ],
+      "texture": "res://assets/papercraft/units/enemy_boss_furnace_vent_front.png",
+      "normal": "res://assets/papercraft/units/enemy_boss_furnace_vent_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_boss_furnace_vent_front_e.png"
+    },
+    "enemy.gale_priest": {
+      "kind": "unit",
+      "world_height": 1.06,
+      "foot_uv": [
+        0.5,
+        0.981
+      ],
+      "texture": "res://assets/papercraft/units/enemy_gale_priest_front.png",
+      "normal": "res://assets/papercraft/units/enemy_gale_priest_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_gale_priest_front_e.png"
+    },
+    "enemy.iron_knight": {
+      "kind": "unit",
+      "world_height": 1.18,
+      "foot_uv": [
+        0.5,
+        0.9818
+      ],
+      "texture": "res://assets/papercraft/units/enemy_iron_knight_front.png",
+      "normal": "res://assets/papercraft/units/enemy_iron_knight_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_iron_knight_front_e.png"
+    },
+    "enemy.sniper": {
+      "kind": "unit",
+      "world_height": 0.98,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/units/enemy_sniper_front.png",
+      "normal": "res://assets/papercraft/units/enemy_sniper_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_sniper_front_e.png"
+    },
+    "enemy.storm_hound": {
+      "kind": "unit",
+      "world_height": 0.78,
+      "foot_uv": [
+        0.5,
+        0.9805
+      ],
+      "texture": "res://assets/papercraft/units/enemy_storm_hound_front.png",
+      "normal": "res://assets/papercraft/units/enemy_storm_hound_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_storm_hound_front_e.png"
+    },
+    "enemy.timber_warden": {
+      "kind": "unit",
+      "world_height": 1.18,
+      "foot_uv": [
+        0.5,
+        0.9818
+      ],
+      "texture": "res://assets/papercraft/units/enemy_timber_warden_front.png",
+      "normal": "res://assets/papercraft/units/enemy_timber_warden_front_n.png",
+      "emission": "res://assets/papercraft/units/enemy_timber_warden_front_e.png"
+    },
+    "hero.frost_alchemist": {
+      "kind": "unit",
+      "world_height": 1.04,
+      "foot_uv": [
+        0.5,
+        0.9807
+      ],
+      "texture": "res://assets/papercraft/units/hero_frost_alchemist_front.png",
+      "normal": "res://assets/papercraft/units/hero_frost_alchemist_front_n.png",
+      "emission": "res://assets/papercraft/units/hero_frost_alchemist_front_e.png",
+      "back_texture": "res://assets/papercraft/units/hero_frost_alchemist_back.png",
+      "back_normal": "res://assets/papercraft/units/hero_frost_alchemist_back_n.png",
+      "back_emission": "res://assets/papercraft/units/hero_frost_alchemist_back_e.png"
+    },
+    "hero.pyro_gale": {
+      "kind": "unit",
+      "world_height": 1.05,
+      "foot_uv": [
+        0.5,
+        0.9808
+      ],
+      "texture": "res://assets/papercraft/units/hero_pyro_gale_front.png",
+      "normal": "res://assets/papercraft/units/hero_pyro_gale_front_n.png",
+      "emission": "res://assets/papercraft/units/hero_pyro_gale_front_e.png",
+      "back_texture": "res://assets/papercraft/units/hero_pyro_gale_back.png",
+      "back_normal": "res://assets/papercraft/units/hero_pyro_gale_back_n.png",
+      "back_emission": "res://assets/papercraft/units/hero_pyro_gale_back_e.png"
+    },
+    "hero.storm_forger": {
+      "kind": "unit",
+      "world_height": 1.12,
+      "foot_uv": [
+        0.5,
+        0.9814
+      ],
+      "texture": "res://assets/papercraft/units/hero_storm_forger_front.png",
+      "normal": "res://assets/papercraft/units/hero_storm_forger_front_n.png",
+      "emission": "res://assets/papercraft/units/hero_storm_forger_front_e.png",
+      "back_texture": "res://assets/papercraft/units/hero_storm_forger_back.png",
+      "back_normal": "res://assets/papercraft/units/hero_storm_forger_back_n.png",
+      "back_emission": "res://assets/papercraft/units/hero_storm_forger_back_e.png"
+    },
+    "portrait.frost_alchemist": {
+      "kind": "portrait",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/portraits/portrait_frost_alchemist.png"
+    },
+    "portrait.pyro_gale": {
+      "kind": "portrait",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/portraits/portrait_pyro_gale.png"
+    },
+    "portrait.storm_forger": {
+      "kind": "portrait",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/portraits/portrait_storm_forger.png"
+    },
+    "prop.iron_pillar": {
+      "kind": "unit",
+      "world_height": 0.96,
+      "foot_uv": [
+        0.5,
+        0.9801
+      ],
+      "texture": "res://assets/papercraft/units/prop_iron_pillar.png",
+      "normal": "res://assets/papercraft/units/prop_iron_pillar_n.png",
+      "emission": "res://assets/papercraft/units/prop_iron_pillar_e.png"
+    },
+    "prop.metal_husk": {
+      "kind": "unit",
+      "world_height": 0.52,
+      "foot_uv": [
+        0.5,
+        0.9789
+      ],
+      "texture": "res://assets/papercraft/units/prop_metal_husk.png",
+      "normal": "res://assets/papercraft/units/prop_metal_husk_n.png"
+    },
+    "prop.oil_barrel": {
+      "kind": "unit",
+      "world_height": 0.66,
+      "foot_uv": [
+        0.5,
+        0.9821
+      ],
+      "texture": "res://assets/papercraft/units/prop_oil_barrel.png",
+      "normal": "res://assets/papercraft/units/prop_oil_barrel_n.png",
+      "emission": "res://assets/papercraft/units/prop_oil_barrel_e.png"
+    },
+    "prop.water_tank": {
+      "kind": "unit",
+      "world_height": 0.7,
+      "foot_uv": [
+        0.5,
+        0.9804
+      ],
+      "texture": "res://assets/papercraft/units/prop_water_tank.png",
+      "normal": "res://assets/papercraft/units/prop_water_tank_n.png",
+      "emission": "res://assets/papercraft/units/prop_water_tank_e.png"
+    },
+    "relic.cinder_wick": {
+      "kind": "tarot",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/relics/relic_cinder_wick.png",
+      "emission": "res://assets/papercraft/relics/relic_cinder_wick_e.png"
+    },
+    "relic.contra_chime": {
+      "kind": "tarot",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/relics/relic_contra_chime.png",
+      "emission": "res://assets/papercraft/relics/relic_contra_chime_e.png"
+    },
+    "relic.galvanic_chalice": {
+      "kind": "tarot",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/relics/relic_galvanic_chalice.png",
+      "emission": "res://assets/papercraft/relics/relic_galvanic_chalice_e.png"
+    },
+    "relic.glacier_greaves": {
+      "kind": "tarot",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/relics/relic_glacier_greaves.png",
+      "emission": "res://assets/papercraft/relics/relic_glacier_greaves_e.png"
+    },
+    "relic.lightning_plate": {
+      "kind": "tarot",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/relics/relic_lightning_plate.png",
+      "emission": "res://assets/papercraft/relics/relic_lightning_plate_e.png"
+    },
+    "relic.resin_mantle": {
+      "kind": "tarot",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/relics/relic_resin_mantle.png",
+      "emission": "res://assets/papercraft/relics/relic_resin_mantle_e.png"
+    },
+    "skill.arc_lance": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_arc_lance.png"
+    },
+    "skill.cinder_surge": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_cinder_surge.png"
+    },
+    "skill.gale_shift": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_gale_shift.png"
+    },
+    "skill.iron_spike": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_iron_spike.png"
+    },
+    "skill.oil_cask": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_oil_cask.png"
+    },
+    "skill.rail_impulse": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_rail_impulse.png"
+    },
+    "skill.rime_snap": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_rime_snap.png"
+    },
+    "skill.shove": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_shove.png"
+    },
+    "skill.vitriol_vial": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_vitriol_vial.png"
+    },
+    "skill.water_flask": {
+      "kind": "icon",
+      "world_height": 1.0,
+      "foot_uv": [
+        0.5,
+        0.98
+      ],
+      "texture": "res://assets/papercraft/icons/skill_water_flask.png"
+    }
+  }
+}

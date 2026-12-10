@@ -77,9 +77,13 @@ var fx_rings: Array[Dictionary]:
 var board_origin: Vector2 = Vector2.ZERO
 var tile_size: float = 72.0
 var board_rect_px: Rect2 = Rect2()
+var safe_rect: Rect2 = Rect2()
+var dof_enabled: bool = true
+var parallax_enabled: bool = true
 var continuous_redraw: bool = true # Disabled automatically in minimal/wireframe idle mode
 var event_text_formatter: Callable = Callable()
 var _dirty_redraw: bool = true
+var overlay_2d: Control = null
 
 # Reusable read-only snapshot DTO & intent preview cache
 var _frame: EWPresentationFrame = EWPresentationFrame.new()
@@ -93,17 +97,53 @@ var _intent_after_cache: Array[Dictionary] = []
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
+	overlay_2d = Control.new()
+	overlay_2d.name = "BoardOverlay2D"
+	overlay_2d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay_2d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay_2d.draw.connect(_on_overlay_draw)
+	add_child(overlay_2d)
+	if skin != null:
+		skin.attach_to_view(self)
+		skin.set_visual_options(dof_enabled, parallax_enabled)
+		if safe_rect.size.x > 10.0:
+			skin.set_safe_rect(safe_rect)
+	move_child(overlay_2d, get_child_count() - 1)
 	set_process(true)
 
 
 func set_skin(new_skin: EWBoardSkin) -> void:
+	if skin != null and is_inside_tree():
+		skin.detach_from_view(self)
 	skin = new_skin if new_skin != null else EWSchematicSkin.new()
-	queue_redraw()
+	if is_inside_tree():
+		skin.attach_to_view(self)
+		skin.set_visual_options(dof_enabled, parallax_enabled)
+		if safe_rect.size.x > 10.0:
+			skin.set_safe_rect(safe_rect)
+		if overlay_2d != null and overlay_2d.get_parent() == self:
+			move_child(overlay_2d, get_child_count() - 1)
+	mark_dirty()
+
+
+func set_safe_rect(r: Rect2) -> void:
+	safe_rect = r
+	if skin != null:
+		skin.set_safe_rect(r)
+	mark_dirty()
+
+
+func set_visual_options(use_dof: bool, use_parallax: bool) -> void:
+	dof_enabled = use_dof
+	parallax_enabled = use_parallax
+	if skin != null:
+		skin.set_visual_options(dof_enabled, parallax_enabled)
+	mark_dirty()
 
 
 func set_visual_pack(new_pack: EWVisualPack) -> void:
 	visual_pack = new_pack if new_pack != null else EWVisualPack.create_schematic()
-	queue_redraw()
+	mark_dirty()
 
 
 func _process(delta: float) -> void:
@@ -123,29 +163,34 @@ func _process(delta: float) -> void:
 		was_active or fx.has_active_fx() or
 		(continuous_redraw and not minimal and state != null)
 	)
+	if state != null and skin != null:
+		var fr := build_presentation_frame()
+		skin.tick_visuals(delta, fr, visual_pack, fx)
 	if _dirty_redraw or needs_anim:
 		_dirty_redraw = false
 		queue_redraw()
+		if overlay_2d != null:
+			overlay_2d.queue_redraw()
 
 
 func mark_dirty() -> void:
 	_dirty_redraw = true
 	queue_redraw()
+	if overlay_2d != null:
+		overlay_2d.queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
 	if state == null:
 		return
 	if event is InputEventMouseMotion:
+		if skin != null:
+			skin.update_hover_pointer(event.position)
 		var coord := _pixel_to_tile(event.position)
 		if drag_origin != Vector2i(-1, -1):
 			var delta_px: Vector2 = event.position - drag_start_px
 			if delta_px.length() >= 14.0:
-				var d := EWTypes.Dir.E if absf(delta_px.x) >= absf(delta_px.y) and delta_px.x > 0 else (
-					EWTypes.Dir.W if absf(delta_px.x) >= absf(delta_px.y) else (
-						EWTypes.Dir.S if delta_px.y > 0 else EWTypes.Dir.N
-					)
-				)
+				var d := skin.screen_delta_to_dir(drag_origin, delta_px) if skin != null else EWTypes.Dir.E
 				if d != drag_aimed_dir:
 					drag_aimed_dir = d
 					mark_dirty()
@@ -207,6 +252,8 @@ func play_timeline(timeline: Dictionary) -> void:
 		return
 	_compute_layout()
 	fx.play_timeline(state, timeline, tile_size, Callable(self, "_tile_center"), event_text_formatter)
+	if skin != null:
+		skin.on_timeline_played(state, timeline)
 	mark_dirty()
 
 
@@ -246,7 +293,7 @@ func _tile_rect(c: Vector2i) -> Rect2:
 
 
 func _tile_center(c: Vector2i) -> Vector2:
-	return skin.tile_to_center(c, board_origin, tile_size)
+	return skin.tile_surface_center(c, board_origin, tile_size, state)
 
 
 func get_tile_global_rect(c: Vector2i) -> Rect2:
@@ -293,7 +340,7 @@ func get_grid_geometry() -> Dictionary:
 func _pixel_to_tile(px: Vector2) -> Vector2i:
 	if state == null:
 		return Vector2i(-1, -1)
-	var coord := skin.screen_to_tile(px, board_origin, tile_size, state.width, state.height)
+	var coord := skin.pick_tile(px, board_origin, tile_size, state)
 	return coord if state.in_bounds(coord) else Vector2i(-1, -1)
 
 
@@ -352,7 +399,13 @@ func build_presentation_frame() -> EWPresentationFrame:
 
 
 func _draw() -> void:
-	if state == null or skin == null:
+	if overlay_2d == null and state != null and skin != null:
+		var frame := build_presentation_frame()
+		skin.render(self, frame, visual_pack, fx, _get_font())
+
+
+func _on_overlay_draw() -> void:
+	if state == null or skin == null or overlay_2d == null:
 		return
 	var frame := build_presentation_frame()
-	skin.render(self, frame, visual_pack, fx, _get_font())
+	skin.render(overlay_2d, frame, visual_pack, fx, _get_font())

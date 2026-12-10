@@ -104,13 +104,13 @@ func _build_ui() -> void:
 	lbl_mode_banner = Label.new()
 	lbl_mode_banner.text = "✎ 沙盒編輯中"
 	lbl_mode_banner.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
-	lbl_mode_banner.add_theme_color_override("font_color", EWTheme.COLOR_ACCENT_CYAN)
+	EWTheme.bind_color(lbl_mode_banner, "cyan")
 	EWTheme.configure_clipped_label(lbl_mode_banner, true)
 	hdr.add_child(lbl_mode_banner)
 
 	btn_playtest = Button.new()
 	btn_playtest.text = "▶ 進入實戰測試"
-	btn_playtest.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	EWTheme.bind_color(btn_playtest, "gold")
 	btn_playtest.pressed.connect(func() -> void:
 		toggle_playtest_requested.emit(is_editing)
 	)
@@ -138,7 +138,7 @@ func _build_brush_tab() -> ScrollContainer:
 	tip.text = "左鍵點/拖曳繪製，右鍵擦除。放既有英雄將移動位置。"
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tip.add_theme_font_size_override("font_size", 11)
-	tip.add_theme_color_override("font_color", Color(0.68, 0.78, 0.88))
+	EWTheme.bind_color(tip, "muted")
 	v.add_child(tip)
 
 	_add_brush_group(v, "地形層 (Terrain)", TERRAIN_BRUSHES, 3)
@@ -149,7 +149,7 @@ func _build_brush_tab() -> ScrollContainer:
 	var env_lbl := Label.new()
 	env_lbl.text = "全局環境與序列設定"
 	env_lbl.add_theme_font_size_override("font_size", 12)
-	env_lbl.add_theme_color_override("font_color", Color(0.95, 0.82, 0.46))
+	EWTheme.bind_color(env_lbl, "gold")
 	v.add_child(env_lbl)
 
 	var env_grid := GridContainer.new()
@@ -243,7 +243,7 @@ func _build_brush_tab() -> ScrollContainer:
 		if state == null: return
 		EWAI.generate_telegraphs(state)
 		state.beat = EWTypes.Beat.PLAYER
-		request_log.emit("[color=#66d9ff]✎ 已依目前佈局重算 AI 預告[/color]")
+		request_log.emit(EWTheme.bb("cyan", "✎ 已依目前佈局重算 AI 預告"))
 		state_modified.emit()
 	)
 	util_h.add_child(btn_reai)
@@ -295,7 +295,7 @@ func _build_tuning_tab() -> ScrollContainer:
 		state.config = EWConfig.new()
 		state.flux = mini(state.flux, state.config.max_flux)
 		sync_from_state(state, is_editing)
-		request_log.emit("[color=#f2cf66]✎ 參數已還原預設值[/color]")
+		request_log.emit(EWTheme.bb("gold", "✎ 參數已還原預設值"))
 		state_modified.emit()
 	)
 	hdr_h.add_child(btn_def)
@@ -309,7 +309,7 @@ func _build_tuning_tab() -> ScrollContainer:
 			var cl := Label.new()
 			cl.text = cat
 			cl.add_theme_font_size_override("font_size", 12)
-			cl.add_theme_color_override("font_color", Color(0.95, 0.82, 0.46))
+			EWTheme.bind_color(cl, "gold")
 			v.add_child(cl)
 		var row := HBoxContainer.new()
 		v.add_child(row)
@@ -404,7 +404,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	v.add_child(HSeparator.new())
 	var btn_bench := Button.new()
 	btn_bench.text = "🤖 一鍵 AI 試跑評測 (直打流 vs 系統流)"
-	btn_bench.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
+	EWTheme.bind_color(btn_bench, "gold")
 	btn_bench.pressed.connect(_on_run_ai_bench)
 	v.add_child(btn_bench)
 
@@ -413,7 +413,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	lbl_bench_out.fit_content = true
 	lbl_bench_out.custom_minimum_size = Vector2(0, 180)
 	lbl_bench_out.add_theme_font_size_override("normal_font_size", 12)
-	lbl_bench_out.text = "[color=#7b889c]點擊上方按鈕，直接用目前地圖佈局與調參數值自動對戰並輸出平衡與多樣性遙測。[/color]"
+	lbl_bench_out.text = EWTheme.bb("muted", "點擊上方按鈕，直接用目前地圖佈局與調參數值自動對戰並輸出平衡與多樣性遙測。")
 	v.add_child(lbl_bench_out)
 
 	refresh_saved_levels()
@@ -424,7 +424,7 @@ func _add_brush_group(parent: VBoxContainer, title: String, brushes: Array[Dicti
 	var lb := Label.new()
 	lb.text = title
 	lb.add_theme_font_size_override("font_size", 12)
-	lb.add_theme_color_override("font_color", Color(0.95, 0.82, 0.46))
+	EWTheme.bind_color(lb, "gold")
 	parent.add_child(lb)
 	var g := GridContainer.new()
 	g.columns = cols
@@ -450,7 +450,7 @@ func _select_brush(br: Dictionary) -> void:
 	for k in brush_buttons.keys():
 		var b: Button = brush_buttons[k]
 		if k == sel_key:
-			b.add_theme_color_override("font_color", Color(1.0, 0.90, 0.35))
+			b.add_theme_color_override("font_color", EWTheme.col("gold"))
 		else:
 			b.remove_theme_color_override("font_color")
 	brush_changed.emit(br["label"])
@@ -460,7 +460,7 @@ func _mini_label(txt: String) -> Label:
 	var l := Label.new()
 	l.text = txt
 	l.add_theme_font_size_override("font_size", 12)
-	l.add_theme_color_override("font_color", Color(0.82, 0.88, 0.95))
+	EWTheme.bind_color(l, "subtle")
 	return l
 
 
@@ -470,7 +470,7 @@ func sync_from_state(st: EWState, editing: bool) -> void:
 	_syncing_ui = true
 
 	lbl_mode_banner.text = "✎ 沙盒編輯中" if is_editing else "▶ 實戰試玩中 (可即時調參)"
-	lbl_mode_banner.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0) if is_editing else Color(0.45, 0.95, 0.58))
+	EWTheme.bind_color(lbl_mode_banner, "cyan" if is_editing else "success")
 	btn_playtest.text = "▶ 進入實戰測試" if is_editing else "✎ 返回沙盒編輯"
 
 	if state != null:
@@ -735,23 +735,23 @@ func _on_run_ai_bench() -> void:
 	var cmp := EWBot.compare_policies(test_st, 8)
 	var n: Dictionary = cmp["naive"]
 	var s: Dictionary = cmp["systemic"]
-	var pass_str := "[color=#5ce68a]PASS ✓ (系統流勝出)[/color]" if cmp["anti_rube_goldberg_pass"] else "[color=#ffae42]WARN (直打流過強或系統難度過高)[/color]"
+	var pass_str := EWTheme.bb("success", "PASS ✓ (系統流勝出)") if cmp["anti_rube_goldberg_pass"] else EWTheme.bb("amber", "WARN (直打流過強或系統難度過高)")
 	var lines: PackedStringArray = [
 		"[b]=== 即時平衡與多樣性遙測 ===[/b]",
 		"反魯布·戈德堡：%s" % pass_str,
-		"環境槓桿傷害：[color=#ffe45c]%.1f%%[/color] | 多樣性：%d 軸 (主軸 %s %.1f%%)" % [
-			float(cmp["env_damage_pct"]), int(cmp["distinct_families"]),
+		"環境槓桿傷害：%s | 多樣性：%d 軸 (主軸 %s %.1f%%)" % [
+			EWTheme.bb("gold", "%.1f%%" % float(cmp["env_damage_pct"])), int(cmp["distinct_families"]),
 			String(cmp["dominant_family"]), float(cmp["dominant_pct"])
 		],
 		"",
-		"[color=#ff8888][無腦直打流][/color] %s (%d輪, 英雄餘HP %d, 餘敵 %d)" % [n["status"], n["rounds"], n["hero_hp_left"], n["enemies_left"]],
-		"[color=#66e0ff][系統戰術流][/color] %s (%d輪, 英雄餘HP %d, 餘敵 %d)" % [s["status"], s["rounds"], s["hero_hp_left"], s["enemies_left"]],
+		"%s %s (%d輪, 英雄餘HP %d, 餘敵 %d)" % [EWTheme.bb("danger", "[無腦直打流]"), n["status"], n["rounds"], n["hero_hp_left"], n["enemies_left"]],
+		"%s %s (%d輪, 英雄餘HP %d, 餘敵 %d)" % [EWTheme.bb("cyan", "[系統戰術流]"), s["status"], s["rounds"], s["hero_hp_left"], s["enemies_left"]],
 		"  反應數: %d | 化解預告: %d | 地形殺: %d | 獲得靈能: %d" % [s["reactions"], s["intents_cancelled"], s["pit_kills"], s["flux_earned"]],
 	]
 	if not s["chains"].is_empty():
-		lines.append("  湧現招式: [color=#ffe45c]%s[/color]" % ", ".join(s["chains"].slice(0, 6)))
+		lines.append("  湧現招式: %s" % EWTheme.bb("gold", ", ".join(s["chains"].slice(0, 6))))
 	lbl_bench_out.text = "\n".join(lines)
-	var log_msg := "[color=#ffe45c]🤖 AI 評測：系統流 %s (%d輪)，主軸 %s %.1f%%[/color]" % [
+	var log_msg := EWTheme.bb("gold", "🤖 AI 評測：系統流 %s (%d輪)，主軸 %s %.1f%%" % [
 		s["status"], s["rounds"], String(cmp["dominant_family"]), float(cmp["dominant_pct"])
-	]
+	])
 	request_log.emit(log_msg)

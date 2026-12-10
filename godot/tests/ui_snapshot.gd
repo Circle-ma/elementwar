@@ -51,6 +51,14 @@ func _run() -> void:
 	if tut_ui != null and not args.has("welcome"):
 		tut_ui.hide_welcome()
 
+	if args.has("skin"):
+		var sk_req := String(args["skin"]).to_lower()
+		var sk_id := "schematic_2d" if (sk_req == "schematic" or sk_req == "schematic_2d") else "diorama_3d"
+		var ew_set: EWSettings = main.get("settings") as EWSettings
+		if ew_set != null:
+			ew_set.board_skin = sk_id
+			main.call("_on_settings_changed")
+
 	if tutorial_id != "":
 		main.call("start_tutorial_lesson", tutorial_id)
 	elif args.has("expedition"):
@@ -95,9 +103,19 @@ func _run() -> void:
 				bv.hovered_tile = hpos
 				main.call("_on_tile_hovered", hpos)
 
+	if args.has("draft"):
+		var st_d: EWState = main.get("state") as EWState
+		var camp: EWCampaign = main.get("campaign") as EWCampaign
+		if st_d != null and camp != null:
+			camp.start_new(1)
+			st_d.game_status = "VICTORY"
+			main.call("_refresh_ui")
+
 	await process_frame
 	await process_frame
 	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		await process_frame
 		await RenderingServer.frame_post_draw
 		await process_frame
 		await RenderingServer.frame_post_draw
@@ -105,6 +123,10 @@ func _run() -> void:
 	var snap: Dictionary = main.call("get_agent_ui_snapshot")
 	snap["display_driver"] = DisplayServer.get_name()
 	snap["requested_size"] = [int(target_size.x), int(target_size.y)]
+	var bv_snap: BoardView = main.get("board_view") as BoardView
+	if bv_snap != null and bv_snap.visual_pack != null:
+		snap["pack_id"] = bv_snap.visual_pack.pack_id
+		snap["loaded_texture_count"] = bv_snap.visual_pack.get_loaded_count()
 
 	var exit_ok: bool = bool(snap.get("ok", false))
 	if out_png != "":

@@ -1,0 +1,387 @@
+class_name EWDioramaFX3D
+extends Node3D
+
+## ELEMENT WARS v5 - Real 3D Papercraft VFX Engine (Consumes Unified EWTimeline)
+## Renders 3D lightning arcs, magnetic beams, expanding shockwave rings, tumbling 3D cut-paper
+## confetti shards (MultiMeshInstance3D), and biome ambient motes (dust/embers/paper snow).
+
+const SHADER_ELEMENT := preload("res://shaders/paper_element_3d.gdshader")
+const SHADER_CARDSTOCK := preload("res://shaders/paper_cardstock_3d.gdshader")
+
+const MAX_SHARDS: int = 160
+const MAX_AMBIENT: int = 44
+
+var _bolts_root: Node3D = null
+var _rings_root: Node3D = null
+var _shards_mm: MultiMeshInstance3D = null
+var _ambient_mm: MultiMeshInstance3D = null
+
+var _bolts: Array[Dictionary] = []
+var _rings: Array[Dictionary] = []
+var _shards: Array[Dictionary] = []
+var _ambient: Array[Dictionary] = []
+var _last_ambient_biome: int = -99
+var _board_w: float = 8.0
+var _board_h: float = 8.0
+
+
+func _ready() -> void:
+	_bolts_root = Node3D.new()
+	add_child(_bolts_root)
+	_rings_root = Node3D.new()
+	add_child(_rings_root)
+	_setup_shard_multimesh()
+	_setup_ambient_multimesh()
+
+
+func _setup_shard_multimesh() -> void:
+	_shards_mm = MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = MAX_SHARDS
+	var tri := PrismMesh.new()
+	tri.size = Vector3(0.11, 0.13, 0.015)
+	mm.mesh = tri
+	_shards_mm.multimesh = mm
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.72
+	mat.emission_enabled = true
+	mat.emission = Color(0.18, 0.16, 0.14)
+	mat.emission_energy_multiplier = 0.35
+	_shards_mm.material_override = mat
+	_shards_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_shards_mm)
+	_hide_all_mm(mm)
+
+
+func _setup_ambient_multimesh() -> void:
+	_ambient_mm = MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = MAX_AMBIENT
+	var quad := BoxMesh.new()
+	quad.size = Vector3(0.055, 0.055, 0.012)
+	mm.mesh = quad
+	_ambient_mm.multimesh = mm
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ambient_mm.material_override = mat
+	_ambient_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ambient_mm)
+	_hide_all_mm(mm)
+
+
+func _hide_all_mm(mm: MultiMesh) -> void:
+	var zt := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0))
+	for i in range(mm.instance_count):
+		mm.set_instance_transform(i, zt)
+		mm.set_instance_color(i, Color(1, 1, 1, 0))
+
+
+func clear() -> void:
+	for b: Dictionary in _bolts:
+		var n: Node = b.get("node", null) as Node
+		if is_instance_valid(n):
+			n.queue_free()
+	_bolts.clear()
+	for r: Dictionary in _rings:
+		var n: Node = r.get("node", null) as Node
+		if is_instance_valid(n):
+			n.queue_free()
+	_rings.clear()
+	_shards.clear()
+	if _shards_mm != null:
+		_hide_all_mm(_shards_mm.multimesh)
+
+
+func set_board_bounds(w: int, h: int) -> void:
+	_board_w = float(maxi(4, w))
+	_board_h = float(maxi(4, h))
+
+
+func play_timeline(state: EWState, timeline: Dictionary) -> void:
+	if state == null:
+		return
+	var cues: Array = timeline.get("cues", [])
+	for raw_c in cues:
+		if not (raw_c is Dictionary):
+			continue
+		var cue: Dictionary = raw_c
+		var delay := float(cue.get("time", 0.0))
+		var ev: Dictionary = cue.get("event", {})
+		var et := String(cue.get("type", ev.get("type", "")))
+		match et:
+			"OVERLOAD":
+				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				for pair in ev.get("edges", []):
+					if pair is Array and (pair as Array).size() == 2:
+						_queue_bolt(state, pair[0] as Vector2i, pair[1] as Vector2i, Color(1.0, 0.90, 0.28), 0.48, delay)
+				if state.in_bounds(org):
+					_queue_ring(state, org, Color(1.0, 0.88, 0.25), 1.65, 0.44, delay)
+					_spawn_confetti(state, org, Color(1.0, 0.90, 0.34), Color(0.68, 0.48, 1.0), 18, delay)
+			"SPARK_CHARGE":
+				for pair in ev.get("edges", []):
+					if pair is Array and (pair as Array).size() == 2:
+						_queue_bolt(state, pair[0] as Vector2i, pair[1] as Vector2i, Color(0.45, 0.92, 1.0), 0.34, delay)
+			"FLASHOVER":
+				for t in ev.get("tiles", []):
+					if t is Vector2i and state.in_bounds(t as Vector2i):
+						_queue_ring(state, t as Vector2i, Color(1.0, 0.42, 0.10), 1.35, 0.46, delay)
+						_spawn_confetti(state, t as Vector2i, Color(1.0, 0.46, 0.14), Color(1.0, 0.88, 0.34), 10, delay)
+			"MAGNET_SNAP":
+				var fp: Vector2i = ev.get("from", Vector2i(-1, -1))
+				var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
+				if state.in_bounds(fp) and state.in_bounds(tp):
+					_queue_bolt(state, fp, tp, Color(0.32, 0.86, 1.0), 0.45, delay)
+					_spawn_confetti(state, tp, Color(0.38, 0.88, 1.0), Color(0.92, 0.80, 0.48), 12, delay)
+			"SHARD_WAVE":
+				var sf: Vector2i = ev.get("from", Vector2i(-1, -1))
+				var st_p: Vector2i = ev.get("to", Vector2i(-1, -1))
+				if state.in_bounds(sf) and state.in_bounds(st_p):
+					_queue_bolt(state, sf, st_p, Color(0.55, 0.96, 1.0), 0.40, delay)
+					_spawn_confetti(state, st_p, Color(0.38, 0.92, 1.0), Color(0.96, 0.99, 1.0), 14, delay)
+			"BRITTLE_BURST", "SHATTER":
+				var bp: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(bp):
+					var col := Color(0.42, 0.92, 1.0) if et == "SHATTER" else Color(1.0, 0.42, 0.72)
+					_queue_ring(state, bp, col, 1.15, 0.36, delay)
+					_spawn_confetti(state, bp, col, Color(0.98, 0.95, 0.90), 16, delay)
+			"DEATH", "PIT_KILL", "DROP_SLAM":
+				var dp: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(dp):
+					var col := Color(0.96, 0.24, 0.42) if et != "DROP_SLAM" else Color(0.98, 0.76, 0.32)
+					_queue_ring(state, dp, col, 1.10, 0.36, delay)
+					_spawn_confetti(state, dp, col, Color(0.92, 0.84, 0.62), 16, delay)
+			"RESONANCE_CHAIN", "OVERWATCH_TRIGGER", "LAW_REWRITE":
+				var rp: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if state.in_bounds(rp):
+					var col := Color(0.76, 0.50, 1.0) if et == "LAW_REWRITE" else Color(1.0, 0.86, 0.30)
+					_queue_ring(state, rp, col, 1.45, 0.48, delay)
+					_spawn_confetti(state, rp, col, Color(1.0, 0.98, 0.86), 14, delay)
+
+
+func _tile_fx_pos(state: EWState, c: Vector2i, y_extra: float = 0.55) -> Vector3:
+	var ty := EWDioramaTerrainBuilder.unit_stand_y(state.cell_at(c))
+	return EWDioramaTerrainBuilder.coord_to_world(c, ty + y_extra)
+
+
+func _queue_bolt(state: EWState, from_c: Vector2i, to_c: Vector2i, col: Color, dur: float, delay: float) -> void:
+	if not state.in_bounds(from_c) or not state.in_bounds(to_c) or _bolts_root == null:
+		return
+	var p0 := _tile_fx_pos(state, from_c, 0.58)
+	var p1 := _tile_fx_pos(state, to_c, 0.58)
+	var mi := MeshInstance3D.new()
+	var im := ImmediateMesh.new()
+	mi.mesh = im
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.6
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	_bolts_root.add_child(mi)
+	_bolts.append({
+		"node": mi, "mesh": im, "mat": mat, "p0": p0, "p1": p1,
+		"color": col, "delay": delay, "life": dur, "max_life": dur,
+	})
+
+
+func _queue_ring(state: EWState, c: Vector2i, col: Color, max_r: float, dur: float, delay: float) -> void:
+	if _rings_root == null:
+		return
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.42
+	tm.outer_radius = 0.52
+	tm.rings = 24
+	mi.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.2
+	mi.material_override = mat
+	mi.position = _tile_fx_pos(state, c, 0.12)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	_rings_root.add_child(mi)
+	_rings.append({
+		"node": mi, "mat": mat, "color": col, "max_r": max_r,
+		"delay": delay, "life": dur, "max_life": dur,
+	})
+
+
+func _spawn_confetti(state: EWState, c: Vector2i, col_a: Color, col_b: Color, count: int, delay: float) -> void:
+	var origin := _tile_fx_pos(state, c, 0.45)
+	var floor_y := EWDioramaTerrainBuilder.unit_stand_y(state.cell_at(c)) + 0.04
+	for i in range(count):
+		if _shards.size() >= MAX_SHARDS:
+			break
+		var ang := (TAU * float(i) / float(maxi(1, count))) + randf_range(-0.35, 0.35)
+		var spd := randf_range(1.4, 3.6)
+		_shards.append({
+			"pos": origin + Vector3(randf_range(-0.15, 0.15), randf_range(-0.1, 0.2), randf_range(-0.15, 0.15)),
+			"vel": Vector3(cos(ang) * spd, randf_range(2.2, 4.4), sin(ang) * spd),
+			"rot": Vector3(randf() * TAU, randf() * TAU, randf() * TAU),
+			"rvel": Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)),
+			"color": col_a if (i % 2 == 0) else col_b,
+			"floor_y": floor_y,
+			"delay": delay,
+			"life": randf_range(0.55, 0.92),
+			"max_life": 0.92,
+		})
+
+
+func tick(delta: float, ambient_temp: int, wind: int) -> void:
+	# 1. Update 3D zigzag bolts
+	for i in range(_bolts.size() - 1, -1, -1):
+		var b: Dictionary = _bolts[i]
+		var dly := float(b["delay"])
+		if dly > 0.0:
+			b["delay"] = dly - delta
+			continue
+		var mi: MeshInstance3D = b["node"] as MeshInstance3D
+		b["life"] = float(b["life"]) - delta
+		if float(b["life"]) <= 0.0:
+			if is_instance_valid(mi):
+				mi.queue_free()
+			_bolts.remove_at(i)
+			continue
+		mi.visible = true
+		_rebuild_bolt_ribbon(b["mesh"] as ImmediateMesh, b["p0"] as Vector3, b["p1"] as Vector3, 0.055)
+
+	# 2. Update 3D shockwave rings
+	for i in range(_rings.size() - 1, -1, -1):
+		var r: Dictionary = _rings[i]
+		var dly := float(r["delay"])
+		if dly > 0.0:
+			r["delay"] = dly - delta
+			continue
+		var mi: MeshInstance3D = r["node"] as MeshInstance3D
+		r["life"] = float(r["life"]) - delta
+		if float(r["life"]) <= 0.0:
+			if is_instance_valid(mi):
+				mi.queue_free()
+			_rings.remove_at(i)
+			continue
+		mi.visible = true
+		var k := clampf(float(r["life"]) / maxf(0.01, float(r["max_life"])), 0.0, 1.0)
+		var sc := lerpf(float(r["max_r"]), 0.25, k)
+		mi.scale = Vector3(sc, 1.0, sc)
+		var mat: StandardMaterial3D = r["mat"] as StandardMaterial3D
+		var col: Color = r["color"]
+		mat.albedo_color = Color(col.r, col.g, col.b, k * 0.85)
+
+	# 3. Update 3D tumbling cut-paper confetti shards
+	if _shards_mm != null:
+		var mm := _shards_mm.multimesh
+		var zt := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0))
+		var out_idx := 0
+		for i in range(_shards.size() - 1, -1, -1):
+			var s: Dictionary = _shards[i]
+			var dly := float(s["delay"])
+			if dly > 0.0:
+				s["delay"] = dly - delta
+				continue
+			s["life"] = float(s["life"]) - delta
+			if float(s["life"]) <= 0.0:
+				_shards.remove_at(i)
+				continue
+			var pos: Vector3 = s["pos"]
+			var vel: Vector3 = s["vel"]
+			vel.y -= 9.2 * delta
+			vel *= pow(0.32, delta)
+			pos += vel * delta
+			var fy := float(s["floor_y"])
+			if pos.y < fy:
+				pos.y = fy
+				vel.y = absf(vel.y) * 0.35
+				vel.x *= 0.6
+				vel.z *= 0.6
+			s["pos"] = pos
+			s["vel"] = vel
+			var rot: Vector3 = (s["rot"] as Vector3) + (s["rvel"] as Vector3) * delta
+			s["rot"] = rot
+			var k := clampf(float(s["life"]) / float(s["max_life"]), 0.0, 1.0)
+			var b_mat := Basis.from_euler(rot).scaled(Vector3.ONE * (0.45 + 0.65 * k))
+			if out_idx < MAX_SHARDS:
+				mm.set_instance_transform(out_idx, Transform3D(b_mat, pos))
+				mm.set_instance_color(out_idx, s["color"] as Color)
+				out_idx += 1
+		for j in range(out_idx, MAX_SHARDS):
+			mm.set_instance_transform(j, zt)
+
+	_tick_ambient(delta, ambient_temp, wind)
+
+
+func _rebuild_bolt_ribbon(im: ImmediateMesh, p0: Vector3, p1: Vector3, half_w: float) -> void:
+	im.clear_surfaces()
+	var segs := 5
+	var pts: Array[Vector3] = [p0]
+	for i in range(1, segs):
+		var t := float(i) / float(segs)
+		var jitter := Vector3(randf_range(-0.14, 0.14), randf_range(-0.10, 0.16), randf_range(-0.14, 0.14))
+		pts.append(p0.lerp(p1, t) + jitter)
+	pts.append(p1)
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var up := Vector3(0.0, half_w, 0.0)
+	for pt: Vector3 in pts:
+		im.surface_add_vertex(pt + up)
+		im.surface_add_vertex(pt - up)
+	im.surface_end()
+
+
+func _tick_ambient(delta: float, ambient_temp: int, wind: int) -> void:
+	if _ambient_mm == null:
+		return
+	var mm := _ambient_mm.multimesh
+	if _last_ambient_biome != ambient_temp:
+		_last_ambient_biome = ambient_temp
+		_ambient.clear()
+	while _ambient.size() < MAX_AMBIENT:
+		var is_frost := ambient_temp == EWTypes.AmbientTemp.FROST
+		var is_arid := ambient_temp == EWTypes.AmbientTemp.ARID
+		var vy := randf_range(-0.55, -0.25) if is_frost else (randf_range(0.30, 0.65) if is_arid else randf_range(-0.08, 0.14))
+		var col := Color(0.96, 0.99, 1.0, 0.85) if is_frost else (Color(1.0, 0.68, 0.28, 0.88) if is_arid else Color(1.0, 0.92, 0.64, 0.68))
+		_ambient.append({
+			"pos": Vector3(randf_range(-0.8, _board_w + 0.8), randf_range(0.3, 3.4), randf_range(-0.8, _board_h + 0.8)),
+			"vel": Vector3(randf_range(-0.18, 0.18), vy, randf_range(-0.18, 0.18)),
+			"phase": randf() * TAU,
+			"scale": randf_range(0.7, 1.35),
+			"color": col,
+		})
+	var wv := Vector2(EWTypes.dir_vec(wind))
+	var wind_3 := Vector3(wv.x, 0.0, wv.y) * 0.72
+	for i in range(_ambient.size()):
+		var a: Dictionary = _ambient[i]
+		var pos: Vector3 = (a["pos"] as Vector3) + ((a["vel"] as Vector3) + wind_3) * delta
+		var ph := float(a["phase"]) + delta * 2.2
+		pos.x += sin(ph) * 0.08 * delta
+		if pos.x < -1.0:
+			pos.x = _board_w + 1.0
+		elif pos.x > _board_w + 1.0:
+			pos.x = -1.0
+		if pos.z < -1.0:
+			pos.z = _board_h + 1.0
+		elif pos.z > _board_h + 1.0:
+			pos.z = -1.0
+		if pos.y < 0.15:
+			pos.y = 3.5
+		elif pos.y > 3.6:
+			pos.y = 0.25
+		a["pos"] = pos
+		a["phase"] = ph
+		var rot := Basis.from_euler(Vector3(ph * 0.6, ph, ph * 0.4)).scaled(Vector3.ONE * float(a["scale"]))
+		mm.set_instance_transform(i, Transform3D(rot, pos))
+		mm.set_instance_color(i, a["color"] as Color)

@@ -13,6 +13,8 @@ extends RefCounted
 var pack_id: String = "schematic_default"
 var minimal_mode: bool = false # True = flat wireframe/blueprint headless mode (no ambient particles/shadows)
 var textures: Dictionary = {} # visual_key: String -> Texture2D
+var pack_entries: Dictionary = {} # visual_key: String -> {texture, normal, emission, back_*, foot_uv, world_height, kind}
+var _tex_cache: Dictionary = {} # res_path: String -> Texture2D
 
 var verb_icons: Dictionary = {
 	EWTypes.Verb.HEAT: "熱",
@@ -89,6 +91,21 @@ static func create_schematic() -> EWVisualPack:
 	return EWVisualPack.new()
 
 
+static func create_papercraft(manifest_path: String = "res://assets/papercraft/pack_manifest.json") -> EWVisualPack:
+	## Handcrafted sunlit 3D Japanese papercraft diorama visual pack.
+	var p := EWVisualPack.new()
+	p.pack_id = "papercraft_diorama"
+	p.palette["board_bg"] = Color(0.92, 0.88, 0.80)
+	p.palette["frame_temperate"] = Color(0.84, 0.71, 0.43, 0.92)
+	p.palette["frame_frost"] = Color(0.45, 0.78, 0.94, 0.92)
+	p.palette["frame_arid"] = Color(0.86, 0.56, 0.30, 0.92)
+	p.palette["selected_ring"] = Color(0.96, 0.78, 0.30, 0.98)
+	p.palette["intent_fill"] = Color(0.96, 0.18, 0.40, 0.28)
+	p.palette["intent_line"] = Color(0.96, 0.18, 0.40, 0.95)
+	p.load_pack_manifest(manifest_path)
+	return p
+
+
 static func create_wireframe() -> EWVisualPack:
 	## Ultra-minimal neutral headless blueprint pack (flat high-contrast prototyping skin).
 	var p := EWVisualPack.new()
@@ -126,6 +143,88 @@ func get_texture(visual_key: String) -> Texture2D:
 	if textures.has(visual_key):
 		return textures[visual_key] as Texture2D
 	return null
+
+
+func _load_tex_cached(res_path: String) -> Texture2D:
+	if res_path == "":
+		return null
+	if _tex_cache.has(res_path):
+		return _tex_cache[res_path] as Texture2D
+	if not ResourceLoader.exists(res_path):
+		return null
+	var res: Resource = load(res_path)
+	if res is Texture2D:
+		_tex_cache[res_path] = res
+		return res as Texture2D
+	return null
+
+
+func load_pack_manifest(res_path: String = "res://assets/papercraft/pack_manifest.json") -> int:
+	if not FileAccess.file_exists(res_path):
+		return 0
+	var f := FileAccess.open(res_path, FileAccess.READ)
+	if f == null:
+		return 0
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not (parsed is Dictionary):
+		return 0
+	var raw_entries: Variant = (parsed as Dictionary).get("entries", {})
+	if not (raw_entries is Dictionary):
+		return 0
+	var loaded := 0
+	for raw_vk in (raw_entries as Dictionary).keys():
+		var vk: String = String(raw_vk)
+		var ent_v: Variant = (raw_entries as Dictionary)[raw_vk]
+		if not (ent_v is Dictionary):
+			continue
+		var ent: Dictionary = ent_v
+		pack_entries[vk] = ent
+		var main_tex := _load_tex_cached(String(ent.get("texture", "")))
+		if main_tex != null:
+			textures[vk] = main_tex
+			loaded += 1
+	return loaded
+
+
+func get_entry(visual_key: String) -> Dictionary:
+	return pack_entries.get(visual_key, {}) as Dictionary
+
+
+func get_unit_texture(visual_key: String, back: bool = false) -> Texture2D:
+	var ent := get_entry(visual_key)
+	if back and ent.has("back_texture"):
+		var bt := _load_tex_cached(String(ent.get("back_texture", "")))
+		if bt != null:
+			return bt
+	return get_texture(visual_key)
+
+
+func get_normal_texture(visual_key: String, back: bool = false) -> Texture2D:
+	var ent := get_entry(visual_key)
+	if back and ent.has("back_normal"):
+		var bn := _load_tex_cached(String(ent.get("back_normal", "")))
+		if bn != null:
+			return bn
+	return _load_tex_cached(String(ent.get("normal", "")))
+
+
+func get_emission_texture(visual_key: String, back: bool = false) -> Texture2D:
+	var ent := get_entry(visual_key)
+	if back and ent.has("back_emission"):
+		var be := _load_tex_cached(String(ent.get("back_emission", "")))
+		if be != null:
+			return be
+	return _load_tex_cached(String(ent.get("emission", "")))
+
+
+func get_world_height(visual_key: String, fallback_h: float = 1.0) -> float:
+	var ent := get_entry(visual_key)
+	return float(ent.get("world_height", fallback_h))
+
+
+func get_loaded_count() -> int:
+	return textures.size()
 
 
 func color(key: String, fallback: Color = Color.WHITE) -> Color:

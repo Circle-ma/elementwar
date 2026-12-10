@@ -10,7 +10,11 @@ var state: EWState
 var campaign: EWCampaign = EWCampaign.new()
 var audio: Node = EWAudioScript.new()
 var settings: EWSettings = EWSettings.new()
-var visual_pack: EWVisualPack = EWVisualPack.create_schematic()
+var visual_pack: EWVisualPack = EWVisualPack.create_papercraft()
+var diorama_skin: EWDioramaSkin = EWDioramaSkin.new()
+var schematic_skin: EWSchematicSkin = EWSchematicSkin.new()
+var _active_skin_id: String = ""
+var _board_holder_ref: Control = null
 var input_fsm: EWBattleInput = EWBattleInput.new()
 var app_flow: EWAppFlow = EWAppFlow.new()
 var tutorial_ui: TutorialUI = TutorialUI.new()
@@ -84,6 +88,7 @@ var current_scenario_idx: int = 0
 var ui_font: SystemFont
 
 # UI Node Refs
+var backdrop_rect: ColorRect
 var root_margin: MarginContainer
 var board_view: BoardView
 var scenario_opt: OptionButton
@@ -91,6 +96,7 @@ var btn_tutorial: Button
 var btn_expedition: Button
 var btn_continue_run: Button
 var btn_codex: Button
+var btn_skin_toggle: Button
 var btn_fullscreen: Button
 var btn_settings: Button
 var lbl_sequence: Label
@@ -162,11 +168,13 @@ func _ready() -> void:
 
 func _setup_theme() -> void:
 	ui_font = EWTheme.create_ui_font()
-	theme = EWTheme.build_theme(ui_font)
+	var init_mode := EWTheme.Mode.BLUEPRINT_DARK if settings.board_skin == "schematic_2d" else EWTheme.Mode.ATELIER_LIGHT
+	theme = EWTheme.build_theme(ui_font, init_mode)
 
 
 func _on_settings_changed() -> void:
 	settings.apply_to_runtime(self, audio, board_view)
+	_apply_skin_setting(settings.board_skin)
 	_syncing_chrome = true
 	if btn_mute != null:
 		btn_mute.button_pressed = settings.audio_muted
@@ -175,6 +183,46 @@ func _on_settings_changed() -> void:
 	_syncing_chrome = false
 	if state != null:
 		_refresh_ui()
+
+
+func _apply_skin_setting(skin_id: String) -> void:
+	if board_view == null:
+		return
+	var target := "schematic_2d" if skin_id == "schematic_2d" else "diorama_3d"
+	var target_mode := EWTheme.Mode.BLUEPRINT_DARK if target == "schematic_2d" else EWTheme.Mode.ATELIER_LIGHT
+	if EWTheme.active_mode != target_mode or theme == null:
+		theme = EWTheme.build_theme(ui_font, target_mode)
+		EWTheme.apply_bound_colors(self)
+		if tutorial_ui != null:
+			tutorial_ui.refresh_theme()
+	if btn_skin_toggle != null:
+		btn_skin_toggle.text = "🎨" if target == "diorama_3d" else "📐"
+	if _active_skin_id == target and board_view.skin != null and board_view.skin.get_skin_id() == target:
+		return
+	_active_skin_id = target
+	if target == "diorama_3d":
+		visual_pack = EWVisualPack.create_papercraft()
+		board_view.set_visual_pack(visual_pack)
+		board_view.set_skin(diorama_skin)
+	else:
+		visual_pack = EWVisualPack.create_schematic()
+		board_view.set_visual_pack(visual_pack)
+		board_view.set_skin(schematic_skin)
+	if _board_holder_ref != null:
+		_sync_board_safe_rect(_board_holder_ref)
+
+
+func _sync_board_safe_rect(holder: Control) -> void:
+	_board_holder_ref = holder
+	if board_view != null and holder != null and is_instance_valid(holder):
+		var local_pos := holder.global_position - board_view.global_position
+		board_view.set_safe_rect(Rect2(local_pos, holder.size))
+
+
+func toggle_visual_skin() -> void:
+	settings.board_skin = "schematic_2d" if settings.board_skin == "diorama_3d" else "diorama_3d"
+	settings.save_to_disk()
+	_on_settings_changed()
 
 
 func _apply_locale_chrome() -> void:
@@ -225,6 +273,7 @@ func set_visual_pack(new_pack: EWVisualPack) -> void:
 
 
 func set_board_skin(new_skin: EWBoardSkin) -> void:
+	_active_skin_id = new_skin.get_skin_id() if new_skin != null else ""
 	if board_view != null:
 		board_view.set_skin(new_skin)
 
@@ -292,7 +341,7 @@ func start_expedition() -> void:
 	_apply_loaded_state(st)
 	app_flow.auto_save_expedition(campaign, state)
 	_sync_continue_run_btn()
-	_append_log("[color=#ffe45c]⚔ 開啟四關遠征戰役！小隊生命恢復＋雙刃封印物構築啟動！[/color]")
+	_append_log(EWTheme.bb("gold", "⚔ 開啟四關遠征戰役！小隊生命恢復＋雙刃封印物構築啟動！"))
 
 
 func resume_expedition(path: String = EWStorage.ACTIVE_RUN_PATH, allow_headless: bool = false) -> bool:
@@ -317,7 +366,7 @@ func resume_expedition(path: String = EWStorage.ACTIVE_RUN_PATH, allow_headless:
 	board_view.active_enemy_id = ""
 	board_view.visual_offsets.clear()
 	log_box.clear()
-	_append_log("[color=#66d9ff]%s[/color]" % EWLocale.t("save_resumed"))
+	_append_log(EWTheme.bb("cyan", EWLocale.t("save_resumed")))
 	input_fsm.reset_for_state(state)
 	_set_mode("IDLE")
 	_refresh_ui()
@@ -330,7 +379,7 @@ func export_current_replay(path: String) -> Dictionary:
 	var env := app_flow.build_replay_envelope(state, {"campaign_active": campaign.active})
 	var saved := EWStorage.save_replay(env, path)
 	if bool(saved.get("ok", false)):
-		_append_log("[color=#5ce68a]%s%s[/color]" % [EWLocale.t("replay_saved"), path])
+		_append_log(EWTheme.bb("success", "%s%s" % [EWLocale.t("replay_saved"), path]))
 	return saved
 
 
@@ -463,7 +512,7 @@ func _sync_tutorial_board_and_controls() -> void:
 
 func _open_campaign_draft() -> void:
 	app_flow.set_screen(EWAppFlow.Screen.DRAFT)
-	campaign_draft_ui.open(campaign, state)
+	campaign_draft_ui.open(campaign, state, visual_pack)
 	selected_draft_relic = campaign_draft_ui.selected_relic_id
 
 
@@ -515,7 +564,7 @@ func _load_scenario(idx: int) -> void:
 		if res["valid"]:
 			loaded_st = res["state"]
 		else:
-			_append_log("[color=#ef6060]載入自訂關卡失敗：%s[/color]" % "; ".join(res["errors"]))
+			_append_log(EWTheme.bb("danger", "載入自訂關卡失敗：%s" % "; ".join(res["errors"])))
 			return
 	_apply_loaded_state(loaded_st)
 
@@ -535,8 +584,8 @@ func _apply_loaded_state(new_st: EWState) -> void:
 	board_view.active_enemy_id = ""
 	board_view.visual_offsets.clear()
 	log_box.clear()
-	_append_log("[color=#f2cf66]=== 載入：%s (序列 %d) ===[/color]" % [state.scenario_title, state.sequence_rank])
-	_append_log("[color=#99c8e8]%s[/color]" % state.objective_text)
+	_append_log(EWTheme.bb("gold", "=== 載入：%s (序列 %d) ===" % [state.scenario_title, state.sequence_rank]))
+	_append_log(EWTheme.bb("sky", state.objective_text))
 
 	input_fsm.reset_for_state(state)
 	_set_mode("IDLE")
@@ -554,10 +603,10 @@ func _on_sandbox_toggled(on: bool) -> void:
 		sandbox_panel.refresh_saved_levels()
 		board_view.sandbox_brush_label = sandbox_panel.active_brush["label"]
 		_set_mode("IDLE")
-		_append_log("[color=#66d9ff]✎ 進入開發者沙盒模式（左鍵繪製／右鍵擦除／即時調參）[/color]")
+		_append_log(EWTheme.bb("cyan", "✎ 進入開發者沙盒模式（左鍵繪製／右鍵擦除／即時調參）"))
 	else:
 		board_view.sandbox_edit_mode = false
-		_append_log("[color=#66d9ff]▶ 返回標準戰術視圖[/color]")
+		_append_log(EWTheme.bb("cyan", "▶ 返回標準戰術視圖"))
 	_refresh_ui()
 
 
@@ -574,7 +623,7 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 		app_flow.begin_stage(state, false)
 		input_fsm.reset_for_state(state)
 		_set_mode("IDLE")
-		_append_log("[color=#5ce68a]▶ 進入自訂關卡實戰測試！[/color]")
+		_append_log(EWTheme.bb("success", "▶ 進入自訂關卡實戰測試！"))
 	else:
 		session_epoch += 1
 		is_animating = false
@@ -584,7 +633,7 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 		board_view.sandbox_edit_mode = true
 		_set_result_visible(false)
 		_set_mode("IDLE")
-		_append_log("[color=#66d9ff]✎ 已還原至編輯快照[/color]")
+		_append_log(EWTheme.bb("cyan", "✎ 已還原至編輯快照"))
 	_refresh_ui()
 
 
@@ -629,10 +678,10 @@ func _refresh_ui() -> void:
 	lbl_biome.text = "｜ %s" % EWLocale.biome_name(state.ambient_temp)
 	lbl_biome.tooltip_text = String(EWTypes.BIOME_HINTS.get(state.ambient_temp, ""))
 	var biome_cols := {
-		EWTypes.AmbientTemp.FROST: Color(0.58, 0.94, 1.0),
-		EWTypes.AmbientTemp.ARID: Color(1.0, 0.68, 0.38),
+		EWTypes.AmbientTemp.FROST: EWTheme.col("frost"),
+		EWTypes.AmbientTemp.ARID: EWTheme.col("amber"),
 	}
-	lbl_biome.add_theme_color_override("font_color", biome_cols.get(state.ambient_temp, Color(0.75, 0.88, 0.82)))
+	lbl_biome.add_theme_color_override("font_color", biome_cols.get(state.ambient_temp, EWTheme.col("success")))
 
 	var beat_steps := ["①預告", "②我方介入", "③世界脈搏", "④敵勢結算"]
 	var beat_idx := clampi(state.beat, 0, beat_steps.size() - 1)
@@ -666,13 +715,16 @@ func _refresh_ui() -> void:
 		var card := EWInspectorFormatter.format_hero_card(i + 1, h)
 		var btn := _add_bar_btn(
 			hero_cards_box, String(card["text"]), String(card["tooltip"]), false,
-			h.id == selected_hero_id, EWTheme.COLOR_ACCENT_GOLD,
+			h.id == selected_hero_id, EWTheme.col("gold"),
 			need_hero_switch and h.id == tut_hero,
 			func() -> void:
 				selected_hero_id = h.id
 				_set_mode("MOVE" if not h.moved_this_turn else "IDLE")
 				_refresh_ui()
 		)
+		var port_ico := EWMainHUD.get_scaled_icon(visual_pack, "portrait." + h.archetype.to_lower(), 34)
+		if port_ico != null:
+			btn.icon = port_ico
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -836,6 +888,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if kc == KEY_F2:
 		btn_sandbox.button_pressed = not btn_sandbox.button_pressed
 		return
+	if kc == KEY_V:
+		toggle_visual_skin()
+		return
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused is LineEdit or sandbox_editing:
 		return
@@ -947,7 +1002,7 @@ func _update_hover_preview() -> void:
 		board_view.preview_cmd = {}
 		board_view.secondary_pulse_result = {}
 		board_view.queue_redraw()
-		lbl_preview_info.text = "[color=#7b889c]%s[/color]" % EWLocale.t("hover_hint")
+		lbl_preview_info.text = EWTheme.bb("muted", EWLocale.t("hover_hint"))
 		return
 
 	var res := EWSim.simulate(state, cmd)
@@ -1002,13 +1057,13 @@ func _commit_command(cmd: Dictionary) -> void:
 	var res := EWSim.simulate(state, cmd)
 	if not res["valid"]:
 		var err_txt := EWLocale.error_text(String(res.get("error_code", "")), String(res.get("error", "")))
-		_append_log("[color=#ef6060]%s：%s[/color]" % [EWLocale.t("invalid_action"), err_txt])
+		_append_log(EWTheme.bb("danger", "%s：%s" % [EWLocale.t("invalid_action"), err_txt]))
 		return
 	app_flow.record_player_command(state, cmd)
 	_apply_beat_result(res, "•")
 	var cname := EWLocale.chain_name(String(res.get("chain_id", "")), String(res.get("chain_name", "")))
 	if cname != "":
-		_append_log("[color=#ffe45c]%s%s[/color]" % [EWLocale.t("chain_prefix"), cname])
+		_append_log(EWTheme.bb("gold", "%s%s" % [EWLocale.t("chain_prefix"), cname]))
 	_set_mode("IDLE")
 	if campaign.active and not tutorial_active and state.game_status == "PLAYING":
 		app_flow.auto_save_expedition(campaign, state)
@@ -1060,13 +1115,13 @@ func _restore_player_snapshot(snap: EWState, log_msg: String) -> void:
 func _on_undo() -> void:
 	if not app_flow.can_undo() or is_animating:
 		return
-	_restore_player_snapshot(app_flow.pop_undo(), "[color=#8aa2c0]%s[/color]" % EWLocale.t("undo_log"))
+	_restore_player_snapshot(app_flow.pop_undo(), EWTheme.bb("muted", EWLocale.t("undo_log")))
 
 
 func _on_reset_turn() -> void:
 	if is_animating or app_flow.round_start_state == null:
 		return
-	_restore_player_snapshot(app_flow.reset_turn(), "[color=#8aa2c0]%s[/color]" % EWLocale.t("reset_turn_log"))
+	_restore_player_snapshot(app_flow.reset_turn(), EWTheme.bb("muted", EWLocale.t("reset_turn_log")))
 
 
 func _refresh_pulse_preview() -> void:
@@ -1106,7 +1161,7 @@ func _on_end_turn() -> void:
 	_set_mode("IDLE")
 	_refresh_ui()
 
-	_append_log("[color=#66d9ff]--- Beat 3：世界脈搏 ---[/color]")
+	_append_log(EWTheme.bb("cyan", "--- Beat 3：世界脈搏 ---"))
 	_apply_beat_result(EWSim.simulate(state, {"type": "WORLD_PULSE"}), "[脈搏]")
 	_refresh_ui()
 
@@ -1119,7 +1174,7 @@ func _on_end_turn() -> void:
 		_refresh_ui()
 		return
 
-	_append_log("[color=#ff7a7a]--- Beat 4：敵勢結算 ---[/color]")
+	_append_log(EWTheme.bb("danger", "--- Beat 4：敵勢結算 ---"))
 	var exec_res := EWSim.simulate_stepped_enemy_exec(state)
 	var steps: Array = exec_res.get("steps", [])
 	var beat_sec := settings.get_beat_delay_sec()
@@ -1168,7 +1223,7 @@ func _on_end_turn() -> void:
 	_apply_beat_result(EWSim.simulate(state, {"type": "ADVANCE_ROUND"}), "[增援]", true)
 	app_flow.record_end_turn_committed(state)
 	if state.game_status == "PLAYING":
-		_append_log("[color=#f2cf66]=== 第 %d 回合：敵勢鎖定 ===[/color]" % state.round)
+		_append_log(EWTheme.bb("gold", "=== 第 %d 回合：敵勢鎖定 ===" % state.round))
 		if campaign.active and not tutorial_active:
 			app_flow.auto_save_expedition(campaign, state)
 			_sync_continue_run_btn()
