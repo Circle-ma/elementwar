@@ -7,6 +7,9 @@ extends EWBoardSkin
 ## and 100% pure-math headless fallback projection for Linux CI without GPU.
 
 const SHADER_POST := preload("res://shaders/diorama_post_2d.gdshader")
+const MIN_ZOOM_FACTOR: float = 0.78
+const MAX_ZOOM_FACTOR: float = 1.18
+const MAX_ORBIT_YAW_DEG: float = 38.0
 
 var viewport_rect: TextureRect = null
 var subviewport: SubViewport = null
@@ -17,6 +20,9 @@ var _safe_rect: Rect2 = Rect2()
 var _view_size: Vector2 = Vector2(1600.0, 900.0)
 var _dof_enabled: bool = true
 var _parallax_enabled: bool = true
+var _orbit_yaw_deg: float = 0.0
+var _zoom_factor: float = 1.0
+var _focus_tile: Vector2i = Vector2i(-1, -1)
 var _last_state: EWState = null
 
 
@@ -65,6 +71,7 @@ func attach_to_view(board_view: Control) -> void:
 	board_view.move_child(viewport_rect, 0)
 	_sync_subviewport_resolution()
 	viewport_rect.texture = subviewport.get_texture()
+	_sync_camera_to_stage()
 
 
 func detach_from_view(_board_view: Control) -> void:
@@ -118,6 +125,50 @@ func update_hover_pointer(local_px: Vector2) -> void:
 	stage.set_pointer_ndc(ndc)
 
 
+func set_camera_orbit(yaw_offset_deg: float, zoom_factor: float) -> void:
+	_orbit_yaw_deg = clampf(yaw_offset_deg, -MAX_ORBIT_YAW_DEG, MAX_ORBIT_YAW_DEG)
+	_zoom_factor = clampf(zoom_factor, MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR)
+	_sync_camera_to_stage()
+
+
+func adjust_camera_orbit(delta_yaw_deg: float) -> void:
+	set_camera_orbit(_orbit_yaw_deg + delta_yaw_deg, _zoom_factor)
+
+
+func adjust_camera_zoom(delta_zoom: float) -> void:
+	set_camera_orbit(_orbit_yaw_deg, _zoom_factor + delta_zoom)
+
+
+func reset_camera() -> void:
+	_orbit_yaw_deg = 0.0
+	_zoom_factor = 1.0
+	_focus_tile = Vector2i(-1, -1)
+	_sync_camera_to_stage()
+
+
+func set_focus_tile(coord: Vector2i) -> void:
+	_focus_tile = coord
+	if stage != null and stage.has_method("set_focus_tile"):
+		stage.call("set_focus_tile", _focus_tile)
+
+
+func get_camera_orbit() -> Dictionary:
+	return {
+		"yaw_offset_deg": _orbit_yaw_deg,
+		"zoom_factor": _zoom_factor,
+		"focus_tile": _focus_tile,
+	}
+
+
+func _sync_camera_to_stage() -> void:
+	if stage == null:
+		return
+	if stage.has_method("set_camera_orbit"):
+		stage.call("set_camera_orbit", _orbit_yaw_deg, _zoom_factor)
+	if stage.has_method("set_focus_tile"):
+		stage.call("set_focus_tile", _focus_tile)
+
+
 func on_timeline_played(state: EWState, timeline: Dictionary) -> void:
 	if stage != null:
 		stage.play_timeline(state, timeline)
@@ -135,6 +186,7 @@ func tick_visuals(
 	_sync_subviewport_resolution()
 	if stage != null:
 		stage.set_viewport_metrics(_view_size, _safe_rect)
+		_sync_camera_to_stage()
 		stage.sync_frame(delta, frame, pack, fx)
 
 
@@ -177,8 +229,8 @@ func _project_headless_iso(wp: Vector3) -> Vector2:
 	var w := float(_last_state.width) if _last_state != null else 8.0
 	var h := float(_last_state.height) if _last_state != null else 8.0
 	var sr := _safe_rect if (_safe_rect.size.x > 80.0 and _safe_rect.size.y > 80.0) else Rect2(Vector2.ZERO, _view_size)
-	var scale := minf(sr.size.x / (w * 1.45), sr.size.y / (h * 1.15))
-	var yaw := deg_to_rad(EWDioramaStage.BASE_YAW_DEG)
+	var scale := minf(sr.size.x / (w * 1.45), sr.size.y / (h * 1.15)) / maxf(0.5, _zoom_factor)
+	var yaw := deg_to_rad(EWDioramaStage.BASE_YAW_DEG + _orbit_yaw_deg)
 	var rx := (wp.x - w * 0.5) * cos(yaw) - (wp.z - h * 0.5) * sin(yaw)
 	var rz := (wp.x - w * 0.5) * sin(yaw) + (wp.z - h * 0.5) * cos(yaw)
 	var cx := sr.position.x + sr.size.x * 0.5 + rx * scale

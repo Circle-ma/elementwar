@@ -38,6 +38,8 @@ var hovered_aim_dir: int = EWTypes.Dir.E
 var drag_origin: Vector2i = Vector2i(-1, -1)
 var drag_start_px: Vector2 = Vector2.ZERO
 var drag_aimed_dir: int = EWTypes.Dir.NONE
+var _orbit_dragging: bool = false
+var _orbit_last_x: float = 0.0
 
 # Tutorial spotlight beacons & directional arrow
 var tutorial_focus_tiles: Array[Vector2i] = []
@@ -146,6 +148,41 @@ func set_visual_pack(new_pack: EWVisualPack) -> void:
 	mark_dirty()
 
 
+func set_camera_orbit(yaw_offset_deg: float, zoom_factor: float) -> void:
+	if skin != null and skin.has_method("set_camera_orbit"):
+		skin.call("set_camera_orbit", yaw_offset_deg, zoom_factor)
+		mark_dirty()
+
+
+func adjust_camera_orbit(delta_yaw_deg: float) -> void:
+	if skin != null and skin.has_method("adjust_camera_orbit"):
+		skin.call("adjust_camera_orbit", delta_yaw_deg)
+		mark_dirty()
+
+
+func adjust_camera_zoom(delta_zoom: float) -> void:
+	if skin != null and skin.has_method("adjust_camera_zoom"):
+		skin.call("adjust_camera_zoom", delta_zoom)
+		mark_dirty()
+
+
+func reset_camera() -> void:
+	if skin != null and skin.has_method("reset_camera"):
+		skin.call("reset_camera")
+		mark_dirty()
+
+
+func set_focus_tile(coord: Vector2i) -> void:
+	if skin != null and skin.has_method("set_focus_tile"):
+		skin.call("set_focus_tile", coord)
+
+
+func get_camera_orbit() -> Dictionary:
+	if skin != null and skin.has_method("get_camera_orbit"):
+		return skin.call("get_camera_orbit") as Dictionary
+	return {"yaw_offset_deg": 0.0, "zoom_factor": 1.0, "focus_tile": Vector2i(-1, -1)}
+
+
 func _process(delta: float) -> void:
 	anim_time += delta
 	var minimal := visual_pack != null and visual_pack.minimal_mode
@@ -184,53 +221,72 @@ func _gui_input(event: InputEvent) -> void:
 	if state == null:
 		return
 	if event is InputEventMouseMotion:
-		if skin != null:
-			skin.update_hover_pointer(event.position)
-		var coord := _pixel_to_tile(event.position)
-		if drag_origin != Vector2i(-1, -1):
-			var delta_px: Vector2 = event.position - drag_start_px
-			if delta_px.length() >= 14.0:
-				var d := skin.screen_delta_to_dir(drag_origin, delta_px) if skin != null else EWTypes.Dir.E
-				if d != drag_aimed_dir:
-					drag_aimed_dir = d
-					mark_dirty()
-					tile_drag_aimed.emit(drag_origin, d)
-			return
-		if coord != hovered_tile:
-			hovered_tile = coord
-			mark_dirty()
-			tile_hovered.emit(coord)
-			if sandbox_edit_mode and state.in_bounds(coord):
-				if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-					tile_drag_painted.emit(coord, MOUSE_BUTTON_LEFT)
-				elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-					tile_drag_painted.emit(coord, MOUSE_BUTTON_RIGHT)
+		_handle_mouse_motion(event as InputEventMouseMotion)
 	elif event is InputEventMouseButton:
-		var coord := _pixel_to_tile(event.position)
-		if event.pressed:
-			if not sandbox_edit_mode and drag_aim_enabled:
-				if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-					aim_cycle_requested.emit(1)
-					accept_event()
-					return
-				if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-					aim_cycle_requested.emit(-1)
-					accept_event()
-					return
-			if not sandbox_edit_mode and drag_aim_enabled and event.button_index == MOUSE_BUTTON_LEFT and valid_targets.has(coord):
-				drag_origin = coord
-				drag_start_px = event.position
-				drag_aimed_dir = EWTypes.Dir.NONE
-				return
-			if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
-				tile_clicked.emit(coord, event.button_index)
+		_handle_mouse_button(event as InputEventMouseButton)
+
+
+func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
+	if _orbit_dragging:
+		var dx: float = event.position.x - _orbit_last_x
+		_orbit_last_x = event.position.x
+		adjust_camera_orbit(dx * 0.24)
+		accept_event()
+		return
+	if skin != null:
+		skin.update_hover_pointer(event.position)
+	var coord := _pixel_to_tile(event.position)
+	if drag_origin != Vector2i(-1, -1):
+		var delta_px: Vector2 = event.position - drag_start_px
+		if delta_px.length() >= 14.0:
+			var d := skin.screen_delta_to_dir(drag_origin, delta_px) if skin != null else EWTypes.Dir.E
+			if d != drag_aimed_dir:
+				drag_aimed_dir = d
+				mark_dirty()
+				tile_drag_aimed.emit(drag_origin, d)
+		return
+	if coord != hovered_tile:
+		hovered_tile = coord
+		mark_dirty()
+		tile_hovered.emit(coord)
+		if sandbox_edit_mode and state.in_bounds(coord):
+			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				tile_drag_painted.emit(coord, MOUSE_BUTTON_LEFT)
+			elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+				tile_drag_painted.emit(coord, MOUSE_BUTTON_RIGHT)
+
+
+func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	var coord := _pixel_to_tile(event.position)
+	if not event.pressed:
+		if _orbit_dragging and (event.button_index == MOUSE_BUTTON_MIDDLE or event.button_index == MOUSE_BUTTON_LEFT):
+			_orbit_dragging = false
+			accept_event()
+		elif drag_origin != Vector2i(-1, -1) and event.button_index == MOUSE_BUTTON_LEFT:
+			var rel_origin := drag_origin
+			var rel_dir := drag_aimed_dir
+			drag_origin = Vector2i(-1, -1)
+			drag_aimed_dir = EWTypes.Dir.NONE
+			tile_drag_released.emit(rel_origin, rel_dir)
+		return
+	# Middle-mouse drag or Alt+Left-mouse drag smoothly orbits the 3D diorama camera!
+	if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_LEFT and event.alt_pressed):
+		_orbit_dragging = true
+		_orbit_last_x = event.position.x
+		accept_event()
+	elif event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
+		if not sandbox_edit_mode and drag_aim_enabled:
+			aim_cycle_requested.emit(step)
 		else:
-			if drag_origin != Vector2i(-1, -1) and event.button_index == MOUSE_BUTTON_LEFT:
-				var rel_origin := drag_origin
-				var rel_dir := drag_aimed_dir
-				drag_origin = Vector2i(-1, -1)
-				drag_aimed_dir = EWTypes.Dir.NONE
-				tile_drag_released.emit(rel_origin, rel_dir)
+			adjust_camera_zoom(-0.06 if step > 0 else 0.06)
+		accept_event()
+	elif not sandbox_edit_mode and drag_aim_enabled and event.button_index == MOUSE_BUTTON_LEFT and valid_targets.has(coord):
+		drag_origin = coord
+		drag_start_px = event.position
+		drag_aimed_dir = EWTypes.Dir.NONE
+	elif event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
+		tile_clicked.emit(coord, event.button_index)
 
 
 func trigger_shake(strength: float = 6.0, duration: float = 0.22) -> void:
