@@ -5,9 +5,6 @@ extends Node3D
 ## Renders 3D lightning arcs, magnetic beams, expanding shockwave rings, tumbling 3D cut-paper
 ## confetti shards (MultiMeshInstance3D), and biome ambient motes (dust/embers/paper snow).
 
-const SHADER_ELEMENT := preload("res://shaders/paper_element_3d.gdshader")
-const SHADER_CARDSTOCK := preload("res://shaders/paper_cardstock_3d.gdshader")
-
 const MAX_SHARDS: int = 180
 const MAX_AMBIENT: int = 56
 
@@ -181,24 +178,14 @@ func _tile_fx_pos(state: EWState, c: Vector2i, y_extra: float = 0.55) -> Vector3
 func _queue_bolt(state: EWState, from_c: Vector2i, to_c: Vector2i, col: Color, dur: float, delay: float) -> void:
 	if not state.in_bounds(from_c) or not state.in_bounds(to_c) or _bolts_root == null:
 		return
-	var p0 := _tile_fx_pos(state, from_c, 0.58)
-	var p1 := _tile_fx_pos(state, to_c, 0.58)
-	var mi := MeshInstance3D.new()
 	var im := ImmediateMesh.new()
-	mi.mesh = im
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.6
+	var mat := EWDioramaTerrainBuilder.make_glow_mat(col, col, 2.6)
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := EWDioramaTerrainBuilder.spawn_mesh(_bolts_root, im, mat, Vector3.ZERO, Vector3.ZERO, true)
 	mi.visible = false
-	_bolts_root.add_child(mi)
 	_bolts.append({
-		"node": mi, "mesh": im, "mat": mat, "p0": p0, "p1": p1,
+		"node": mi, "mesh": im, "mat": mat,
+		"p0": _tile_fx_pos(state, from_c, 0.58), "p1": _tile_fx_pos(state, to_c, 0.58),
 		"color": col, "delay": delay, "life": dur, "max_life": dur,
 	})
 
@@ -206,24 +193,12 @@ func _queue_bolt(state: EWState, from_c: Vector2i, to_c: Vector2i, col: Color, d
 func _queue_ring(state: EWState, c: Vector2i, col: Color, max_r: float, dur: float, delay: float) -> void:
 	if _rings_root == null:
 		return
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.42
-	tm.outer_radius = 0.52
-	tm.rings = 24
-	mi.mesh = tm
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var mat := EWDioramaTerrainBuilder.make_glow_mat(col, col, 2.2)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.2
-	mi.material_override = mat
-	mi.position = _tile_fx_pos(state, c, 0.12)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := EWDioramaTerrainBuilder.spawn_mesh(
+		_rings_root, EWDioramaTerrainBuilder.make_torus(0.42, 0.52, 24), mat, _tile_fx_pos(state, c, 0.12), Vector3.ZERO, true
+	)
 	mi.visible = false
-	_rings_root.add_child(mi)
 	_rings.append({
 		"node": mi, "mat": mat, "color": col, "max_r": max_r,
 		"delay": delay, "life": dur, "max_life": dur,

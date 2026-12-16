@@ -13,6 +13,7 @@ static func get_test_names() -> Array[String]:
 		"test_bot_reaction_family_summary",
 		"test_diorama_mesh_batcher_and_sigs",
 		"test_diorama_terrain_builder_headless",
+		"test_diorama_stage_rigs_fx_and_visual_pack",
 		"test_theme_dual_mode_and_ivory_parity",
 		"test_settings_clamping_and_timings",
 		"test_storage_io_edge_paths",
@@ -191,6 +192,77 @@ static func test_diorama_terrain_builder_headless(t: EWTestCtx) -> void:
 		s_root.free()
 		a_root.free()
 		tac_root.free()
+
+
+static func test_diorama_stage_rigs_fx_and_visual_pack(t: EWTestCtx) -> void:
+	var pack := EWVisualPack.create_papercraft()
+	t.check(pack.pack_id == "papercraft_diorama" and pack.get_loaded_count() > 0,
+		"VisualPack: papercraft pack loads manifest textures (%d)" % pack.get_loaded_count())
+	var wf := EWVisualPack.create_wireframe()
+	t.check(wf.minimal_mode and wf.get_unit_texture("nonexistent.key") == null,
+		"VisualPack: wireframe pack sets minimal_mode and returns null on missing key")
+
+	# Procedural 3D prop fallbacks & boss/hero unit rigs (with null pack to force 3D procedural builds)
+	var st_boss := EWScenarios.build("boss_furnace")
+	var fr := EWPresentationFrame.new()
+	fr.state = st_boss
+	fr.selected_hero_id = "hero_kael"
+	for prop_k: String in ["CONDUIT", "ICE_BLOCK", "IRON_SPIKE", "OIL_BARREL"]:
+		var pb := EWMatter.create_prop_from_def(prop_k, "p_" + prop_k.to_lower(), Vector2i(1, 1))
+		var rig := EWDioramaUnitRig.new()
+		rig.setup(pb, null, false)
+		rig.sync_from_state(pb, st_boss, fr, null, null, -0.5)
+		rig.tick_motion(0.05, 0.2)
+		t.check(rig.proc_model_root != null and rig.proc_model_root.get_child_count() > 0,
+			"DioramaRig: procedural fallback %s builds 3D children" % prop_k)
+		rig.free()
+
+	var boss_b: EWState.BodyEntity = st_boss.bodies["boss_furnace"]
+	var brig := EWDioramaUnitRig.new()
+	brig.setup(boss_b, pack, false)
+	brig.sync_from_state(boss_b, st_boss, fr, pack, null, -0.5)
+	brig.tick_motion(0.05, 0.2)
+	t.check(brig.boss_ring_node != null and brig.boss_ring_node.visible,
+		"DioramaRig: Boss rig creates magnetic rings visible on odd round")
+	st_boss.round = 2
+	brig.sync_from_state(boss_b, st_boss, fr, pack, null, -0.5)
+	t.check(not brig.boss_ring_node.visible, "DioramaRig: Boss magnetic rings hide on even Vent round")
+	brig.free()
+
+	# EWDioramaFX3D timeline playback, tick & clear
+	var fx3 := EWDioramaFX3D.new()
+	fx3._ready()
+	fx3.set_board_bounds(8, 8)
+	var tl := EWTimeline.compile([
+		{"type": "OVERLOAD", "pos": Vector2i(3, 3), "edges": [[Vector2i(3, 3), Vector2i(4, 3)]], "element": EWEvents.ELEM_SPARK},
+		{"type": "FLASHOVER", "pos": Vector2i(4, 3), "tiles": [Vector2i(4, 3)], "element": EWEvents.ELEM_FIRE},
+		{"type": "DEATH", "pos": Vector2i(4, 3), "element": EWEvents.ELEM_KINETIC},
+	])
+	fx3.play_timeline(st_boss, tl)
+	fx3.tick(0.05, st_boss.ambient_temp, st_boss.wind)
+	t.check(fx3._bolts_root.get_child_count() >= 1 and fx3._rings_root.get_child_count() >= 2,
+		"DioramaFX3D: play_timeline spawns 3D bolt & shockwave ring nodes")
+	fx3.clear()
+	fx3.free()
+
+	# EWDioramaStage headless lifecycle across all 3 biomes + boss astrolabe
+	var stage := EWDioramaStage.new()
+	stage._ready()
+	for sc_id: String in ["aqueduct_trial", "gale_altar", "boss_furnace"]:
+		var st := EWScenarios.build(sc_id)
+		var f := EWPresentationFrame.new()
+		f.state = st
+		f.hovered_tile = Vector2i(2, 2)
+		stage.set_viewport_metrics(Vector2(1600, 900), Rect2(200, 60, 1200, 760))
+		stage.set_camera_orbit(15.0, 0.9)
+		stage.set_camera_pitch(6.0)
+		stage.set_camera_pan(Vector2(0.5, -0.3))
+		stage.set_focus_tile(Vector2i(3, 3))
+		stage.sync_frame(0.016, f, pack, null)
+		t.check(stage.terrain_root.get_child_count() > 0 and stage.desk_root.get_child_count() > 0,
+			"DioramaStage: sync_frame(%s) builds terrain & sanctuary backdrop cleanly" % sc_id)
+	t.check(stage._astrolabe_rings.size() == 3, "DioramaStage: boss_furnace spawns 3 rotating astrolabe rings")
+	stage.free()
 
 
 static func test_theme_dual_mode_and_ivory_parity(t: EWTestCtx) -> void:

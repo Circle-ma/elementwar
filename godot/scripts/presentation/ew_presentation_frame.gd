@@ -63,13 +63,6 @@ func tile_center(c: Vector2i) -> Vector2:
 	return board_origin + Vector2((float(c.x) + 0.5) * tile_size, (float(c.y) + 0.5) * tile_size)
 
 
-func tile_polygon(c: Vector2i) -> PackedVector2Array:
-	if skin != null:
-		return skin.tile_to_polygon(c, board_origin, tile_size)
-	var r := tile_rect(c)
-	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-
-
 func neighbor_elev(p: Vector2i, offset: Vector2i) -> int:
 	var np := p + offset
 	if state == null or not state.in_bounds(np):

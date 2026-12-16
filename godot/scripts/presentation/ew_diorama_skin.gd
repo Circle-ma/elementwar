@@ -170,8 +170,8 @@ func pan_camera_screen(delta_px: Vector2) -> void:
 
 func set_camera_dragging(active: bool) -> void:
 	_camera_dragging = active
-	if stage != null and stage.has_method("set_camera_dragging"):
-		stage.call("set_camera_dragging", active)
+	if stage != null:
+		stage.set_camera_dragging(active)
 
 
 func reset_camera() -> void:
@@ -186,8 +186,8 @@ func reset_camera() -> void:
 
 func set_focus_tile(coord: Vector2i) -> void:
 	_focus_tile = coord
-	if stage != null and stage.has_method("set_focus_tile"):
-		stage.call("set_focus_tile", _focus_tile)
+	if stage != null:
+		stage.set_focus_tile(_focus_tile)
 
 
 func get_camera_orbit() -> Dictionary:
@@ -204,16 +204,11 @@ func _sync_camera_to_stage() -> void:
 	if stage == null:
 		return
 	_camera_dirty = false
-	if stage.has_method("set_camera_orbit"):
-		stage.call("set_camera_orbit", _orbit_yaw_deg, _zoom_factor)
-	if stage.has_method("set_camera_pitch"):
-		stage.call("set_camera_pitch", _orbit_pitch_deg)
-	if stage.has_method("set_camera_pan"):
-		stage.call("set_camera_pan", _pan_offset)
-	if stage.has_method("set_camera_dragging"):
-		stage.call("set_camera_dragging", _camera_dragging)
-	if stage.has_method("set_focus_tile"):
-		stage.call("set_focus_tile", _focus_tile)
+	stage.set_camera_orbit(_orbit_yaw_deg, _zoom_factor)
+	stage.set_camera_pitch(_orbit_pitch_deg)
+	stage.set_camera_pan(_pan_offset)
+	stage.set_camera_dragging(_camera_dragging)
+	stage.set_focus_tile(_focus_tile)
 
 
 func on_timeline_played(state: EWState, timeline: Dictionary) -> void:

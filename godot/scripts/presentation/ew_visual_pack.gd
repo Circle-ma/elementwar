@@ -203,47 +203,42 @@ func get_entry(visual_key: String) -> Dictionary:
 	return pack_entries.get(visual_key, {}) as Dictionary
 
 
-func get_unit_texture(visual_key: String, back: bool = false) -> Texture2D:
+func _get_entry_tex(visual_key: String, front_field: String, back_field: String = "", back: bool = false) -> Texture2D:
 	var ent := get_entry(visual_key)
-	if back and ent.has("back_texture"):
-		var bt := _load_tex_cached(String(ent.get("back_texture", "")))
+	if back and back_field != "" and ent.has(back_field):
+		var bt := _load_tex_cached(String(ent.get(back_field, "")))
+		if bt != null:
+			return bt
+	return _load_tex_cached(String(ent.get(front_field, "")))
+
+
+func get_unit_texture(visual_key: String, back: bool = false) -> Texture2D:
+	if back:
+		var bt := _get_entry_tex(visual_key, "", "back_texture", true)
 		if bt != null:
 			return bt
 	return get_texture(visual_key)
 
 
 func get_normal_texture(visual_key: String, back: bool = false) -> Texture2D:
-	var ent := get_entry(visual_key)
-	if back and ent.has("back_normal"):
-		var bn := _load_tex_cached(String(ent.get("back_normal", "")))
-		if bn != null:
-			return bn
-	return _load_tex_cached(String(ent.get("normal", "")))
+	return _get_entry_tex(visual_key, "normal", "back_normal", back)
 
 
 func get_emission_texture(visual_key: String, back: bool = false) -> Texture2D:
-	var ent := get_entry(visual_key)
-	if back and ent.has("back_emission"):
-		var be := _load_tex_cached(String(ent.get("back_emission", "")))
-		if be != null:
-			return be
-	return _load_tex_cached(String(ent.get("emission", "")))
+	return _get_entry_tex(visual_key, "emission", "back_emission", back)
 
 
 func get_depth_texture(visual_key: String, use_back: bool = false) -> Texture2D:
 	if use_back:
 		if back_depth_textures.has(visual_key):
 			return back_depth_textures[visual_key] as Texture2D
-		var ent_b := get_entry(visual_key)
-		if ent_b.has("back_depth"):
-			var bd := _load_tex_cached(String(ent_b.get("back_depth", "")))
-			if bd != null:
-				back_depth_textures[visual_key] = bd
-				return bd
+		var bd := _get_entry_tex(visual_key, "", "back_depth", true)
+		if bd != null:
+			back_depth_textures[visual_key] = bd
+			return bd
 	if depth_textures.has(visual_key):
 		return depth_textures[visual_key] as Texture2D
-	var ent := get_entry(visual_key)
-	var d := _load_tex_cached(String(ent.get("depth", "")))
+	var d := _get_entry_tex(visual_key, "depth")
 	if d != null:
 		depth_textures[visual_key] = d
 	return d
@@ -252,8 +247,7 @@ func get_depth_texture(visual_key: String, use_back: bool = false) -> Texture2D:
 func get_roughness_texture(visual_key: String) -> Texture2D:
 	if roughness_textures.has(visual_key):
 		return roughness_textures[visual_key] as Texture2D
-	var ent := get_entry(visual_key)
-	var r := _load_tex_cached(String(ent.get("roughness", "")))
+	var r := _get_entry_tex(visual_key, "roughness")
 	if r != null:
 		roughness_textures[visual_key] = r
 	return r
