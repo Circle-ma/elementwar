@@ -22,18 +22,18 @@ static func draw_overlay(
 	var prev_st: EWState = frame.preview_state if (frame.preview_valid and frame.preview_cmd_type != "END_TURN") else null
 	var placed_rects: Array[Rect2] = []
 
-	# 1. Ground-Anchored Overwatch Runes & Spawn Portal Micro-Seals
-	_draw_tile_markers(canvas, skin, st, font, placed_rects)
-
-	# 2. Delicate Translucent Curved Enemy Intent Arcs (intensify cleanly on hover/preview)
+	# 1. Contextual 2D Enemy Intent Arcs (suppressed when idle in 3D so 3D splines never double-draw!)
 	_draw_intent_arcs(canvas, skin, frame, prev_st, font, placed_rects)
 
-	# 3. Unit Plinth Footplates (Beveled Segmented HP/Armor) & Crown Status Micro-Tags
+	# 2. Unit Plinth Footplates (Beveled Segmented HP/Armor) & Crown Status Micro-Tags
 	var preview_next := frame.preview_state if frame.preview_valid else null
 	_draw_unit_plates(canvas, skin, st, frame, preview_next, font, placed_rects)
 
-	# 4. Compact Heraldic Shoulder Enemy Intent Diamonds (#1..#N)
+	# 3. Compact Heraldic Shoulder Enemy Intent Diamonds (#1..#N)
 	_draw_intent_badges(canvas, skin, frame, prev_st, font, placed_rects)
+
+	# 4. Ground-Corner Overwatch Runes & Spawn Portal Micro-Seals (placed after unit badges to never touch helmets!)
+	_draw_tile_markers(canvas, skin, st, font, placed_rects)
 
 	# 5. Beat 3 World Pulse Preview Curved Arcs ([P] Toggle)
 	if frame.show_pulse_preview and frame.pulse_preview_valid:
@@ -186,13 +186,14 @@ static func _draw_tile_markers(canvas: CanvasItem, skin: EWDioramaSkin, st: EWSt
 	for sp: EWState.SpawnTelegraph in st.pending_spawns:
 		if not st.in_bounds(sp.pos):
 			continue
-		# Anchored cleanly above the back rim of the rift tile so units in front never collide with it!
-		var sc := _proj_tile(skin, st, sp.pos, 0.06) + Vector2(-12.0, -14.0)
+		# Anchored cleanly onto the tile's north-west ground corner, clear of front unit helmets!
+		var ty := EWDioramaTerrainBuilder.tile_top_y(st.cell_at(sp.pos))
+		var sc := skin.project_world_to_view(Vector3(float(sp.pos.x) + 0.22, ty + 0.04, float(sp.pos.y) + 0.18))
 		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
 		var code := String(edef.get("short_code", "援"))
 		_draw_chamfer_badge(
 			canvas, sc, "◈%s·%d" % [code, sp.rounds_until],
-			Color(0.16, 0.11, 0.16, 0.88), Color(0.88, 0.66, 0.42, 0.95), Color(0.99, 0.90, 0.76), font, 9, Vector2(5.0, 2.0), placed_rects
+			Color(0.14, 0.10, 0.16, 0.88), Color(0.88, 0.68, 0.42, 0.94), Color(0.99, 0.91, 0.78), font, 9, Vector2(5.0, 2.0), placed_rects
 		)
 
 
@@ -224,12 +225,14 @@ static func _draw_intent_arcs(
 		var aft_d: Dictionary = frame.intent_after[i] if i < frame.intent_after.size() else {}
 		var canceled := not aft_d.is_empty() and not bool(aft_d.get("active", true))
 		var focused := _is_intent_focused(frame, eb, now_d, canceled)
+		# In live 3D diorama mode, 3D world-space splines handle idle enemy telegraphs cleanly;
+		# only draw 2D highlight arcs when focused (hover / counter-preview / Beat 4) or headless!
+		if skin.stage != null and not focused:
+			continue
 
-		# Delicate warm vermilion-crimson silk arc (zero harsh hot-pink laser lines!)
-		var arc_col := Color(0.16, 0.74, 0.42, 0.88) if canceled else (
-			Color(0.88, 0.28, 0.16, 0.84) if focused else Color(0.76, 0.24, 0.16, 0.34)
-		)
-		var arc_w := 2.3 if focused else 1.25
+		# Crisp warm vermilion-gold or emerald-cancel arc on focus
+		var arc_col := Color(0.16, 0.74, 0.42, 0.90) if canceled else Color(0.90, 0.30, 0.18, 0.86)
+		var arc_w := 2.2 if focused else 1.35
 		var tiles: Array = now_d.get("tiles", [])
 		if not tiles.is_empty():
 			var last_t: Vector2i = tiles[tiles.size() - 1]

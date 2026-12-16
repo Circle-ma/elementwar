@@ -91,10 +91,16 @@ var ui_font: SystemFont
 var backdrop_rect: ColorRect
 var root_margin: MarginContainer
 var top_chrome_panel: PanelContainer
+var top_nav_capsule: PanelContainer
+var top_status_capsule: PanelContainer
+var top_tools_capsule: PanelContainer
 var objective_card: PanelContainer
 var squad_card: PanelContainer
 var intent_card: PanelContainer
 var intent_scroll: ScrollContainer
+var inspector_pill: PanelContainer
+var btn_inspector_toggle: Button
+var inspector_pinned: bool = false
 var bottom_deck_panel: PanelContainer
 var board_view: BoardView
 var scenario_opt: OptionButton
@@ -224,13 +230,12 @@ func _sync_board_safe_rect(holder: Control) -> void:
 	if board_view != null and holder != null and is_instance_valid(holder):
 		var local_pos := holder.global_position - board_view.global_position
 		var r := Rect2(local_pos, holder.size)
-		# In full-bleed 3D diorama mode, lower flanks & bottom corners are wide open,
-		# so expand safe_rect subtly so the 3D sanctuary zooms in larger and commands center stage!
+		# In full-bleed 3D diorama mode, leave generous bottom clearance above BottomDeckPanel
+		# so the frontmost tile (0,7) clears the bottom dock cleanly while the flanks open wide!
 		if _active_skin_id == "diorama_3d" and not sandbox_open and board_view.size.x > 600.0:
-			var pad_x := minf(26.0, board_view.size.x * 0.02)
-			var pad_y := minf(10.0, board_view.size.y * 0.012)
-			r = r.grow_individual(pad_x, pad_y, pad_x, pad_y)
-			r = r.intersection(Rect2(Vector2(8.0, 44.0), board_view.size - Vector2(16.0, 52.0)))
+			var pad_x := minf(16.0, board_view.size.x * 0.012)
+			r = r.grow_individual(pad_x, 0.0, pad_x, 0.0)
+			r = r.intersection(Rect2(Vector2(8.0, 44.0), board_view.size - Vector2(16.0, 56.0)))
 		board_view.set_safe_rect(r)
 
 
@@ -610,8 +615,8 @@ func _apply_loaded_state(new_st: EWState) -> void:
 func _on_sandbox_toggled(on: bool) -> void:
 	sandbox_open = on
 	sandbox_editing = on
-	right_panel.visible = not on
 	sandbox_panel.visible = on
+	_sync_right_inspector_visibility()
 	board_view.sandbox_edit_mode = on and sandbox_editing
 	if on:
 		editor_snapshot = state.clone()
@@ -705,7 +710,7 @@ func _refresh_ui() -> void:
 	var beat_steps := ["①Lock", "②Act", "③Pulse", "④Exec"] if EWLocale.is_en() else ["①預告", "②我方介入", "③世界脈搏", "④敵勢結算"]
 	var beat_idx := clampi(state.beat, 0, beat_steps.size() - 1)
 	var max_r_txt := "/%d" % state.max_rounds if state.max_rounds > 0 else ""
-	lbl_round_beat.text = "  R%d%s · %s" % [state.round, max_r_txt, beat_steps[beat_idx]]
+	lbl_round_beat.text = "R%d%s · %s" % [state.round, max_r_txt, beat_steps[beat_idx]]
 	lbl_round_beat.tooltip_text = " › ".join(PackedStringArray(beat_steps))
 	lbl_wind.text = EWLocale.dir_name(state.wind)
 	lbl_wind.tooltip_text = "Wind Direction" if EWLocale.is_en() else "戰場風向"
@@ -720,14 +725,12 @@ func _refresh_ui() -> void:
 		btn_flip_wind.disabled = chime_holder.free_wind_used or chime_holder.stunned or chime_holder.frozen or is_animating
 
 	lbl_objective.text = state.objective_text
-	var is_puzzle := state.scenario_id.begins_with("puzzle_") and not tutorial_active
+	lbl_objective.tooltip_text = "戰術目標：" + state.objective_text
 	var has_hint := state.hint_text != "" and not tutorial_active
 	btn_hint_toggle.visible = has_hint
 	if has_hint:
-		if is_puzzle:
-			btn_hint_toggle.text = "🙈 隱藏提示" if puzzle_hint_revealed else "💡 解謎提示"
-		else:
-			btn_hint_toggle.text = "🙈 隱藏" if puzzle_hint_revealed else "💡 提示"
+		btn_hint_toggle.text = "🙈" if puzzle_hint_revealed else "💡"
+		btn_hint_toggle.tooltip_text = "隱藏提示" if puzzle_hint_revealed else "顯示戰術 / 解謎提示"
 	lbl_hint.visible = puzzle_hint_revealed and has_hint
 	lbl_hint.text = state.hint_text
 
@@ -752,15 +755,17 @@ func _refresh_ui() -> void:
 	for it in state.intents:
 		var row := EWInspectorFormatter.format_intent_row(state, it)
 		var lb := Label.new()
-		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lb.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
+		EWTheme.configure_clipped_label(lb, true)
+		lb.mouse_filter = Control.MOUSE_FILTER_PASS
+		lb.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 		lb.text = String(row["text"])
+		lb.tooltip_text = String(row.get("tooltip", row["text"]))
 		lb.add_theme_color_override("font_color", row["color"])
 		intent_list_box.add_child(lb)
 	if intent_card != null:
 		intent_card.visible = not state.intents.is_empty()
 	if intent_scroll != null:
-		intent_scroll.custom_minimum_size.y = clampf(float(state.intents.size()) * 42.0, 40.0, 148.0)
+		intent_scroll.custom_minimum_size.y = clampf(float(state.intents.size()) * 19.0, 22.0, 96.0)
 
 	btn_undo.disabled = undo_stack.is_empty() or is_animating
 	btn_reset_turn.disabled = is_animating
@@ -1037,6 +1042,7 @@ func _update_hover_preview() -> void:
 				board_view.queue_redraw()
 				lbl_preview_info.text = EWInspectorFormatter.format_end_turn_preview(et_res)
 				lbl_preview_info.custom_minimum_size.y = 118.0
+				_sync_right_inspector_visibility()
 				return
 		board_view.preview_result = {}
 		board_view.preview_cmd = {}
@@ -1044,6 +1050,7 @@ func _update_hover_preview() -> void:
 		board_view.queue_redraw()
 		lbl_preview_info.text = EWTheme.bb("muted", EWLocale.t("hover_hint"))
 		lbl_preview_info.custom_minimum_size.y = 44.0
+		_sync_right_inspector_visibility()
 		return
 
 	var res := EWSim.simulate(state, cmd)
@@ -1061,6 +1068,7 @@ func _update_hover_preview() -> void:
 		base_txt = EWInspectorFormatter.append_pulse_peek_notes(base_txt, res["state"] as EWState, pulse_peek)
 	lbl_preview_info.text = base_txt
 	lbl_preview_info.custom_minimum_size.y = 114.0
+	_sync_right_inspector_visibility()
 
 
 func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
@@ -1288,6 +1296,20 @@ func _update_tile_inspector(coord: Vector2i) -> void:
 	lbl_tile_info.text = EWInspectorFormatter.format_tile_inspector(state, coord)
 	var valid_coord := state != null and state.in_bounds(coord)
 	lbl_tile_info.custom_minimum_size.y = 118.0 if valid_coord else 34.0
+	_sync_right_inspector_visibility()
+
+
+func _sync_right_inspector_visibility() -> void:
+	if inspector_pill != null:
+		inspector_pill.visible = not sandbox_open
+	if right_panel == null:
+		return
+	if sandbox_open:
+		right_panel.visible = false
+		return
+	var hovering_tile := state != null and board_view != null and state.in_bounds(board_view.hovered_tile)
+	var has_preview := board_view != null and not board_view.preview_result.is_empty()
+	right_panel.visible = inspector_pinned or hovering_tile or end_turn_hovered or has_preview
 
 
 func _toggle_fullscreen() -> void:
