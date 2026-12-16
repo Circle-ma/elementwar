@@ -44,7 +44,7 @@ Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
   play          Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
-  quick         Fast AI dev gate (14-check static audit + lint + boot + smoke)
+  quick         Fast AI dev gate (21-check static audit + lint + boot + smoke)
   check         Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
   audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
   smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
@@ -54,7 +54,7 @@ Commands:
   boot          Verify Main.tscn headless parse & boot cleanly
   ui-test       Run end-to-end UI, Tutorial, Sandbox, Relics & Agent UI Snapshot smoke test
   test          Run modular 4-tier test & 18-invariant fuzz suite ([--list] [--tier=...] [--filter=...] [--fuzz-steps=N] [--json])
-  bench         Run Tier 5 Naive vs Systemic playability & 6-axis diversity telemetry
+  bench         Run Tier 5 Naive vs Systemic playability & 6-axis diversity telemetry ([--json])
   cli           Forward arguments to pure-JSON/ASCII headless AI Agent CLI (res://tests/agent_cli.gd)
   repl          Start persistent JSONL stdin/stdout headless Agent server (sub-2ms per request)
   snap          Capture visual PNG screenshot + pure-JSON UI layout & defect telemetry ([--level=...] [--size=WxH] [--out=png] [--headless-audit])
@@ -229,7 +229,17 @@ case "$cmd" in
     fi
     ;;
   bench)
-    run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd
+    require_godot
+    if [[ "${1:-}" == "--" ]]; then
+      shift
+    fi
+    if printf '%s\n' "$@" | grep -qE "^--json$"; then
+      "$GODOT_BIN" --no-header --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd -- "$@"
+    elif [[ $# -gt 0 ]]; then
+      run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd -- "$@"
+    else
+      run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd
+    fi
     ;;
   cli)
     require_godot
@@ -282,27 +292,29 @@ case "$cmd" in
     python3 "$ROOT_DIR/tools/repo_check.py"
     require_godot
     local_tmp="$(mktemp -d)"
-    trap 'rm -rf "$local_tmp"' EXIT
+    bg_pids=()
+    trap 'for p in "${bg_pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$local_tmp"' EXIT INT TERM
     (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests) >"$local_tmp/lint.log" 2>&1 &
     pid_lint=$!
     run_godot_stage_bg "$local_tmp/boot.log" --headless --path "$GODOT_DIR" --quit-after 15 &
     pid_boot=$!
     run_godot_stage_bg "$local_tmp/smoke.log" --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=smoke &
     pid_smoke=$!
-    fail=0
+    bg_pids=("$pid_lint" "$pid_boot" "$pid_smoke")
+    failed_stages=()
     echo "[2/4] GDScript Static Lint (gdlint)..."
-    wait "$pid_lint" || fail=1
+    wait "$pid_lint" || failed_stages+=("lint")
     cat "$local_tmp/lint.log"
     echo "[3/4] Headless Scene Boot (Main.tscn)..."
-    wait "$pid_boot" || fail=1
-    [[ -s "$local_tmp/boot.log" ]] && cat "$local_tmp/boot.log"
+    wait "$pid_boot" || failed_stages+=("boot")
+    if [[ -s "$local_tmp/boot.log" ]]; then cat "$local_tmp/boot.log"; fi
     echo "[4/4] Serializer & Schema Roundtrip Smoke (cli --mode=smoke)..."
     if ! wait "$pid_smoke"; then
-      fail=1
+      failed_stages+=("smoke")
       cat "$local_tmp/smoke.log"
     fi
-    if [[ $fail -ne 0 ]]; then
-      echo "ERROR: Fast AI verification failed!" >&2
+    if [[ ${#failed_stages[@]} -gt 0 ]]; then
+      echo "ERROR: Fast AI verification failed (stages: ${failed_stages[*]})!" >&2
       exit 1
     fi
     echo "=== FAST AI VERIFICATION PASSED ==="
@@ -346,7 +358,8 @@ case "$cmd" in
     else
       require_godot
       local_tmp="$(mktemp -d)"
-      trap 'rm -rf "$local_tmp"' EXIT
+      bg_pids=()
+      trap 'for p in "${bg_pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$local_tmp"' EXIT INT TERM
       (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests) >"$local_tmp/lint.log" 2>&1 &
       pid_lint=$!
       run_godot_stage_bg "$local_tmp/boot.log" --headless --path "$GODOT_DIR" --quit-after 15 &
@@ -357,24 +370,25 @@ case "$cmd" in
       pid_test=$!
       run_godot_stage_bg "$local_tmp/bench.log" --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd &
       pid_bench=$!
-      fail=0
+      bg_pids=("$pid_lint" "$pid_boot" "$pid_ui" "$pid_test" "$pid_bench")
+      failed_stages=()
       echo "[2/6] GDScript Static Lint (gdlint)..."
-      wait "$pid_lint" || fail=1
+      wait "$pid_lint" || failed_stages+=("lint")
       cat "$local_tmp/lint.log"
       echo "[3/6] Headless Scene Boot (Main.tscn)..."
-      wait "$pid_boot" || fail=1
-      [[ -s "$local_tmp/boot.log" ]] && cat "$local_tmp/boot.log"
+      wait "$pid_boot" || failed_stages+=("boot")
+      if [[ -s "$local_tmp/boot.log" ]]; then cat "$local_tmp/boot.log"; fi
       echo "[4/6] End-to-End UI, Sandbox & Agent Snapshot Smoke Test..."
-      wait "$pid_ui" || fail=1
+      wait "$pid_ui" || failed_stages+=("ui-test")
       cat "$local_tmp/ui.log"
       echo "[5/6] 4-Tier Verification & 2,000-Step 18-Invariant Fuzz Suite..."
-      wait "$pid_test" || fail=1
+      wait "$pid_test" || failed_stages+=("test")
       cat "$local_tmp/test.log"
       echo "[6/6] Tier 5 Playability & Balance Telemetry..."
-      wait "$pid_bench" || fail=1
+      wait "$pid_bench" || failed_stages+=("bench")
       cat "$local_tmp/bench.log"
-      if [[ $fail -ne 0 ]]; then
-        echo "ERROR: One or more verification stages failed!" >&2
+      if [[ ${#failed_stages[@]} -gt 0 ]]; then
+        echo "ERROR: Verification stages failed: ${failed_stages[*]}!" >&2
         exit 1
       fi
     fi

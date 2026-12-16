@@ -57,6 +57,7 @@ NON_CORE_CLASSES = [
     "EWDioramaUnitRig",
     "EWDioramaFX3D",
     "EWDioramaOverlay2D",
+    "EWDioramaMeshBatcher",
     "EWTheme",
     "EWSettings",
     "TutorialUI",
@@ -104,6 +105,7 @@ SERVICES_FORBIDDEN_CLASSES = [
     "EWDioramaUnitRig",
     "EWDioramaFX3D",
     "EWDioramaOverlay2D",
+    "EWDioramaMeshBatcher",
     "EWTheme",
     "EWSettings",
     "TutorialUI",
@@ -158,10 +160,10 @@ STALE_TERMS = [
 HARDCODED_HOME_RE = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+/")
 STORAGE_BOUNDARY_IO_RE = re.compile(r"\b(?:FileAccess|DirAccess|ConfigFile)\b")
 UI_FORBIDDEN_SIM_RE = re.compile(r"\b(?:EWAI|EWTurn|EWMatter|EWKinetics|EWSimCtx)\b")
-UI_ROUND_MUTATE_RE = re.compile(r"\bstate\.round\s*(?:=|\+=|-=)")
-CROSS_PRIVATE_RE = re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\.\s*(_[a-zA-Z0-9_]+)\s*\(")
-STR_PRIVATE_CALL_RE = re.compile(r"\.call(?:_deferred)?\(\s*\"(_[a-zA-Z0-9_]+)\"")
-DEBUG_PRINT_RE = re.compile(r"\b(?:print|prints|printt|printraw)\s*\(")
+UI_ROUND_MUTATE_RE = re.compile(r"\bstate\.round\s*(?:=(?!=)|\+=|-=)")
+CROSS_PRIVATE_RE = re.compile(r"(?:(\b[a-zA-Z_][a-zA-Z0-9_]*)|[\)\]])\.\s*(_[a-zA-Z0-9_]+)\s*\(")
+STR_PRIVATE_CALL_RE = re.compile(r"\.call(?:_deferred|v)?\(\s*[\"'](_[a-zA-Z0-9_]+)[\"']")
+DEBUG_PRINT_RE = re.compile(r"(?<!\.)\b(?:print|prints|printt|printraw|print_debug|print_rich|print_verbose)\s*\(")
 GODOT_VIRTUALS = {
     "_init", "_ready", "_process", "_physics_process", "_input",
     "_unhandled_input", "_gui_input", "_draw", "_enter_tree", "_exit_tree", "_notification",
@@ -171,7 +173,7 @@ GODOT_VIRTUALS = {
 def strip_gd_comments(text: str, mask_strings: bool = False) -> str:
     out_lines: list[str] = []
     for line in text.splitlines():
-        in_str = False
+        quote_ch: str | None = None
         esc = False
         buf: list[str] = []
         for ch in line:
@@ -180,20 +182,25 @@ def strip_gd_comments(text: str, mask_strings: bool = False) -> str:
                 if not mask_strings:
                     buf.append(ch)
                 continue
-            if ch == "\\" and in_str:
+            if ch == "\\" and quote_ch is not None:
                 esc = True
                 if not mask_strings:
                     buf.append(ch)
                 continue
-            if ch == '"':
-                in_str = not in_str
-                buf.append(ch)
-            elif ch == "#" and not in_str:
-                break
-            elif in_str and mask_strings:
-                continue
+            if quote_ch is None:
+                if ch in ('"', "'"):
+                    quote_ch = ch
+                    buf.append(ch)
+                elif ch == "#":
+                    break
+                else:
+                    buf.append(ch)
             else:
-                buf.append(ch)
+                if ch == quote_ch:
+                    quote_ch = None
+                    buf.append(ch)
+                elif not mask_strings:
+                    buf.append(ch)
         out_lines.append("".join(buf))
     return "\n".join(out_lines)
 
@@ -384,7 +391,7 @@ def check_file_budgets() -> list[str]:
             n_lines = len(gd.read_text(encoding="utf-8").splitlines())
             if n_lines > SOFT_MAX_FILE_LINES:
                 errors.append(
-                    f"Budget: {gd.relative_to(ROOT)} has {n_lines} lines (agent headroom ceiling {SOFT_MAX_FILE_LINES}, gdlint hard limit 1600)"
+                    f"Budget: {gd.relative_to(ROOT)} has {n_lines} lines (agent headroom ceiling {SOFT_MAX_FILE_LINES}, gdlint hard limit 1400)"
                 )
     return errors
 
@@ -602,7 +609,7 @@ def check_no_cross_private() -> list[str]:
         unmasked = strip_gd_comments(raw, mask_strings=False)
         for lineno, line in enumerate(masked.splitlines(), 1):
             for m in CROSS_PRIVATE_RE.finditer(line):
-                obj, fn = m.group(1), m.group(2)
+                obj, fn = m.group(1) or "<expr>", m.group(2)
                 if obj not in ("self", "super") and fn not in GODOT_VIRTUALS:
                     errors.append(
                         f"CrossPrivate: {gd.relative_to(ROOT)}:{lineno} calls private '{obj}.{fn}()'"

@@ -20,7 +20,7 @@
 │   └── skills/               # elementwars-toolchain, godot-expert, godot-getting-started, godot-playtest-and-debug
 ├── tools/
 │   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package
-│   ├── repo_check.py         # 14-check static DAG, headless/zero-IO/zero-sfx core purity, relic hygiene, services & presentation isolation, UID, MCP parity, file-budget, portability & JSON audit (<0.1s)
+│   ├── repo_check.py         # 21-check static DAG, headless/zero-IO/zero-sfx core purity, relic hygiene, services/UI/presentation boundaries, cross-private, debug-print, remove_body, UID, MCP parity, file-budget, portability & JSON audit (<0.1s)
 │   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 20 EW tools live)
 │   └── hooks/                # Portable git pre-commit & pre-push hooks (`./tools/ew_dev.sh install-hooks`)
 └── godot/                    # Godot 4.7 project root (res://)
@@ -65,7 +65,7 @@
 - **Headless, Zero-I/O Core & Read-Only Presentation**: `scripts/core/` must contain ZERO UI/render/Color APIs (`core_headless`), ZERO `FileAccess`/`DirAccess`/`DisplayServer`/`ProjectSettings`/`ConfigFile`/`OS`/`ResourceLoader`/`SceneTree` (`core_no_io` — put I/O in `EWStorage`), ZERO `"sfx_key"` literals (`core_no_sfx` — emit `EWEvents.ELEM_*`), and ZERO scattered `has_relic_hook()` calls outside `ew_state.gd`/`ew_relics.gd` (`relic_hygiene`). `scripts/services/` must not import UI/presentation (`services_bound`). `scripts/presentation/` must stay strictly read-only (`pres_isolation`). Swap art incrementally via `EWVisualPack.register_texture()` / `register_texture_manifest()`, toggle flat blueprint mode via `EWVisualPack.create_wireframe()`, or replace `BoardView`'s renderer AND coordinate projection (e.g. isometric 2.5D) via `set_skin(EWBoardSkin)`. Both `EWBoardFX` and `EWAudio` consume one compiled `EWTimeline` for guaranteed A/V sync.
 - **Single Source of Truth**: Define static entities in `EWTypes` and built-in stages in `godot/levels/builtin/*.json`.
 - **Strict Beat FSM**: `Beat.PLAYER` accepts hero actions / `WORLD_PULSE` / `END_TURN`; `PULSE` accepts `ENEMY_EXEC`; `ENEMY_EXEC` accepts `ADVANCE_ROUND`.
-- **Typed GDScript 4.7 & Size Hygiene**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`). Pass `gdlint` (`max-line-length: 160`, `max-file-lines: 1600`) and stay within `tools/repo_check.py`'s agent ceiling (`<= 1500` lines/file). Keep `@mcp_tool` declarations in `ew_mcp_tools.gd` single-line and delegating solely through `EWAgentTools`.
+- **Typed GDScript 4.7 & Size Hygiene**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`). Pass `gdlint` (`max-line-length: 160`, `max-file-lines: 1400`) and stay within `tools/repo_check.py`'s agent ceiling (`<= 1350` lines/file). Keep `@mcp_tool` declarations in `ew_mcp_tools.gd` single-line and delegating solely through `EWAgentTools`.
 - **Prop & Entity Removal Hygiene**: Any removal path MUST set `body.hp = 0` before `state.remove_body(body.id)`.
 
 ---
@@ -74,9 +74,9 @@
 
 ### A. Verification Gates & Targeted JSON Testing
 ```bash
-./tools/ew_dev.sh quick                           # Fast loop (<3s): 14-check repo_check + gdlint + headless boot + smoke
+./tools/ew_dev.sh quick                           # Fast loop (~4s): 21-check repo_check + gdlint + headless boot + smoke
 ./tools/ew_dev.sh check                           # Full 6-stage gate: audit -> gdlint -> boot -> ui-test -> 4-tier fuzz -> 6-axis bench
-./tools/ew_dev.sh test --list                     # List all 6 modular suites & 48 test cases
+./tools/ew_dev.sh test --list                     # List all 7 modular suites & 58 test cases
 ./tools/ew_dev.sh cli --mode=audit-contracts      # Live in-engine architecture & registry contract audit
 ./tools/ew_dev.sh test --tier=toolchain --json    # Pure JSON targeted suite execution
 ./tools/ew_dev.sh test --filter=relic --json      # Sub-second single-test JSON feedback
