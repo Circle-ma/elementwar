@@ -363,7 +363,22 @@ def compute_hud_chrome_metrics(
         if name in non_chrome:
             return False
         low = name.lower()
-        return any(tok in low for tok in ("panel", "sidebar", "card", "ribbon", "deck", "dock", "strip", "drawer"))
+        return any(tok in low for tok in ("panel", "sidebar", "card", "ribbon", "deck", "dock", "strip", "drawer", "pill", "capsule"))
+
+    def count_vertical_rows(rects: list[dict[str, Any]]) -> tuple[int, float]:
+        if not rects:
+            return 0, 0.0
+        ordered = sorted(rects, key=lambda r: float(r["y"]))
+        bands: list[list[float]] = []
+        for r in ordered:
+            y0 = float(r["y"])
+            y1 = y0 + float(r["h"])
+            if not bands or y0 > bands[-1][1] + 6.0:
+                bands.append([y0, y1])
+            else:
+                bands[-1][0] = min(bands[-1][0], y0)
+                bands[-1][1] = max(bands[-1][1], y1)
+        return len(bands), max(b[1] for b in bands)
 
     explicit_panels = {
         k: v for k, v in controls.items()
@@ -393,18 +408,21 @@ def compute_hud_chrome_metrics(
     if isinstance(sb, dict) and sb.get("visible"):
         _mark_rect(mask, sb["x"], sb["y"], sb["w"], sb["h"], pad=2)
 
-    # Top chrome: only panels strictly inside top 16% strip (never tall sidebars!)
+    # Top chrome: only genuine top-band ribbons/bars/capsules (exclude narrow side cards like ObjectiveCard!)
+    side_card_tokens = ("objective", "squad", "intent", "leftsidebar", "leftcard", "rightsidebar", "inspector", "sandbox")
     top_explicit = {
         k: v for k, v in explicit_panels.items()
-        if v["y"] + v["h"] <= h * 0.16 and v["h"] <= h * 0.12
+        if not any(tok in k.lower() for tok in side_card_tokens)
+        and v["y"] + v["h"] <= h * 0.14
+        and v["h"] <= h * 0.09
+        and (v["y"] <= h * 0.045 or v["w"] >= w * 0.35)
     }
     top_row_count = 0
     top_max_y = 0.0
     if top_explicit:
-        top_row_count = len(top_explicit)
+        top_row_count, top_max_y = count_vertical_rows(list(top_explicit.values()))
         for v in top_explicit.values():
             _mark_rect(mask, v["x"], v["y"], v["w"], v["h"], pad=2)
-            top_max_y = max(top_max_y, v["y"] + v["h"])
     else:
         top_ctrls = [
             v for k, v in controls.items()
@@ -457,6 +475,16 @@ def compute_hud_chrome_metrics(
             bottom_width_ratio = (x1 - x0) / float(w)
             bottom_min_y = y0 - 8.0
             _mark_rect(mask, x0, y0, x1 - x0, y1 - y0, pad=8)
+
+    # Right-side extra explicit floating panels/pills (e.g. collapsed inspector toggle pill)
+    for k, v in explicit_panels.items():
+        if (
+            k not in top_explicit
+            and k not in bot_explicit
+            and k not in ("RightSidebar", "SandboxPanel")
+            and (v["x"] + v["w"] * 0.5) >= w * 0.70
+        ):
+            _mark_rect(mask, v["x"], v["y"], v["w"], v["h"], pad=2)
 
     # Left column: explicit left panels/cards if present, else palette-matched left strip fallback
     left_explicit = {
