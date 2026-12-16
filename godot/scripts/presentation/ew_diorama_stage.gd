@@ -10,15 +10,17 @@ const SHADER_CARDSTOCK := preload("res://shaders/paper_cardstock_3d.gdshader")
 const SHADER_ELEMENT := preload("res://shaders/paper_element_3d.gdshader")
 
 const BASE_YAW_DEG: float = -32.0
-const BASE_PITCH_DEG: float = 36.0
-const CAMERA_FOV_DEG: float = 25.0
+const BASE_PITCH_DEG: float = 34.0
+const CAMERA_FOV_DEG: float = 26.0
 
 var camera: Camera3D = null
 var sun_light: DirectionalLight3D = null
 var fill_light: DirectionalLight3D = null
+var rim_light: DirectionalLight3D = null
 var world_env: WorldEnvironment = null
 
 var desk_root: Node3D = null
+var godrays_root: Node3D = null
 var terrain_root: Node3D = null
 var surface_root: Node3D = null
 var air_root: Node3D = null
@@ -30,8 +32,12 @@ var fx_3d: EWDioramaFX3D = null
 var terrain_builder: EWDioramaTerrainBuilder = EWDioramaTerrainBuilder.new()
 var unit_rigs: Dictionary = {} # body_id -> EWDioramaUnitRig
 var _ghost_rigs: Array[EWDioramaUnitRig] = []
+var _lantern_lights: Array[Dictionary] = []
+var _astrolabe_rings: Array[Node3D] = []
+var _banner_mats: Array[ShaderMaterial] = []
 
 var _cur_biome: int = -99
+var _cur_scenario_id: String = ""
 var _last_terrain_sig: int = -1
 var _last_surface_sig: int = -1
 var _last_tactical_sig: int = -1
@@ -44,6 +50,13 @@ var _parallax_enabled: bool = true
 var _dof_enabled: bool = true
 var _pointer_ndc: Vector2 = Vector2.ZERO
 var _smooth_parallax: Vector2 = Vector2.ZERO
+var _orbit_yaw_deg: float = 0.0
+var _smooth_orbit_yaw: float = 0.0
+var _zoom_factor: float = 1.0
+var _smooth_zoom: float = 1.0
+var _focus_tile: Vector2i = Vector2i(-1, -1)
+var _smooth_focus_offset: Vector3 = Vector3.ZERO
+var _stage_time: float = 0.0
 var _safe_rect: Rect2 = Rect2()
 var _view_size: Vector2 = Vector2(1600, 900)
 var _cam_yaw_rad: float = deg_to_rad(BASE_YAW_DEG)
@@ -56,7 +69,7 @@ func _ready() -> void:
 	_setup_camera()
 
 	desk_root = Node3D.new()
-	desk_root.name = "DeskBackdrop"
+	desk_root.name = "SanctuaryBackdrop"
 	add_child(desk_root)
 
 	terrain_root = Node3D.new()
@@ -83,74 +96,105 @@ func _ready() -> void:
 	air_root.name = "AirRoot"
 	add_child(air_root)
 
+	godrays_root = Node3D.new()
+	godrays_root.name = "GodRaysRoot"
+	add_child(godrays_root)
+
 	fx_3d = EWDioramaFX3D.new()
 	fx_3d.name = "DioramaFX3D"
 	add_child(fx_3d)
 
-	_apply_biome_atmosphere(EWTypes.AmbientTemp.TEMPERATE)
-	_rebuild_desk_props(8, 8, EWTypes.AmbientTemp.TEMPERATE, null)
+	_apply_biome_atmosphere(EWTypes.AmbientTemp.TEMPERATE, "")
+	_rebuild_desk_props(8, 8, EWTypes.AmbientTemp.TEMPERATE, "", null)
 	_update_camera_transform(Vector2.ZERO)
 
 
 func _setup_environment() -> void:
+	var has_gpu := DisplayServer.get_name() != "headless"
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
-	# Genuine Studio ProceduralSky IBL so brushed gold, metal, water & oil reflect sunlit sky!
 	_sky_mat = ProceduralSkyMaterial.new()
-	_sky_mat.sky_top_color = Color(0.46, 0.68, 0.94)
-	_sky_mat.sky_horizon_color = Color(0.96, 0.91, 0.82)
-	_sky_mat.ground_bottom_color = Color(0.48, 0.42, 0.36)
-	_sky_mat.ground_horizon_color = Color(0.84, 0.78, 0.68)
-	_sky_mat.sun_angle_max = 28.0
-	_sky_mat.sun_curve = 0.14
+	_sky_mat.sky_top_color = Color(0.14, 0.28, 0.54)
+	_sky_mat.sky_horizon_color = Color(0.86, 0.72, 0.54)
+	_sky_mat.ground_bottom_color = Color(0.08, 0.10, 0.15)
+	_sky_mat.ground_horizon_color = Color(0.32, 0.30, 0.28)
+	_sky_mat.sun_angle_max = 26.0
+	_sky_mat.sun_curve = 0.12
 	var sky := Sky.new()
 	sky.sky_material = _sky_mat
 	env.sky = sky
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.76, 0.68, 0.56)
+	env.background_color = Color(0.14, 0.18, 0.24)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.85
-	env.ambient_light_energy = 0.34
+	env.ambient_light_sky_contribution = 0.88
+	env.ambient_light_energy = 0.18
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.94
-	env.glow_enabled = DisplayServer.get_name() != "headless"
-	env.glow_intensity = 0.26
-	env.glow_strength = 0.52
-	env.glow_bloom = 0.07
-	env.glow_hdr_threshold = 1.52
-	env.ssao_enabled = DisplayServer.get_name() != "headless"
-	env.ssao_radius = 0.48
-	env.ssao_intensity = 2.25
-	env.ssao_power = 1.65
-	env.ssil_enabled = DisplayServer.get_name() != "headless"
-	env.ssil_radius = 2.4
-	env.ssil_intensity = 0.38
+	env.tonemap_white = 4.6
+	env.adjustment_enabled = has_gpu
+	env.adjustment_contrast = 1.14
+	env.adjustment_saturation = 1.14
+	env.glow_enabled = has_gpu
+	env.glow_intensity = 0.32
+	env.glow_strength = 0.56
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.42
+	env.ssao_enabled = has_gpu
+	env.ssao_radius = 0.64
+	env.ssao_intensity = 3.10
+	env.ssao_power = 1.95
+	env.ssil_enabled = has_gpu
+	env.ssil_radius = 2.8
+	env.ssil_intensity = 0.55
+	env.fog_enabled = has_gpu
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(0.76, 0.66, 0.54)
+	env.fog_light_energy = 0.65
+	env.fog_depth_begin = 22.0
+	env.fog_depth_end = 56.0
+	env.fog_density = 0.65
+	env.volumetric_fog_enabled = has_gpu
+	env.volumetric_fog_density = 0.015
+	env.volumetric_fog_albedo = Color(1.0, 0.92, 0.78)
+	env.volumetric_fog_emission = Color(0.18, 0.14, 0.09)
+	env.volumetric_fog_emission_energy = 0.26
+	env.volumetric_fog_anisotropy = 0.56
+	env.volumetric_fog_length = 42.0
 	world_env.environment = env
 	add_child(world_env)
 
 
 func _setup_lights() -> void:
+	var has_gpu := DisplayServer.get_name() != "headless"
 	sun_light = DirectionalLight3D.new()
 	sun_light.name = "SunLight"
-	sun_light.light_color = Color(1.0, 0.93, 0.80)
-	sun_light.light_energy = 1.42
-	sun_light.shadow_enabled = DisplayServer.get_name() != "headless"
-	sun_light.shadow_blur = 1.65
-	sun_light.shadow_bias = 0.015
-	sun_light.shadow_normal_bias = 0.45
+	sun_light.light_color = Color(1.0, 0.90, 0.72)
+	sun_light.light_energy = 2.05
+	sun_light.shadow_enabled = has_gpu
+	sun_light.shadow_blur = 1.45
+	sun_light.shadow_bias = 0.014
+	sun_light.shadow_normal_bias = 0.35
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun_light.directional_shadow_max_distance = 22.0
-	sun_light.rotation_degrees = Vector3(-44.0, -38.0, 0.0)
+	sun_light.directional_shadow_max_distance = 24.0
+	sun_light.rotation_degrees = Vector3(-38.0, -36.0, 0.0)
 	add_child(sun_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "SkyFillLight"
-	fill_light.light_color = Color(0.56, 0.74, 1.0)
-	fill_light.light_energy = 0.16
+	fill_light.light_color = Color(0.42, 0.66, 1.0)
+	fill_light.light_energy = 0.22
 	fill_light.shadow_enabled = false
-	fill_light.rotation_degrees = Vector3(-26.0, 134.0, 0.0)
+	fill_light.rotation_degrees = Vector3(-24.0, 142.0, 0.0)
 	add_child(fill_light)
+
+	rim_light = DirectionalLight3D.new()
+	rim_light.name = "SanctuaryRimLight"
+	rim_light.light_color = Color(1.0, 0.88, 0.66)
+	rim_light.light_energy = 0.34
+	rim_light.shadow_enabled = false
+	rim_light.rotation_degrees = Vector3(-22.0, 28.0, 0.0)
+	add_child(rim_light)
 
 
 func _setup_camera() -> void:
@@ -159,7 +203,7 @@ func _setup_camera() -> void:
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.fov = CAMERA_FOV_DEG
 	camera.near = 1.0
-	camera.far = 120.0
+	camera.far = 140.0
 	camera.current = true
 	add_child(camera)
 
@@ -168,13 +212,12 @@ func set_dof_enabled(on: bool) -> void:
 	_dof_enabled = on
 	if camera == null or DisplayServer.get_name() == "headless":
 		return
-	# Optional real physical far-only bokeh strictly behind the diorama (keeps 100% of board razor sharp!)
 	if on:
 		var attr := CameraAttributesPractical.new()
 		attr.dof_blur_far_enabled = true
-		attr.dof_blur_far_distance = 28.0
+		attr.dof_blur_far_distance = 27.0
 		attr.dof_blur_far_transition = 12.0
-		attr.dof_blur_amount = 0.045
+		attr.dof_blur_amount = 0.048
 		camera.attributes = attr
 	else:
 		camera.attributes = null
@@ -195,6 +238,15 @@ func set_pointer_ndc(ndc: Vector2) -> void:
 	_pointer_ndc = Vector2(clampf(ndc.x, -1.0, 1.0), clampf(ndc.y, -1.0, 1.0))
 
 
+func set_camera_orbit(yaw_offset_deg: float, zoom_factor: float) -> void:
+	_orbit_yaw_deg = clampf(yaw_offset_deg, -180.0, 180.0)
+	_zoom_factor = clampf(zoom_factor, 0.65, 1.45)
+
+
+func set_focus_tile(coord: Vector2i) -> void:
+	_focus_tile = coord
+
+
 func play_timeline(state: EWState, timeline: Dictionary) -> void:
 	if fx_3d != null:
 		fx_3d.play_timeline(state, timeline)
@@ -205,232 +257,891 @@ func clear_fx() -> void:
 		fx_3d.clear()
 
 
-func _apply_biome_atmosphere(ambient_temp: int) -> void:
-	if _cur_biome == ambient_temp:
-		return
+func _apply_biome_atmosphere(ambient_temp: int, scenario_id: String = "") -> void:
+	var is_boss := scenario_id == "boss_furnace"
 	_cur_biome = ambient_temp
+	_cur_scenario_id = scenario_id
 	var env := world_env.environment
 	if ambient_temp == EWTypes.AmbientTemp.ARID:
-		env.background_color = Color(0.74, 0.58, 0.44)
+		env.background_color = Color(0.14, 0.08, 0.07) if is_boss else Color(0.19, 0.12, 0.09)
 		if _sky_mat != null:
-			_sky_mat.sky_top_color = Color(0.46, 0.62, 0.86)
-			_sky_mat.sky_horizon_color = Color(0.98, 0.80, 0.60)
-			_sky_mat.ground_horizon_color = Color(0.78, 0.58, 0.42)
-		env.ambient_light_energy = 0.34
-		sun_light.light_color = Color(1.0, 0.85, 0.64)
-		sun_light.light_energy = 1.48
-		sun_light.rotation_degrees = Vector3(-36.0, -44.0, 0.0)
-		fill_light.light_color = Color(0.58, 0.68, 0.94)
-		fill_light.light_energy = 0.16
+			_sky_mat.sky_top_color = Color(0.14, 0.14, 0.26) if is_boss else Color(0.24, 0.30, 0.48)
+			_sky_mat.sky_horizon_color = Color(0.95, 0.56, 0.26)
+			_sky_mat.ground_bottom_color = Color(0.08, 0.04, 0.04)
+			_sky_mat.ground_horizon_color = Color(0.42, 0.22, 0.12)
+		env.ambient_light_energy = 0.12 if is_boss else 0.14
+		env.fog_light_color = Color(0.50, 0.26, 0.14)
+		env.volumetric_fog_albedo = Color(1.0, 0.70, 0.40)
+		env.volumetric_fog_emission = Color(0.24, 0.10, 0.03) if is_boss else Color(0.18, 0.08, 0.03)
+		env.volumetric_fog_density = 0.016 if is_boss else 0.013
+		sun_light.light_color = Color(1.0, 0.86, 0.58)
+		sun_light.light_energy = 2.42
+		sun_light.rotation_degrees = Vector3(-34.0, -42.0, 0.0)
+		fill_light.light_color = Color(0.32, 0.42, 0.78)
+		fill_light.light_energy = 0.14
+		rim_light.light_color = Color(1.0, 0.60, 0.24)
+		rim_light.light_energy = 0.42 if is_boss else 0.32
 	elif ambient_temp == EWTypes.AmbientTemp.FROST:
-		env.background_color = Color(0.64, 0.74, 0.84)
+		env.background_color = Color(0.07, 0.13, 0.24)
 		if _sky_mat != null:
-			_sky_mat.sky_top_color = Color(0.32, 0.58, 0.94)
-			_sky_mat.sky_horizon_color = Color(0.84, 0.92, 0.98)
-			_sky_mat.ground_horizon_color = Color(0.64, 0.76, 0.88)
-		env.ambient_light_energy = 0.38
-		sun_light.light_color = Color(0.96, 0.98, 1.0)
-		sun_light.light_energy = 1.28
-		sun_light.rotation_degrees = Vector3(-40.0, -28.0, 0.0)
-		fill_light.light_color = Color(0.54, 0.76, 1.0)
-		fill_light.light_energy = 0.18
+			_sky_mat.sky_top_color = Color(0.06, 0.18, 0.44)
+			_sky_mat.sky_horizon_color = Color(0.54, 0.74, 0.94)
+			_sky_mat.ground_bottom_color = Color(0.04, 0.08, 0.16)
+			_sky_mat.ground_horizon_color = Color(0.18, 0.30, 0.48)
+		env.ambient_light_energy = 0.18
+		env.fog_light_color = Color(0.40, 0.58, 0.78)
+		env.volumetric_fog_albedo = Color(0.66, 0.84, 1.0)
+		env.volumetric_fog_emission = Color(0.06, 0.13, 0.24)
+		env.volumetric_fog_density = 0.015
+		sun_light.light_color = Color(0.90, 0.96, 1.0)
+		sun_light.light_energy = 1.72
+		sun_light.rotation_degrees = Vector3(-36.0, -30.0, 0.0)
+		fill_light.light_color = Color(0.24, 0.56, 0.96)
+		fill_light.light_energy = 0.20
+		rim_light.light_color = Color(0.56, 0.88, 1.0)
+		rim_light.light_energy = 0.38
 	else:
-		# TEMPERATE sunlit golden afternoon (rich sunlit contrast & airy cool shadow crevices!)
-		env.background_color = Color(0.74, 0.65, 0.52)
+		# TEMPERATE golden-hour sunlit sanctuary (deep rich shadow contrast + warm atmospheric scatter!)
+		env.background_color = Color(0.10, 0.14, 0.20)
 		if _sky_mat != null:
-			_sky_mat.sky_top_color = Color(0.38, 0.62, 0.92)
-			_sky_mat.sky_horizon_color = Color(0.94, 0.87, 0.76)
-			_sky_mat.ground_horizon_color = Color(0.76, 0.68, 0.58)
-		env.ambient_light_energy = 0.34
-		sun_light.light_color = Color(1.0, 0.93, 0.80)
-		sun_light.light_energy = 1.42
-		sun_light.rotation_degrees = Vector3(-44.0, -38.0, 0.0)
-		fill_light.light_color = Color(0.56, 0.74, 1.0)
-		fill_light.light_energy = 0.16
+			_sky_mat.sky_top_color = Color(0.10, 0.24, 0.50)
+			_sky_mat.sky_horizon_color = Color(0.88, 0.74, 0.56)
+			_sky_mat.ground_bottom_color = Color(0.06, 0.08, 0.12)
+			_sky_mat.ground_horizon_color = Color(0.26, 0.25, 0.22)
+		env.ambient_light_energy = 0.18
+		env.fog_light_color = Color(0.68, 0.60, 0.48)
+		env.volumetric_fog_albedo = Color(1.0, 0.90, 0.72)
+		env.volumetric_fog_emission = Color(0.15, 0.12, 0.07)
+		env.volumetric_fog_density = 0.014
+		sun_light.light_color = Color(1.0, 0.88, 0.68)
+		sun_light.light_energy = 1.96
+		sun_light.rotation_degrees = Vector3(-36.0, -36.0, 0.0)
+		fill_light.light_color = Color(0.32, 0.56, 0.94)
+		fill_light.light_energy = 0.18
+		rim_light.light_color = Color(1.0, 0.86, 0.60)
+		rim_light.light_energy = 0.32
 
 
-func _rebuild_desk_props(w: int, h: int, ambient_temp: int, pack: EWVisualPack = null) -> void:
+func _make_stage_mat(
+	base_col: Color, edge_col: Color, rough: float, metal: float,
+	tex: Texture2D = null, nrm: Texture2D = null, rgh: Texture2D = null,
+	t_scale: float = 0.42, n_depth: float = 0.85, t_blend: float = 0.86
+) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER_CARDSTOCK
+	m.set_shader_parameter("base_color", base_col)
+	m.set_shader_parameter("edge_color", edge_col)
+	m.set_shader_parameter("roughness_val", rough)
+	m.set_shader_parameter("metallic_val", metal)
+	m.set_shader_parameter("tex_scale", t_scale)
+	m.set_shader_parameter("normal_depth", n_depth)
+	m.set_shader_parameter("tex_blend", t_blend)
+	if tex != null:
+		m.set_shader_parameter("use_albedo_tex", true)
+		m.set_shader_parameter("albedo_tex", tex)
+	if nrm != null:
+		m.set_shader_parameter("use_normal_tex", true)
+		m.set_shader_parameter("normal_tex", nrm)
+	if rgh != null:
+		m.set_shader_parameter("use_roughness_tex", true)
+		m.set_shader_parameter("roughness_tex", rgh)
+	return m
+
+
+func _make_elem_mat(
+	mode_i: int, pcol: Color, acol: Color, em_str: float,
+	f_speed: float = 1.1, flow: Vector2 = Vector2.RIGHT, r_prio: int = 0
+) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER_ELEMENT
+	m.render_priority = r_prio
+	m.set_shader_parameter("mode", mode_i)
+	m.set_shader_parameter("primary_color", pcol)
+	m.set_shader_parameter("accent_color", acol)
+	m.set_shader_parameter("emission_strength", em_str)
+	m.set_shader_parameter("flow_speed", f_speed)
+	m.set_shader_parameter("flow_dir", flow)
+	return m
+
+
+func _rebuild_desk_props(w: int, h: int, ambient_temp: int, scenario_id: String = "", pack: EWVisualPack = null) -> void:
 	terrain_builder.clear_children(desk_root)
-	var cx := float(w) * 0.5
-	var cz := float(h) * 0.5
+	if godrays_root != null:
+		terrain_builder.clear_children(godrays_root)
+	_lantern_lights.clear()
+	_astrolabe_rings.clear()
+	_banner_mats.clear()
 
-	# Sunlit honey-oak atelier desk (with real seamless oak wood PBR texture!) + jewel-toned linen mat
-	var desk_col := Color(0.86, 0.78, 0.66)
-	var mat_col := Color(0.20, 0.34, 0.48)
-	if ambient_temp == EWTypes.AmbientTemp.FROST:
-		desk_col = Color(0.76, 0.82, 0.88)
-		mat_col = Color(0.22, 0.34, 0.54)
-	elif ambient_temp == EWTypes.AmbientTemp.ARID:
-		desk_col = Color(0.86, 0.72, 0.58)
-		mat_col = Color(0.36, 0.24, 0.28)
+	var fw := float(w)
+	var fh := float(h)
+	var cx := fw * 0.5
+	var cz := fh * 0.5
+	var is_arid := ambient_temp == EWTypes.AmbientTemp.ARID
+	var is_frost := ambient_temp == EWTypes.AmbientTemp.FROST
+	var is_boss := scenario_id == "boss_furnace"
+	var has_gpu := DisplayServer.get_name() != "headless"
 
+	var stone_vk := "mat.stone_arid" if is_arid else ("mat.stone_frost" if is_frost else "mat.stone_temperate")
+	var wall_vk := "mat.stone_wall" if (pack != null and pack.get_texture("mat.stone_wall") != null) else stone_vk
+	var st_tex: Texture2D = pack.get_texture(wall_vk) if pack != null else null
+	var st_nrm: Texture2D = pack.get_normal_texture(wall_vk) if pack != null else null
+	var st_rgh: Texture2D = EWDioramaTerrainBuilder.get_optional_roughness(pack, wall_vk)
+	var mt_tex: Texture2D = pack.get_texture("mat.metal_brass") if pack != null else null
+	var mt_nrm: Texture2D = pack.get_normal_texture("mat.metal_brass") if pack != null else null
+	var mt_rgh: Texture2D = EWDioramaTerrainBuilder.get_optional_roughness(pack, "mat.metal_brass")
+	var vel_tex: Texture2D = pack.get_texture("mat.velvet_cloth") if pack != null else null
+	var vel_nrm: Texture2D = pack.get_normal_texture("mat.velvet_cloth") if pack != null else null
 	var desk_tex: Texture2D = pack.get_texture("mat.desk_atelier") if pack != null else null
 	var desk_nrm: Texture2D = pack.get_normal_texture("mat.desk_atelier") if pack != null else null
-	var desk_mat := ShaderMaterial.new()
-	desk_mat.shader = SHADER_CARDSTOCK
-	desk_mat.set_shader_parameter("base_color", desk_col)
-	desk_mat.set_shader_parameter("edge_color", desk_col.darkened(0.20))
-	desk_mat.set_shader_parameter("tex_scale", 0.14)
-	desk_mat.set_shader_parameter("tex_blend", 0.90)
-	desk_mat.set_shader_parameter("normal_depth", 0.72)
-	desk_mat.set_shader_parameter("roughness_val", 0.68)
-	if desk_tex != null:
-		desk_mat.set_shader_parameter("use_albedo_tex", true)
-		desk_mat.set_shader_parameter("albedo_tex", desk_tex)
-	if desk_nrm != null:
-		desk_mat.set_shader_parameter("use_normal_tex", true)
-		desk_mat.set_shader_parameter("normal_tex", desk_nrm)
+	var desk_rgh: Texture2D = EWDioramaTerrainBuilder.get_optional_roughness(pack, "mat.desk_atelier")
 
-	var table := MeshInstance3D.new()
-	var tm := PlaneMesh.new()
-	tm.size = Vector2(56.0, 56.0)
-	table.mesh = tm
-	table.material_override = desk_mat
-	table.position = Vector3(cx, EWDioramaTerrainBuilder.ELEV_PIT_Y - 0.34, cz)
-	table.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	desk_root.add_child(table)
+	# 1. Deep Grounded Museum Gallery Plinth far below (ZERO bright empty flat beige desert!)
+	var plinth_col := Color(0.08, 0.07, 0.08) if is_arid else (Color(0.06, 0.10, 0.18) if is_frost else Color(0.09, 0.09, 0.10))
+	var plinth_mat := _make_stage_mat(plinth_col, plinth_col.darkened(0.45), 0.78, 0.04, desk_tex, desk_nrm, desk_rgh, 0.10, 0.65, 0.65)
+	plinth_mat.set_shader_parameter("world_vignette", 0.88)
+	plinth_mat.set_shader_parameter("vignette_center", Vector2(cx, cz))
+	plinth_mat.set_shader_parameter("vignette_radius", maxf(fw, fh) * 1.45)
+	var gallery_floor := MeshInstance3D.new()
+	var gfm := PlaneMesh.new()
+	gfm.size = Vector2(96.0, 96.0)
+	gallery_floor.mesh = gfm
+	gallery_floor.material_override = plinth_mat
+	gallery_floor.position = Vector3(cx, -2.35, cz)
+	gallery_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	desk_root.add_child(gallery_floor)
 
-	# Velvet presentation mat with gleaming champagne-gold beveled frame cradling the diorama!
-	var velvet_mat := ShaderMaterial.new()
-	velvet_mat.shader = SHADER_CARDSTOCK
-	velvet_mat.set_shader_parameter("base_color", mat_col)
-	velvet_mat.set_shader_parameter("edge_color", mat_col.darkened(0.28))
-	velvet_mat.set_shader_parameter("roughness_val", 0.92)
-	velvet_mat.set_shader_parameter("grain_scale", 34.0)
-	var mat_sheet := MeshInstance3D.new()
-	var mm := BoxMesh.new()
-	mm.size = Vector3(float(w) + 2.1, 0.048, float(h) + 2.1)
-	mat_sheet.mesh = mm
-	mat_sheet.material_override = velvet_mat
-	mat_sheet.position = Vector3(cx, EWDioramaTerrainBuilder.ELEV_PIT_Y - 0.30, cz)
-	mat_sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	desk_root.add_child(mat_sheet)
+	# Shared Sanctuary Architectural Materials
+	var arch_col := Color(0.76, 0.56, 0.40) if is_arid else (Color(0.74, 0.83, 0.92) if is_frost else Color(0.82, 0.77, 0.68))
+	var dark_stone_col := Color(0.16, 0.11, 0.11) if is_arid else (Color(0.14, 0.22, 0.34) if is_frost else Color(0.19, 0.20, 0.21))
+	var arch_mat := _make_stage_mat(arch_col, arch_col.darkened(0.28), 0.78, 0.0, st_tex, st_nrm, st_rgh, 0.46, 0.92, 0.88)
+	var terrace_mat := _make_stage_mat(dark_stone_col, dark_stone_col.darkened(0.34), 0.82, 0.0, st_tex, st_nrm, st_rgh, 0.36, 0.96, 0.84)
+	var brass_mat := _make_stage_mat(Color(0.88, 0.72, 0.36), Color(0.56, 0.42, 0.18), 0.22, 0.88, mt_tex, mt_nrm, mt_rgh, 0.90, 0.70, 0.75)
+	var iron_mat := _make_stage_mat(Color(0.22, 0.25, 0.30), Color(0.11, 0.13, 0.17), 0.36, 0.78, mt_tex, mt_nrm, mt_rgh, 0.95, 0.75, 0.65)
+	var velvet_col := Color(0.32, 0.12, 0.15) if is_arid else (Color(0.14, 0.26, 0.44) if is_frost else Color(0.14, 0.28, 0.38))
+	var velvet_mat := _make_stage_mat(velvet_col, velvet_col.darkened(0.35), 0.92, 0.0, vel_tex, vel_nrm, null, 0.72, 0.85, 0.82)
 
-	var brass_mat := ShaderMaterial.new()
-	brass_mat.shader = SHADER_CARDSTOCK
-	brass_mat.set_shader_parameter("base_color", Color(0.88, 0.74, 0.42))
-	brass_mat.set_shader_parameter("edge_color", Color(0.64, 0.50, 0.24))
-	brass_mat.set_shader_parameter("roughness_val", 0.22)
-	brass_mat.set_shader_parameter("metallic_val", 0.88)
+	# 2. Multi-Tiered Sculpted Sanctuary Island Foundation + Recessed Elemental Moat!
+	var t3 := MeshInstance3D.new()
+	t3.mesh = terrain_builder._get_beveled_box(Vector3(fw + 6.4, 0.72, fh + 6.4), 0.16)
+	t3.material_override = terrace_mat
+	t3.position = Vector3(cx, -2.02, cz)
+	desk_root.add_child(t3)
 
-	# Champagne-gold trim border around velvet mat
-	var trim := MeshInstance3D.new()
-	var trm := BoxMesh.new()
-	trm.size = Vector3(float(w) + 2.28, 0.036, float(h) + 2.28)
-	trim.mesh = trm
-	trim.material_override = brass_mat
-	trim.position = Vector3(cx, EWDioramaTerrainBuilder.ELEV_PIT_Y - 0.315, cz)
-	trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	desk_root.add_child(trim)
+	var v_collar := MeshInstance3D.new()
+	v_collar.mesh = terrain_builder._get_beveled_box(Vector3(fw + 7.1, 0.14, fh + 7.1), 0.04)
+	v_collar.material_override = velvet_mat
+	v_collar.position = Vector3(cx, -2.28, cz)
+	v_collar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	desk_root.add_child(v_collar)
 
-	# Sculpted Classical Japanese Papercraft Twin-Arch Colonnade Backdrop along North rim!
-	var stone_vk := "mat.stone_arid" if ambient_temp == EWTypes.AmbientTemp.ARID else (
-		"mat.stone_frost" if ambient_temp == EWTypes.AmbientTemp.FROST else "mat.stone_temperate"
-	)
-	var arch_col := Color(0.86, 0.82, 0.74)
-	if ambient_temp == EWTypes.AmbientTemp.ARID:
-		arch_col = Color(0.84, 0.66, 0.48)
-	elif ambient_temp == EWTypes.AmbientTemp.FROST:
-		arch_col = Color(0.84, 0.90, 0.96)
-	var arch_mat := ShaderMaterial.new()
-	arch_mat.shader = SHADER_CARDSTOCK
-	arch_mat.set_shader_parameter("base_color", arch_col)
-	arch_mat.set_shader_parameter("edge_color", arch_col.darkened(0.24))
-	arch_mat.set_shader_parameter("tex_scale", 0.45)
-	arch_mat.set_shader_parameter("normal_depth", 0.78)
-	if pack != null and pack.get_texture(stone_vk) != null:
-		arch_mat.set_shader_parameter("use_albedo_tex", true)
-		arch_mat.set_shader_parameter("albedo_tex", pack.get_texture(stone_vk))
-		if pack.get_normal_texture(stone_vk) != null:
-			arch_mat.set_shader_parameter("use_normal_tex", true)
-			arch_mat.set_shader_parameter("normal_tex", pack.get_normal_texture(stone_vk))
+	var v_trim := MeshInstance3D.new()
+	v_trim.mesh = terrain_builder._get_beveled_box(Vector3(fw + 7.35, 0.06, fh + 7.35), 0.02)
+	v_trim.material_override = brass_mat
+	v_trim.position = Vector3(cx, -2.32, cz)
+	v_trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	desk_root.add_child(v_trim)
 
-	var col_xs: Array[float] = [1.15, float(w) * 0.5, float(w) - 1.15]
-	var az := -0.62
-	for px: float in col_xs:
-		# Stepped base plinth
+	# Sunken Outer Moat Sheet circling the sanctuary (Water / Molten Slag / Glacial Ice)
+	var moat_mat: ShaderMaterial
+	if is_arid:
+		moat_mat = _make_elem_mat(9, Color(0.96, 0.34, 0.06, 0.96), Color(1.0, 0.84, 0.30), 2.15 if is_boss else 1.75, 1.3, Vector2(0.7, 0.4), -3)
+	elif is_frost:
+		moat_mat = _make_elem_mat(1, Color(0.16, 0.56, 0.82, 0.90), Color(0.84, 0.97, 1.0), 0.85, 0.8, Vector2(0.6, -0.4), -3)
+	else:
+		moat_mat = _make_elem_mat(0, Color(0.03, 0.32, 0.54, 0.92), Color(0.58, 0.90, 0.98), 0.32, 1.0, Vector2(0.8, 0.25), -3)
+		if pack != null and pack.get_texture("mat.water_vellum") != null:
+			moat_mat.set_shader_parameter("use_surface_tex", true)
+			moat_mat.set_shader_parameter("surface_tex", pack.get_texture("mat.water_vellum"))
+			if pack.get_normal_texture("mat.water_vellum") != null:
+				moat_mat.set_shader_parameter("surface_normal_tex", pack.get_normal_texture("mat.water_vellum"))
+	var moat := MeshInstance3D.new()
+	var mm := PlaneMesh.new()
+	mm.size = Vector2(fw + 5.7, fh + 5.7)
+	moat.mesh = mm
+	moat.material_override = moat_mat
+	moat.position = Vector3(cx, -1.62, cz)
+	moat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	desk_root.add_child(moat)
+
+	# Tier 2 Stepped Masonry Promenade cradling the board + carved outer retaining curbs
+	var t2 := MeshInstance3D.new()
+	t2.mesh = terrain_builder._get_beveled_box(Vector3(fw + 3.4, 0.82, fh + 3.4), 0.12)
+	t2.material_override = arch_mat if not is_arid else terrace_mat
+	t2.position = Vector3(cx, -1.48, cz)
+	desk_root.add_child(t2)
+
+	var t1 := MeshInstance3D.new()
+	t1.mesh = terrain_builder._get_beveled_box(Vector3(fw + 1.85, 0.42, fh + 1.85), 0.08)
+	t1.material_override = arch_mat
+	t1.position = Vector3(cx, -1.04, cz)
+	desk_root.add_child(t1)
+
+	# Carved stone buttress piers descending around all 4 flanks into the moat
+	for bi in range(4):
+		var frac := (float(bi) + 0.5) / 4.0
+		var bx := lerpf(0.5, fw - 0.5, frac)
+		var bz := lerpf(0.5, fh - 0.5, frac)
+		for side_p: Vector3 in [
+			Vector3(bx, -1.35, -1.55), Vector3(bx, -1.35, fh + 1.55),
+			Vector3(-1.55, -1.35, bz), Vector3(fw + 1.55, -1.35, bz),
+		]:
+			var pier := MeshInstance3D.new()
+			pier.mesh = terrain_builder._get_beveled_box(Vector3(0.46, 1.05, 0.46), 0.05)
+			pier.material_override = terrace_mat
+			pier.position = side_p
+			desk_root.add_child(pier)
+
+	# 3. Four Carved Corner Bastions (NW & NE tall triumphal towers; SW & SE low non-occluding!)
+	var corners := [
+		[Vector3(-1.05, -0.95, -1.05), true],
+		[Vector3(fw + 1.05, -0.95, -1.05), true],
+		[Vector3(-1.05, -1.02, fh + 1.05), false],
+		[Vector3(fw + 1.05, -1.02, fh + 1.05), false],
+	]
+	for cr: Array in corners:
+		var cp: Vector3 = cr[0] as Vector3
+		var is_back: bool = bool(cr[1])
+		var bh := 1.48 if is_back else 0.92
+		var bast := MeshInstance3D.new()
+		bast.mesh = terrain_builder._get_beveled_box(Vector3(1.18, bh, 1.18), 0.08)
+		bast.material_override = terrace_mat
+		bast.position = Vector3(cp.x, cp.y + bh * 0.5 - 0.45, cp.z)
+		desk_root.add_child(bast)
+		var cap := MeshInstance3D.new()
+		cap.mesh = terrain_builder._get_beveled_box(Vector3(1.30, 0.14, 1.30), 0.03)
+		cap.material_override = brass_mat
+		cap.position = Vector3(cp.x, cp.y + bh - 0.42, cp.z)
+		desk_root.add_child(cap)
+		if not is_back:
+			_add_lantern_post(Vector3(cp.x, cp.y + bh - 0.20, cp.z), brass_mat, iron_mat, is_frost, is_arid, has_gpu, 0.85)
+
+	# Low carved stone balustrades framing South & West foreground edges (stay strictly below y = -0.35!)
+	for bi in range(5):
+		var t_pos := lerpf(0.4, fw - 0.4, float(bi) / 4.0)
+		var post_s := MeshInstance3D.new()
+		post_s.mesh = terrain_builder._get_beveled_box(Vector3(0.22, 0.36, 0.22), 0.03)
+		post_s.material_override = arch_mat
+		post_s.position = Vector3(t_pos, -0.78, fh + 0.85)
+		desk_root.add_child(post_s)
+		var post_w := MeshInstance3D.new()
+		post_w.mesh = terrain_builder._get_beveled_box(Vector3(0.22, 0.36, 0.22), 0.03)
+		post_w.material_override = arch_mat
+		post_w.position = Vector3(-0.85, -0.78, t_pos)
+		desk_root.add_child(post_w)
+	var rail_s := MeshInstance3D.new()
+	rail_s.mesh = terrain_builder._get_beveled_box(Vector3(fw + 0.6, 0.09, 0.18), 0.02)
+	rail_s.material_override = brass_mat
+	rail_s.position = Vector3(cx, -0.58, fh + 0.85)
+	desk_root.add_child(rail_s)
+	var rail_w := MeshInstance3D.new()
+	rail_w.mesh = terrain_builder._get_beveled_box(Vector3(0.18, 0.09, fh + 0.6), 0.02)
+	rail_w.material_override = brass_mat
+	rail_w.position = Vector3(-0.85, -0.58, cz)
+	desk_root.add_child(rail_w)
+
+	# 4. Grand Interlocking Multi-Arch Sanctuary Colonnade wrapping BOTH North & East Edges!
+	_build_colonnade_wing(fw, -1.02, false, arch_mat, terrace_mat, brass_mat, iron_mat, is_frost, is_arid, has_gpu)
+	_build_colonnade_wing(fh, fw + 1.02, true, arch_mat, terrace_mat, brass_mat, iron_mat, is_frost, is_arid, has_gpu)
+
+	# Wind-swaying silk banners draped from the North & East colonnade piers
+	var ban_col := Color(0.68, 0.16, 0.14) if is_arid else (Color(0.14, 0.44, 0.72) if is_frost else Color(0.16, 0.34, 0.56))
+	var ban_mat := _make_stage_mat(ban_col, ban_col.darkened(0.32), 0.86, 0.0, vel_tex, vel_nrm, null, 1.4, 0.7, 0.70)
+	ban_mat.set_shader_parameter("banner_sway", 0.12)
+	ban_mat.set_shader_parameter("banner_wind", Vector2(0.85, 0.35))
+	_banner_mats.append(ban_mat)
+	for bp: Array in [
+		[Vector3(0.65, 1.15, -1.26), 0.0],
+		[Vector3(fw - 0.65, 1.15, -1.26), 0.0],
+		[Vector3(fw + 1.26, 1.15, 0.65), PI * 0.5],
+		[Vector3(fw + 1.26, 1.15, fh - 0.65), PI * 0.5],
+	]:
+		_add_cloth_banner(bp[0] as Vector3, float(bp[1]), ban_mat, brass_mat)
+
+	# 5. Bespoke Biome Living Architectural Set-Pieces!
+	if is_arid:
+		_build_arid_forge_setpieces(fw, fh, is_boss, arch_mat, terrace_mat, brass_mat, iron_mat, has_gpu)
+	elif is_frost:
+		_build_frost_shrine_setpieces(fw, fh, arch_mat, terrace_mat, brass_mat, has_gpu)
+	else:
+		_build_temperate_aqueduct_setpieces(fw, fh, arch_mat, terrace_mat, brass_mat, has_gpu)
+
+	# 6. Slanted 3D Volumetric Sunbeam God-Ray Shafts in upper atmosphere!
+	if has_gpu:
+		_build_volumetric_god_rays(fw, fh, ambient_temp, is_boss)
+
+
+func _build_colonnade_wing(
+	span: float, fixed_axis: float, is_east: bool,
+	arch_mat: Material, terrace_mat: Material, brass_mat: Material, iron_mat: Material,
+	is_frost: bool, is_arid: bool, has_gpu: bool
+) -> void:
+	var pts: Array[float] = [0.65, span * 0.36, span * 0.64, span - 0.65]
+	var base_y := -0.78
+	var col_h := 1.92
+	var cap_y := base_y + col_h
+
+	for p_val: float in pts:
+		var pos := Vector3(fixed_axis, 0.0, p_val) if is_east else Vector3(p_val, 0.0, fixed_axis)
 		var plinth := MeshInstance3D.new()
-		plinth.mesh = terrain_builder._get_beveled_box(Vector3(0.54, 0.24, 0.48), 0.035)
-		plinth.material_override = arch_mat
-		plinth.position = Vector3(px, -0.50, az)
+		plinth.mesh = terrain_builder._get_beveled_box(Vector3(0.60, 0.36, 0.60), 0.04)
+		plinth.material_override = terrace_mat
+		plinth.position = Vector3(pos.x, base_y + 0.18, pos.z)
 		desk_root.add_child(plinth)
-		# Fluted 12-sided cylindrical classical column
+
 		var pil := MeshInstance3D.new()
 		var pm := CylinderMesh.new()
-		pm.top_radius = 0.165
-		pm.bottom_radius = 0.195
-		pm.height = 1.88
+		pm.top_radius = 0.17
+		pm.bottom_radius = 0.21
+		pm.height = col_h - 0.32
 		pm.radial_segments = 12
 		pil.mesh = pm
 		pil.material_override = arch_mat
-		pil.position = Vector3(px, 0.52, az)
+		pil.position = Vector3(pos.x, base_y + 0.32 + pm.height * 0.5, pos.z)
 		desk_root.add_child(pil)
-		# Gilded capital collar + abacus
+
 		var collar := MeshInstance3D.new()
-		var clm := CylinderMesh.new()
-		clm.top_radius = 0.23
-		clm.bottom_radius = 0.17
-		clm.height = 0.14
-		clm.radial_segments = 12
-		collar.mesh = clm
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.25
+		cm.bottom_radius = 0.17
+		cm.height = 0.15
+		cm.radial_segments = 12
+		collar.mesh = cm
 		collar.material_override = brass_mat
-		collar.position = Vector3(px, 1.50, az)
+		collar.position = Vector3(pos.x, cap_y - 0.02, pos.z)
 		desk_root.add_child(collar)
-		var abacus := MeshInstance3D.new()
-		abacus.mesh = terrain_builder._get_beveled_box(Vector3(0.52, 0.11, 0.44), 0.025)
-		abacus.material_override = arch_mat
-		abacus.position = Vector3(px, 1.62, az)
-		desk_root.add_child(abacus)
 
-	# Twin graceful semicircular sculpted arches springing cleanly between column capitals!
-	var arch_rise := 0.52
-	for bay in range(2):
-		var x0: float = col_xs[bay] + 0.14
-		var x1: float = col_xs[bay + 1] - 0.14
-		var mid_x := (x0 + x1) * 0.5
-		var rad := (x1 - x0) * 0.5
-		var segs := 14
+		var abac := MeshInstance3D.new()
+		abac.mesh = terrain_builder._get_beveled_box(Vector3(0.56, 0.12, 0.56), 0.025)
+		abac.material_override = arch_mat
+		abac.position = Vector3(pos.x, cap_y + 0.10, pos.z)
+		desk_root.add_child(abac)
+
+	# 3 interlocking semicircular voussoir stone arches + hanging flickering brass lanterns!
+	var arch_rise := 0.56
+	for bay in range(pts.size() - 1):
+		var a_start: float = pts[bay] + 0.16
+		var a_end: float = pts[bay + 1] - 0.16
+		var mid_v := (a_start + a_end) * 0.5
+		var rad := (a_end - a_start) * 0.5
+		var segs := 12
 		for si in range(segs):
-			var a0 := PI * float(si) / float(segs)
-			var a1 := PI * float(si + 1) / float(segs)
-			var am := (a0 + a1) * 0.5
-			var p0 := Vector2(mid_x - cos(a0) * rad, 1.54 + sin(a0) * arch_rise)
-			var p1 := Vector2(mid_x - cos(a1) * rad, 1.54 + sin(a1) * arch_rise)
-			var pm_2d := (p0 + p1) * 0.5
-			var seg_v := p1 - p0
-			var voussoir := MeshInstance3D.new()
-			voussoir.mesh = terrain_builder._get_beveled_box(Vector3(seg_v.length() * 1.16, 0.22, 0.32), 0.022)
-			voussoir.material_override = brass_mat if (si == 6 or si == 7) else arch_mat
-			voussoir.position = Vector3(pm_2d.x, pm_2d.y, az)
-			voussoir.rotation.z = atan2(seg_v.y, seg_v.x)
-			desk_root.add_child(voussoir)
+			var th0 := PI * float(si) / float(segs)
+			var th1 := PI * float(si + 1) / float(segs)
+			var p0 := Vector2(mid_v - cos(th0) * rad, cap_y + 0.08 + sin(th0) * arch_rise)
+			var p1 := Vector2(mid_v - cos(th1) * rad, cap_y + 0.08 + sin(th1) * arch_rise)
+			var pm2 := (p0 + p1) * 0.5
+			var sv := p1 - p0
+			var v_box := MeshInstance3D.new()
+			var vsz := Vector3(0.36, 0.24, sv.length() * 1.18) if is_east else Vector3(sv.length() * 1.18, 0.24, 0.36)
+			v_box.mesh = terrain_builder._get_beveled_box(vsz, 0.022)
+			v_box.material_override = brass_mat if (si == 5 or si == 6) else arch_mat
+			v_box.position = Vector3(fixed_axis, pm2.y, pm2.x) if is_east else Vector3(pm2.x, pm2.y, fixed_axis)
+			var ang := atan2(sv.y, sv.x)
+			if is_east:
+				v_box.rotation.x = -ang
+			else:
+				v_box.rotation.z = ang
+			desk_root.add_child(v_box)
 
-	# Molded overhanging top entablature resting flush across the arch crowns!
-	var top_y: float = 1.54 + arch_rise + 0.16
+		# Hanging brass lantern suspended from the crown of the central & outer arch bays
+		if bay == 1 or (bay == 0 and not is_east) or (bay == 2 and is_east):
+			var lpos := Vector3(fixed_axis, cap_y + 0.24, mid_v) if is_east else Vector3(mid_v, cap_y + 0.24, fixed_axis)
+			_add_hanging_lantern(lpos, brass_mat, iron_mat, is_frost, is_arid, has_gpu)
+
+	# Continuous overhanging stone entablature + gilded cornice crowning the colonnade!
+	var top_y := cap_y + arch_rise + 0.22
+	var lintel_sz := Vector3(0.48, 0.26, span - 0.65) if is_east else Vector3(span - 0.65, 0.26, 0.48)
 	var lintel := MeshInstance3D.new()
-	lintel.mesh = terrain_builder._get_beveled_box(Vector3(float(w) - 1.55, 0.20, 0.38), 0.032)
+	lintel.mesh = terrain_builder._get_beveled_box(lintel_sz, 0.036)
 	lintel.material_override = arch_mat
-	lintel.position = Vector3(cx, top_y, az)
+	lintel.position = Vector3(fixed_axis, top_y, span * 0.5) if is_east else Vector3(span * 0.5, top_y, fixed_axis)
 	desk_root.add_child(lintel)
+
+	var corn_sz := Vector3(0.62, 0.10, span - 0.35) if is_east else Vector3(span - 0.35, 0.10, 0.62)
 	var cornice := MeshInstance3D.new()
-	cornice.mesh = terrain_builder._get_beveled_box(Vector3(float(w) - 1.32, 0.085, 0.48), 0.022)
+	cornice.mesh = terrain_builder._get_beveled_box(corn_sz, 0.025)
 	cornice.material_override = brass_mat
-	cornice.position = Vector3(cx, top_y + 0.135, az)
+	cornice.position = Vector3(fixed_axis, top_y + 0.16, span * 0.5) if is_east else Vector3(span * 0.5, top_y + 0.16, fixed_axis)
 	desk_root.add_child(cornice)
+
+
+func _add_hanging_lantern(
+	pos: Vector3, brass_mat: Material, iron_mat: Material,
+	is_frost: bool, is_arid: bool, has_gpu: bool
+) -> void:
+	var rod := MeshInstance3D.new()
+	rod.mesh = terrain_builder._get_cyl(0.018, 0.44)
+	rod.material_override = iron_mat
+	rod.position = pos + Vector3(0.0, 0.22, 0.0)
+	desk_root.add_child(rod)
+	_add_lantern_body(pos, brass_mat, is_frost, is_arid, has_gpu, 1.35)
+
+
+func _add_lantern_post(
+	pos: Vector3, brass_mat: Material, iron_mat: Material,
+	is_frost: bool, is_arid: bool, has_gpu: bool, energy: float
+) -> void:
+	var pole := MeshInstance3D.new()
+	pole.mesh = terrain_builder._get_cyl(0.032, 0.36)
+	pole.material_override = iron_mat
+	pole.position = pos + Vector3(0.0, -0.14, 0.0)
+	desk_root.add_child(pole)
+	_add_lantern_body(pos + Vector3(0.0, 0.08, 0.0), brass_mat, is_frost, is_arid, has_gpu, energy)
+
+
+func _add_lantern_body(
+	pos: Vector3, brass_mat: Material, is_frost: bool, is_arid: bool, has_gpu: bool, energy: float
+) -> void:
+	var cap := MeshInstance3D.new()
+	cap.mesh = terrain_builder._get_cyl(0.14, 0.06)
+	cap.material_override = brass_mat
+	cap.position = pos + Vector3(0.0, 0.10, 0.0)
+	desk_root.add_child(cap)
+	var foot := MeshInstance3D.new()
+	foot.mesh = terrain_builder._get_cyl(0.11, 0.05)
+	foot.material_override = brass_mat
+	foot.position = pos + Vector3(0.0, -0.10, 0.0)
+	desk_root.add_child(foot)
+
+	var lcol := Color(0.54, 0.90, 1.0) if is_frost else (Color(1.0, 0.52, 0.16) if is_arid else Color(1.0, 0.76, 0.32))
+	var glass := MeshInstance3D.new()
+	glass.mesh = terrain_builder._get_cyl(0.095, 0.16)
+	var gmat := StandardMaterial3D.new()
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gmat.albedo_color = lcol.lightened(0.28)
+	gmat.emission_enabled = true
+	gmat.emission = lcol
+	gmat.emission_energy_multiplier = 2.6
+	glass.material_override = gmat
+	glass.position = pos
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	desk_root.add_child(glass)
+
+	if has_gpu:
+		var omni := OmniLight3D.new()
+		omni.light_color = lcol
+		omni.light_energy = energy
+		omni.omni_range = 5.2
+		omni.omni_attenuation = 1.35
+		omni.position = pos + Vector3(0.0, -0.05, 0.0)
+		desk_root.add_child(omni)
+		_lantern_lights.append({"light": omni, "base": energy, "phase": pos.x * 1.7 + pos.z * 2.3})
+
+
+func _add_cloth_banner(pos: Vector3, yaw_rot: float, ban_mat: Material, brass_mat: Material) -> void:
+	var bar := MeshInstance3D.new()
+	bar.mesh = terrain_builder._get_beveled_box(Vector3(0.56, 0.05, 0.05), 0.01)
+	bar.material_override = brass_mat
+	bar.position = pos + Vector3(0.0, 0.52, 0.0)
+	bar.rotation.y = yaw_rot
+	desk_root.add_child(bar)
+
+	var cloth := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.46, 1.05)
+	qm.subdivide_depth = 6
+	qm.subdivide_width = 2
+	cloth.mesh = qm
+	cloth.material_override = ban_mat
+	cloth.position = pos
+	cloth.rotation.y = yaw_rot
+	desk_root.add_child(cloth)
+
+
+func _build_temperate_aqueduct_setpieces(
+	fw: float, fh: float, arch_mat: Material, terrace_mat: Material, brass_mat: Material, has_gpu: bool
+) -> void:
+	# 1. Animated Cascading 3D Waterfalls spilling from bronze aqueduct sluices into swirling mist!
+	var wf_mat := _make_elem_mat(7, Color(0.08, 0.56, 0.84, 0.88), Color(0.88, 0.98, 1.0), 0.42, 3.4, Vector2(0.0, 1.0), 1)
+	var mist_mat := _make_elem_mat(5, Color(0.86, 0.96, 1.0, 0.52), Color(1.0, 0.98, 0.92), 0.48, 1.0, Vector2(0.6, 0.3), 1)
+
+	var falls := [
+		[Vector3(-1.38, -0.58, 2.35), Vector3(0.0, -PI * 0.5, 0.12), 0.82, 2.15],
+		[Vector3(fw + 0.86, 0.02, 2.55), Vector3(0.0, -PI * 0.5, -0.10), 0.72, 3.25],
+		[Vector3(2.45, 0.02, -0.86), Vector3(0.10, 0.0, 0.0), 0.78, 3.25],
+	]
+	for fl: Array in falls:
+		var fp: Vector3 = fl[0] as Vector3
+		var frot: Vector3 = fl[1] as Vector3
+		var fw_w := float(fl[2])
+		var fh_h := float(fl[3])
+		# Bronze sluice spout lip
+		var spout := MeshInstance3D.new()
+		spout.mesh = terrain_builder._get_beveled_box(Vector3(fw_w * 0.85, 0.14, 0.48), 0.025)
+		spout.material_override = brass_mat
+		spout.position = fp + Vector3(0.0, fh_h * 0.5 + 0.04, 0.0)
+		spout.rotation = frot
+		desk_root.add_child(spout)
+
+		var sheet := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(fw_w, fh_h)
+		qm.subdivide_depth = 6
+		sheet.mesh = qm
+		sheet.material_override = wf_mat
+		sheet.position = fp
+		sheet.rotation = frot
+		sheet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		desk_root.add_child(sheet)
+
+		# Swirling 3D volumetric plunge-pool mist clouds at waterfall base!
+		for mi in range(4):
+			var ang := float(mi) * PI * 0.5 + 0.3
+			var puff := MeshInstance3D.new()
+			puff.mesh = terrain_builder._get_sphere(0.32 + float(mi % 2) * 0.10)
+			puff.material_override = mist_mat
+			puff.position = Vector3(fp.x + cos(ang) * 0.36, -1.52 + float(mi % 2) * 0.14, fp.z + sin(ang) * 0.36)
+			puff.scale = Vector3(1.2, 0.65, 1.2)
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			desk_root.add_child(puff)
+
+	# 2. Sculpted Origami Cypress Spires & Sakura-Blossom Trees framing the terraced periphery!
+	var cyp_mat := _make_stage_mat(Color(0.18, 0.42, 0.24), Color(0.09, 0.24, 0.13), 0.86, 0.0)
+	var blos_mat := _make_stage_mat(Color(0.95, 0.72, 0.76), Color(0.76, 0.44, 0.52), 0.84, 0.0)
+	var trunk_mat := _make_stage_mat(Color(0.36, 0.23, 0.15), Color(0.20, 0.12, 0.08), 0.85, 0.0)
+
+	for cp: Vector3 in [
+		Vector3(-2.15, -1.10, -1.45), Vector3(-2.25, -1.10, 0.85),
+		Vector3(fw + 2.15, -1.10, -1.35), Vector3(fw + 2.25, -1.10, 1.65),
+		Vector3(1.10, -1.10, -2.25), Vector3(fw - 1.25, -1.10, -2.20),
+	]:
+		_add_origami_cypress(cp, cyp_mat, trunk_mat, 1.0 + fmod(absf(cp.x * 0.31 + cp.z * 0.17), 0.45))
+
+	for bp: Vector3 in [
+		Vector3(fw + 1.95, -1.08, fh - 0.95),
+		Vector3(-1.95, -1.08, fh - 1.45),
+		Vector3(fw * 0.52, -1.08, -2.25),
+	]:
+		_add_origami_blossom(bp, blos_mat, trunk_mat)
+
+	# Subtle warm aqua caustic bounce under the main waterfall
+	if has_gpu:
+		var wlgt := OmniLight3D.new()
+		wlgt.light_color = Color(0.38, 0.86, 1.0)
+		wlgt.light_energy = 1.05
+		wlgt.omni_range = 4.6
+		wlgt.position = Vector3(-1.6, -1.1, 2.35)
+		desk_root.add_child(wlgt)
+
+	# Ornamental stone aqueduct crown channel running atop North & East arches
+	var top_w := _make_elem_mat(0, Color(0.06, 0.48, 0.76, 0.90), Color(0.78, 0.96, 1.0), 0.38, 1.4, Vector2.RIGHT, -1)
+	var ch_n := MeshInstance3D.new()
+	ch_n.mesh = terrain_builder._get_box(Vector3(fw - 0.9, 0.05, 0.24))
+	ch_n.material_override = top_w
+	ch_n.position = Vector3(fw * 0.5, 2.05, -1.02)
+	desk_root.add_child(ch_n)
+	var ch_e := MeshInstance3D.new()
+	ch_e.mesh = terrain_builder._get_box(Vector3(0.24, 0.05, fh - 0.9))
+	ch_e.material_override = top_w
+	ch_e.position = Vector3(fw + 1.02, 2.05, fh * 0.5)
+	desk_root.add_child(ch_e)
+	var _unused_refs := [arch_mat, terrace_mat]
+	if _unused_refs.is_empty():
+		pass
+
+
+func _add_origami_cypress(base_p: Vector3, leaf_mat: Material, trunk_mat: Material, sc: float) -> void:
+	var tr := MeshInstance3D.new()
+	tr.mesh = terrain_builder._get_cyl(0.075 * sc, 0.55 * sc)
+	tr.material_override = trunk_mat
+	tr.position = base_p + Vector3(0.0, 0.26 * sc, 0.0)
+	desk_root.add_child(tr)
+	for ti in range(4):
+		var tier := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.04 * sc
+		cm.bottom_radius = (0.42 - float(ti) * 0.075) * sc
+		cm.height = (0.64 - float(ti) * 0.06) * sc
+		cm.radial_segments = 6
+		tier.mesh = cm
+		tier.material_override = leaf_mat
+		tier.position = base_p + Vector3(0.0, (0.64 + float(ti) * 0.42) * sc, 0.0)
+		tier.rotation.y = float(ti) * 0.52
+		desk_root.add_child(tier)
+
+
+func _add_origami_blossom(base_p: Vector3, blos_mat: Material, trunk_mat: Material) -> void:
+	var tr := MeshInstance3D.new()
+	tr.mesh = terrain_builder._get_cyl(0.085, 0.85)
+	tr.material_override = trunk_mat
+	tr.position = base_p + Vector3(0.0, 0.42, 0.0)
+	tr.rotation = Vector3(0.10, 0.3, -0.08)
+	desk_root.add_child(tr)
+	var puffs := [
+		[Vector3(0.0, 0.98, 0.0), 0.44],
+		[Vector3(-0.30, 0.86, 0.18), 0.32],
+		[Vector3(0.32, 0.90, -0.15), 0.34],
+		[Vector3(0.08, 1.18, 0.12), 0.28],
+	]
+	for pf: Array in puffs:
+		var sp := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = float(pf[1])
+		sm.height = float(pf[1]) * 1.45
+		sm.radial_segments = 7
+		sm.rings = 4
+		sp.mesh = sm
+		sp.material_override = blos_mat
+		sp.position = base_p + (pf[0] as Vector3)
+		desk_root.add_child(sp)
+
+
+func _build_arid_forge_setpieces(
+	fw: float, fh: float, is_boss: bool,
+	arch_mat: Material, terrace_mat: Material, brass_mat: Material, iron_mat: Material, has_gpu: bool
+) -> void:
+	# 1. Molten Forge Slag Conduits & Pouring Lava-Amber Cascades!
+	var slag_mat := _make_elem_mat(9, Color(1.0, 0.36, 0.06, 0.96), Color(1.0, 0.90, 0.36), 2.55, 2.2, Vector2(0.0, 1.0), 0)
+	var spouts := [
+		[Vector3(-1.38, -0.58, 3.2), Vector3(0.0, -PI * 0.5, 0.12), 0.62, 2.05],
+		[Vector3(fw + 0.86, 0.04, 3.8), Vector3(0.0, -PI * 0.5, -0.10), 0.56, 3.15],
+		[Vector3(4.0, 0.04, -0.86), Vector3(0.10, 0.0, 0.0), 0.64, 3.15],
+	]
+	for sp: Array in spouts:
+		var sp_p: Vector3 = sp[0] as Vector3
+		var sp_r: Vector3 = sp[1] as Vector3
+		var sw := float(sp[2])
+		var sh := float(sp[3])
+		var chute := MeshInstance3D.new()
+		chute.mesh = terrain_builder._get_beveled_box(Vector3(sw + 0.24, 0.22, 0.56), 0.03)
+		chute.material_override = iron_mat
+		chute.position = sp_p + Vector3(0.0, sh * 0.5 + 0.06, 0.0)
+		chute.rotation = sp_r
+		desk_root.add_child(chute)
+
+		var fall := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(sw, sh)
+		fall.mesh = qm
+		fall.material_override = slag_mat
+		fall.position = sp_p
+		fall.rotation = sp_r
+		fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		desk_root.add_child(fall)
+
+		if has_gpu:
+			var mlgt := OmniLight3D.new()
+			mlgt.light_color = Color(1.0, 0.44, 0.12)
+			mlgt.light_energy = 2.15 if is_boss else 1.75
+			mlgt.omni_range = 6.2
+			mlgt.position = Vector3(sp_p.x, -1.05, sp_p.z)
+			desk_root.add_child(mlgt)
+			_lantern_lights.append({"light": mlgt, "base": mlgt.light_energy, "phase": sp_p.x + sp_p.z})
+
+	# 2. Industrial Foundry Smokestack Towers & Suspended Brass Chains!
+	for fp: Vector3 in [
+		Vector3(-2.15, -1.25, -1.65), Vector3(fw + 2.15, -1.25, -1.65),
+		Vector3(fw + 2.25, -1.25, fh - 1.25),
+	]:
+		var stack := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.28
+		cm.bottom_radius = 0.46
+		cm.height = 3.2
+		cm.radial_segments = 8
+		stack.mesh = cm
+		stack.material_override = terrace_mat
+		stack.position = fp + Vector3(0.0, 1.6, 0.0)
+		desk_root.add_child(stack)
+		var crown := MeshInstance3D.new()
+		crown.mesh = terrain_builder._get_torus(0.28, 0.36)
+		crown.material_override = brass_mat
+		crown.position = fp + Vector3(0.0, 3.15, 0.0)
+		desk_root.add_child(crown)
+		var braz := MeshInstance3D.new()
+		braz.mesh = terrain_builder._get_sphere(0.24)
+		braz.material_override = slag_mat
+		braz.position = fp + Vector3(0.0, 3.24, 0.0)
+		desk_root.add_child(braz)
+
+	# Suspended segmented brass chains hanging between corner bastions and foundry arches
+	for ch_x: float in [1.9, fw - 1.9]:
+		for link_i in range(6):
+			var lk := MeshInstance3D.new()
+			lk.mesh = terrain_builder._get_torus(0.045, 0.072)
+			lk.material_override = brass_mat
+			lk.position = Vector3(ch_x, 1.92 - float(link_i) * 0.14, -1.45)
+			lk.rotation = Vector3(PI * 0.5, float(link_i % 2) * PI * 0.5, 0.0)
+			desk_root.add_child(lk)
+
+	# 3. BOSS FURNACE MONUMENTAL ROTATING GOLDEN CELESTIAL ASTROLABE RINGS!
+	if is_boss:
+		var astro_center := Vector3(fw + 0.55, 1.82, -0.55)
+		var rune_mat := _make_elem_mat(8, Color(0.20, 0.84, 1.0, 0.90), Color(1.0, 0.88, 0.44), 1.65, 1.4, Vector2.RIGHT, 1)
+		var ring_defs := [
+			[1.48, 1.66, Vector3(1.18, -0.68, 0.26), brass_mat],
+			[1.98, 2.14, Vector3(0.95, -0.68, -0.42), brass_mat],
+			[2.48, 2.60, Vector3(1.36, -0.68, 0.14), rune_mat],
+		]
+		for rd: Array in ring_defs:
+			var pivot := Node3D.new()
+			pivot.position = astro_center
+			pivot.rotation = rd[2] as Vector3
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = float(rd[0])
+			tm.outer_radius = float(rd[1])
+			tm.rings = 48
+			tm.ring_segments = 12
+			ring.mesh = tm
+			ring.material_override = rd[3] as Material
+			pivot.add_child(ring)
+			# 4 gilded astrolabe cardinal nodes mounted around each ring
+			for ni in range(4):
+				var na := float(ni) * PI * 0.5
+				var rad_m := (float(rd[0]) + float(rd[1])) * 0.5
+				var node_orb := MeshInstance3D.new()
+				node_orb.mesh = terrain_builder._get_sphere(0.16)
+				node_orb.material_override = brass_mat
+				node_orb.position = Vector3(cos(na) * rad_m, 0.0, sin(na) * rad_m)
+				pivot.add_child(node_orb)
+			desk_root.add_child(pivot)
+			_astrolabe_rings.append(pivot)
+
+		if has_gpu:
+			var blgt := OmniLight3D.new()
+			blgt.light_color = Color(1.0, 0.74, 0.34)
+			blgt.light_energy = 2.6
+			blgt.omni_range = 10.5
+			blgt.position = astro_center
+			desk_root.add_child(blgt)
+	var _keep_ref := arch_mat
+	if _keep_ref == null:
+		pass
+
+
+func _build_frost_shrine_setpieces(
+	fw: float, fh: float, arch_mat: Material, terrace_mat: Material, brass_mat: Material, has_gpu: bool
+) -> void:
+	# 1. Towering Translucent Faceted Glacial Crystal Spires rising around the Frost Altar!
+	var crys_mat := _make_elem_mat(1, Color(0.12, 0.52, 0.88, 0.88), Color(0.84, 0.97, 1.0), 0.82, 0.8, Vector2.RIGHT, 0)
+	var clusters := [
+		[Vector3(-1.85, -1.15, 0.65), 1.25],
+		[Vector3(-1.75, -1.15, -1.55), 1.38],
+		[Vector3(fw + 1.75, -1.15, -1.45), 1.45],
+		[Vector3(fw + 1.85, -1.15, fh - 1.55), 1.15],
+		[Vector3(2.25, -1.15, -1.95), 1.22],
+		[Vector3(fw - 1.95, -1.15, -1.95), 1.18],
+	]
+	for cl: Array in clusters:
+		var cp: Vector3 = cl[0] as Vector3
+		var sc := float(cl[1])
+		var sub_spires := [
+			[Vector3(0.0, 1.45 * sc, 0.0), 0.04 * sc, 0.34 * sc, 2.9 * sc, Vector3(0.06, 0.3, -0.05)],
+			[Vector3(-0.36 * sc, 0.92 * sc, 0.24 * sc), 0.03 * sc, 0.24 * sc, 1.85 * sc, Vector3(0.22, 1.1, -0.24)],
+			[Vector3(0.34 * sc, 0.84 * sc, -0.22 * sc), 0.03 * sc, 0.22 * sc, 1.68 * sc, Vector3(-0.18, 2.0, 0.26)],
+		]
+		for ss: Array in sub_spires:
+			var sp := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = float(ss[1])
+			cm.bottom_radius = float(ss[2])
+			cm.height = float(ss[3])
+			cm.radial_segments = 6
+			sp.mesh = cm
+			sp.material_override = crys_mat
+			sp.position = cp + (ss[0] as Vector3)
+			sp.rotation = ss[4] as Vector3
+			desk_root.add_child(sp)
+
+	# 2. Carved Nordic Wind-Shrine Gate crowning the NE Sanctum Corner!
+	var gate_pos := Vector3(fw + 0.95, -0.35, -0.95)
+	for side_off: float in [-0.72, 0.72]:
+		var gp := MeshInstance3D.new()
+		gp.mesh = terrain_builder._get_beveled_box(Vector3(0.28, 2.75, 0.28), 0.04)
+		gp.material_override = terrace_mat
+		gp.position = gate_pos + Vector3(side_off * 0.7, 1.38, side_off * 0.7)
+		gp.rotation.y = PI * 0.25
+		desk_root.add_child(gp)
+	var beam := MeshInstance3D.new()
+	beam.mesh = terrain_builder._get_beveled_box(Vector3(2.45, 0.26, 0.38), 0.04)
+	beam.material_override = arch_mat
+	beam.position = gate_pos + Vector3(0.0, 2.68, 0.0)
+	beam.rotation.y = -PI * 0.25
+	desk_root.add_child(beam)
+	var crest := MeshInstance3D.new()
+	crest.mesh = terrain_builder._get_beveled_box(Vector3(2.85, 0.12, 0.50), 0.025)
+	crest.material_override = brass_mat
+	crest.position = gate_pos + Vector3(0.0, 2.88, 0.0)
+	crest.rotation.y = -PI * 0.25
+	desk_root.add_child(crest)
+
+	# 3. Frozen Cascading Icicle Falls clinging beneath the North & West sluices!
+	for ic_x: float in [1.6, 2.2, 2.8, 5.2, 5.8]:
+		var ic := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.14
+		cm.bottom_radius = 0.015
+		cm.height = 1.45 + fmod(ic_x * 0.37, 0.65)
+		cm.radial_segments = 6
+		ic.mesh = cm
+		ic.material_override = crys_mat
+		ic.position = Vector3(ic_x, -0.75, -1.42)
+		desk_root.add_child(ic)
+
+	# Cool Cerulean Aurora Sky-Bounce OmniLight3D pools around crystal spires
+	if has_gpu:
+		for al_p: Vector3 in [Vector3(-1.8, 0.6, -1.4), Vector3(fw + 1.8, 0.9, -1.2), Vector3(fw + 1.8, 0.4, fh - 1.5)]:
+			var algt := OmniLight3D.new()
+			algt.light_color = Color(0.36, 0.84, 1.0)
+			algt.light_energy = 1.45
+			algt.omni_range = 6.8
+			algt.position = al_p
+			desk_root.add_child(algt)
+
+
+func _build_volumetric_god_rays(fw: float, fh: float, ambient_temp: int, is_boss: bool) -> void:
+	## 3D Slanted Volumetric Sunbeam God-Ray Shafts bathing the upper sanctuary arches in atmosphere!
+	var ray_col := Color(1.0, 0.86, 0.56, 0.13)
+	var ray_acc := Color(1.0, 0.96, 0.82, 1.0)
+	if ambient_temp == EWTypes.AmbientTemp.ARID:
+		ray_col = Color(1.0, 0.66, 0.34, 0.15 if is_boss else 0.12)
+		ray_acc = Color(1.0, 0.88, 0.58, 1.0)
+	elif ambient_temp == EWTypes.AmbientTemp.FROST:
+		ray_col = Color(0.68, 0.90, 1.0, 0.13)
+		ray_acc = Color(0.92, 0.98, 1.0, 1.0)
+
+	var ray_mat := _make_elem_mat(7, ray_col, ray_acc, 1.15, 0.75, Vector2(0.5, 1.0), 3)
+	var shafts := [
+		[Vector3(1.6, 2.8, -0.9), Vector2(2.4, 7.2)],
+		[Vector3(fw * 0.58, 3.0, -1.1), Vector2(2.8, 7.6)],
+		[Vector3(fw + 0.8, 2.9, fh * 0.22), Vector2(2.5, 7.2)],
+		[Vector3(fw + 0.9, 2.7, fh * 0.62), Vector2(2.2, 6.8)],
+	]
+	for sh: Array in shafts:
+		var sp: Vector3 = sh[0] as Vector3
+		var sz: Vector2 = sh[1] as Vector2
+		var shaft := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = sz
+		shaft.mesh = qm
+		shaft.material_override = ray_mat
+		shaft.position = sp
+		shaft.rotation_degrees = Vector3(18.0, -32.0, -28.0)
+		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		godrays_root.add_child(shaft)
 
 
 func sync_frame(delta: float, frame: EWPresentationFrame, pack: EWVisualPack, fx: EWBoardFX) -> void:
 	var st := frame.state
 	if st == null:
 		return
+	_stage_time += delta
 
 	var p_id := pack.get_instance_id() if pack != null else 0
-	if st.width != _last_grid_w or st.height != _last_grid_h or st.ambient_temp != _cur_biome or p_id != _last_pack_id:
+	var need_rebuild := (
+		st.width != _last_grid_w
+		or st.height != _last_grid_h
+		or st.ambient_temp != _cur_biome
+		or st.scenario_id != _cur_scenario_id
+		or p_id != _last_pack_id
+	)
+	if need_rebuild:
 		_last_grid_w = st.width
 		_last_grid_h = st.height
 		_last_pack_id = p_id
-		_apply_biome_atmosphere(st.ambient_temp)
-		_rebuild_desk_props(st.width, st.height, st.ambient_temp, pack)
+		_apply_biome_atmosphere(st.ambient_temp, st.scenario_id)
+		_rebuild_desk_props(st.width, st.height, st.ambient_temp, st.scenario_id, pack)
 		if fx_3d != null:
 			fx_3d.set_board_bounds(st.width, st.height)
 		_last_terrain_sig = -1
@@ -452,19 +1163,58 @@ func sync_frame(delta: float, frame: EWPresentationFrame, pack: EWVisualPack, fx
 		_last_tactical_sig = tac_sig
 		terrain_builder.rebuild_tactical_inlays(tactical_root, frame)
 
-	# 2. Update Camera (auto-fitted to grid + safe_rect + micro-parallax + shake!)
+	# 2. Critically-Damped Camera Orbit, Zoom, Micro Focus-Tile Drift & Parallax
+	var damp := clampf(1.0 - exp(-delta * 8.5), 0.0, 1.0)
 	var target_px := _pointer_ndc if _parallax_enabled else Vector2.ZERO
-	_smooth_parallax = _smooth_parallax.lerp(target_px, clampf(delta * 5.0, 0.0, 1.0))
+	_smooth_parallax = _smooth_parallax.lerp(target_px, clampf(1.0 - exp(-delta * 5.5), 0.0, 1.0))
+	_smooth_orbit_yaw = lerpf(_smooth_orbit_yaw, _orbit_yaw_deg, damp)
+	_smooth_zoom = lerpf(_smooth_zoom, _zoom_factor, damp)
+
+	var desired_focus := Vector3.ZERO
+	if st.in_bounds(_focus_tile):
+		var f_world := EWDioramaTerrainBuilder.coord_to_world(_focus_tile, 0.0)
+		var board_ctr := Vector3(float(st.width) * 0.5, 0.0, float(st.height) * 0.5)
+		desired_focus = (f_world - board_ctr) * 0.075
+		desired_focus.y = 0.0
+	_smooth_focus_offset = _smooth_focus_offset.lerp(desired_focus, clampf(1.0 - exp(-delta * 6.5), 0.0, 1.0))
+
 	var shake := fx.compute_shake_offset(frame.anim_time) if fx != null else Vector2.ZERO
 	_update_camera_transform(shake)
 
-	# 3. Sync Unit Rigs & Smooth Procedural Animations
+	# 3. Animate Living Sanctuary Set-Pieces (Flickering Lanterns, Boss Astrolabe Rings, Banners!)
+	_tick_living_sanctuary(delta, st.wind)
+
+	# 4. Sync Unit Rigs & Smooth Procedural Animations
 	_sync_units(delta, st, frame, pack, fx)
 	_sync_preview_ghosts(frame, pack)
 
-	# 4. Tick 3D VFX & Ambient Particles
+	# 5. Tick 3D VFX & Ambient Particles
 	if fx_3d != null:
 		fx_3d.tick(delta, st.ambient_temp, st.wind)
+
+
+func _tick_living_sanctuary(delta: float, wind: int) -> void:
+	for ld: Dictionary in _lantern_lights:
+		var lgt: OmniLight3D = ld.get("light", null) as OmniLight3D
+		if is_instance_valid(lgt):
+			var ph := float(ld.get("phase", 0.0))
+			var base_e := float(ld.get("base", 1.2))
+			var flick := 1.0 + sin(_stage_time * 5.4 + ph) * 0.08 + sin(_stage_time * 11.7 + ph * 1.9) * 0.04
+			lgt.light_energy = base_e * flick
+
+	for ri in range(_astrolabe_rings.size()):
+		var ring_p: Node3D = _astrolabe_rings[ri]
+		if is_instance_valid(ring_p):
+			var spd := (0.14 if (ri % 2 == 0) else -0.10) * (1.0 + float(ri) * 0.15)
+			ring_p.rotate_object_local(Vector3.UP, delta * spd)
+			ring_p.rotate_object_local(Vector3.RIGHT, delta * spd * 0.22)
+
+	if not _banner_mats.is_empty():
+		var wv := Vector2(EWTypes.dir_vec(wind))
+		if wv.length_squared() < 0.01:
+			wv = Vector2(0.75, 0.30)
+		for bm: ShaderMaterial in _banner_mats:
+			bm.set_shader_parameter("banner_wind", wv)
 
 
 func _update_camera_transform(shake_px: Vector2) -> void:
@@ -472,11 +1222,11 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 		return
 	var w := float(maxi(4, _last_grid_w))
 	var h := float(maxi(4, _last_grid_h))
-	var yaw_rad := deg_to_rad(BASE_YAW_DEG + _smooth_parallax.x * 1.45)
-	var pitch_rad := deg_to_rad(BASE_PITCH_DEG - _smooth_parallax.y * 1.10)
+	var yaw_rad := deg_to_rad(BASE_YAW_DEG + _smooth_orbit_yaw + _smooth_parallax.x * 1.55)
+	var pitch_rad := deg_to_rad(BASE_PITCH_DEG - _smooth_parallax.y * 1.15)
 	_cam_yaw_rad = yaw_rad
 
-	# Compute exact distance so the isometric board diamond fits squarely inside safe_rect!
+	# Generous framing so the sculpted diorama sanctuary commands ~68-78% of unobstructed viewport!
 	var vw := maxf(320.0, _view_size.x)
 	var vh := maxf(200.0, _view_size.y)
 	var sr := _safe_rect if (_safe_rect.size.x > 80.0 and _safe_rect.size.y > 80.0) else Rect2(Vector2.ZERO, _view_size)
@@ -487,16 +1237,15 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 
 	var ay := absf(yaw_rad)
 	var span_x := w * cos(ay) + h * sin(ay)
-	var span_z_proj := (w * sin(ay) + h * cos(ay)) * sin(pitch_rad) + 2.10
-	var dist_y := (span_z_proj * 0.96) / maxf(0.1, 2.0 * tan_half_v * safe_frac_y)
-	var dist_x := (span_x * 1.00) / maxf(0.1, 2.0 * tan_half_v * aspect * safe_frac_x)
-	var dist := clampf(maxf(dist_x, dist_y), 11.5, 38.0)
+	var span_z_proj := (w * sin(ay) + h * cos(ay)) * sin(pitch_rad) + 2.05
+	var dist_y := (span_z_proj * 0.93) / maxf(0.1, 2.0 * tan_half_v * safe_frac_y)
+	var dist_x := (span_x * 0.92) / maxf(0.1, 2.0 * tan_half_v * aspect * safe_frac_x)
+	var dist := clampf(maxf(dist_x, dist_y) * _smooth_zoom, 8.8, 42.0)
 
-	var board_center := Vector3(w * 0.5, 0.32, h * 0.5)
+	var board_center := Vector3(w * 0.5, 0.28, h * 0.5) + _smooth_focus_offset
 	var offset_dir := Vector3(sin(yaw_rad) * cos(pitch_rad), sin(pitch_rad), cos(yaw_rad) * cos(pitch_rad)).normalized()
 	var cam_pos := board_center + offset_dir * dist
 
-	# Build temporary look basis to compute screen-space offset for safe_rect centering + shake!
 	var fwd := (board_center - cam_pos).normalized()
 	var right_v := fwd.cross(Vector3.UP).normalized()
 	var up_v := right_v.cross(fwd).normalized()
@@ -507,7 +1256,6 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 	var half_world_h := dist * tan_half_v
 	var half_world_w := half_world_h * aspect
 
-	# Shift look-at target opposite to safe_rect center so board lands DEAD CENTER inside safe_rect!
 	var target := board_center - right_v * (ndc_shift_x * half_world_w) + up_v * (ndc_shift_y * half_world_h)
 	target += right_v * (shake_px.x * 0.014) - up_v * (shake_px.y * 0.014)
 	camera.look_at_from_position(target + offset_dir * dist, target, Vector3.UP)
@@ -548,7 +1296,7 @@ func _sync_preview_ghosts(frame: EWPresentationFrame, pack: EWVisualPack) -> voi
 	if gsig == _last_ghost_sig:
 		for gr: EWDioramaUnitRig in _ghost_rigs:
 			if gr.sprite_quad != null:
-				gr.sprite_quad.rotation = Vector3(-0.22, _cam_yaw_rad, 0.0)
+				gr.sprite_quad.rotation = Vector3(-0.20, _cam_yaw_rad, 0.0)
 		return
 	_last_ghost_sig = gsig
 	for gr: EWDioramaUnitRig in _ghost_rigs:
@@ -579,8 +1327,10 @@ func _compute_terrain_sig(st: EWState) -> int:
 	var h := st.width * 31 + st.height * 97 + st.ambient_temp * 131
 	for y in range(st.height):
 		for x in range(st.width):
-			var t := st.cell_at(Vector2i(x, y)).terrain
-			h = hash([h, t.kind, t.material, t.elevation, t.durability, t.burning_fuel, t.temp_conductive_rounds, t.temp_brittle_rounds, t.is_water_source])
+			var c := st.cell_at(Vector2i(x, y))
+			var t := c.terrain
+			var liq_w := int(c.surface != null and c.surface.substance == EWTypes.Substance.WATER and c.surface.phase == 0)
+			h = hash([h, t.kind, t.material, t.elevation, t.durability, t.burning_fuel, t.temp_conductive_rounds, t.temp_brittle_rounds, t.is_water_source, liq_w])
 	return h
 
 
