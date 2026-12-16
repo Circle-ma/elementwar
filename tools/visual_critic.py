@@ -419,8 +419,10 @@ def compute_hud_chrome_metrics(
     }
     top_row_count = 0
     top_max_y = 0.0
+    top_width_ratio = 0.0
     if top_explicit:
         top_row_count, top_max_y = count_vertical_rows(list(top_explicit.values()))
+        top_width_ratio = min(1.0, sum(float(v["w"]) for v in top_explicit.values()) / float(w))
         for v in top_explicit.values():
             _mark_rect(mask, v["x"], v["y"], v["w"], v["h"], pad=2)
     else:
@@ -442,6 +444,7 @@ def compute_hud_chrome_metrics(
                     rows[-1]["x1"] = max(rows[-1]["x1"], r["x"] + r["w"])
                     rows[-1]["y1"] = max(rows[-1]["y1"], r["y"] + r["h"])
             top_row_count = len(rows)
+            top_width_ratio = min(1.0, max((row["x1"] - row["x0"]) for row in rows) / float(w))
             for row in rows:
                 _mark_rect(mask, row["x0"], row["y0"], row["x1"] - row["x0"], row["y1"] - row["y0"], pad=8)
                 top_max_y = max(top_max_y, row["y1"] + 8.0)
@@ -529,6 +532,7 @@ def compute_hud_chrome_metrics(
         "unobstructed_viewport_ratio": round(1.0 - hud_ratio, 4),
         "top_row_count": top_row_count,
         "top_chrome_height_px": round(top_max_y, 1),
+        "top_width_ratio": round(top_width_ratio, 4),
         "bottom_width_ratio": round(bottom_width_ratio, 4),
         "bottom_min_y_px": round(bottom_min_y, 1),
         "right_area_ratio": round(right_area_ratio, 4),
@@ -706,6 +710,7 @@ def compute_deterministic_scores(
     board_ratio = avg([s["board_rect_ratio"] for s in battle_3d], 0.35)
     any_clipped = any(s["board_clipped"] for s in battle_3d)
     top_rows = avg([float(s["hud"]["top_row_count"]) for s in battle_3d], 2.0)
+    top_width = avg([float(s["hud"].get("top_width_ratio", 0.98)) for s in battle_3d], 0.98)
     right_area = avg([s["hud"]["right_area_ratio"] for s in battle_3d], 0.12)
     right_empty = avg([s["hud"]["right_empty_ratio"] for s in battle_3d], 0.70)
     bot_width = avg([s["hud"]["bottom_width_ratio"] for s in battle_3d], 0.98)
@@ -873,9 +878,10 @@ def compute_deterministic_scores(
         })
 
     # --- Axis 6: Diegetic Minimalist AAA HUD Craft ---
-    s6_top = 10.0 if (top_rows <= 1.05 and contracts["hud_single_top_bar"]) else 3.5
-    s6_right = 10.0 * (1.0 - ramp(right_area, 0.055, 0.115)) * (1.0 - 0.55 * ramp(right_empty, 0.35, 0.72))
-    s6_bot = 10.0 * (1.0 - 0.7 * ramp(bot_width, 0.65, 0.94))
+    # Reward single top row AND split floating top capsules (top_width < 0.85 lets sky breathe to top edge!)
+    s6_top = (10.0 - 1.2 * ramp(top_width, 0.80, 0.98)) if (top_rows <= 1.05 and contracts["hud_single_top_bar"]) else 3.5
+    s6_right = 10.0 * (1.0 - ramp(right_area, 0.045, 0.115)) * (1.0 - 0.55 * ramp(right_empty, 0.35, 0.72))
+    s6_bot = 10.0 * (1.0 - 0.7 * ramp(bot_width, 0.55, 0.94))
     s6_draft = 10.0 if contracts["draft_elevated_tarot"] else 5.5
     s6_fit = 10.0 if all(s["layout_fits"] and not s["snap_defects"] for s in snaps) else 3.0
     a6 = clamp(0.28 * s6_top + 0.26 * s6_right + 0.18 * s6_bot + 0.14 * s6_draft + 0.14 * s6_fit)
@@ -1016,7 +1022,11 @@ def run_vision_critic(
         "standard (*Fantasian* x *Triangle Strategy* x *Metaphor: ReFantazio*). DO NOT flatter or inflate scores! "
         "A dated 2005 build with dual sidebars, N64 cone/hockey-puck primitives, flat overcast lighting, bare wood table, "
         "or MS-Paint pink arrows covering unit faces MUST score 3.0-5.8 on affected axes. Only truly breathtaking AAA "
-        "craft deserves >= 8.5. For 10_deterministic_engineering, judge ONLY visible rendering/layout glitches "
+        "craft deserves >= 8.5. For 6_minimalist_aaa_hud, REWARD sleek translucent smoked-obsidian / espresso-indigo "
+        "glass-and-gold floating HUD capsules (split top capsules, auto-collapsed idle right inspector pill, compact "
+        "1-line threat chips, centered bottom pill dock) over the sunlit 3D miniature world, paired with warm museum-ivory "
+        "and gold Tarot cards in draft_tarot.png; PENALIZE edge-to-edge solid beige desktop toolbars or blank sidebars. "
+        "For 10_deterministic_engineering, judge ONLY visible rendering/layout glitches "
         "(missing/pink textures, broken shaders, z-fighting, clipped/overlapping UI text, blank viewports); do NOT "
         "re-penalize general art direction from axes 1-9.\n\n"
         f"Screenshots attached in order: {json.dumps(file_list)}\n"

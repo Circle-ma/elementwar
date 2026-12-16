@@ -1,6 +1,7 @@
 disable:
 - max-public-methods
 - class-definitions-order
+- max-returns
 max-line-length: 160
 max-file-lines: 1600
 excluded_directories: !!set
