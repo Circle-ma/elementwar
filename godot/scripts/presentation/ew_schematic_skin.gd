@@ -112,9 +112,8 @@ func render(
 		if frame.sandbox_edit_mode and frame.sandbox_brush_label != "":
 			var tag_pos := hr.position + Vector2(2, -5)
 			var tw := maxf(54.0, float(frame.sandbox_brush_label.length()) * 11.5)
-			canvas.draw_rect(Rect2(tag_pos - Vector2(2, 12), Vector2(tw, 15)), Color(0.06, 0.12, 0.18, 0.94), true)
-			canvas.draw_rect(Rect2(tag_pos - Vector2(2, 12), Vector2(tw, 15)), Color(0.45, 0.92, 1.0), false, 1.0)
-			canvas.draw_string(font, tag_pos, "✎" + frame.sandbox_brush_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.98, 1.0))
+			_draw_pill(canvas, font, Rect2(tag_pos - Vector2(2, 12), Vector2(tw, 15)), "✎" + frame.sandbox_brush_label, 10,
+				Color(0.06, 0.12, 0.18, 0.94), Color(0.85, 0.98, 1.0), Color(0.45, 0.92, 1.0), 1.0, Vector2(2, 12))
 
 	if frame.drag_origin != Vector2i(-1, -1) and frame.drag_aimed_dir != EWTypes.Dir.NONE:
 		var c0 := frame.tile_center(frame.drag_origin)
@@ -333,12 +332,10 @@ func _draw_spawn_portals(canvas: CanvasItem, frame: EWPresentationFrame, font: F
 		var sc: String = String(edef.get("short_code", "敵"))
 		if blocked:
 			var bpos := r.position + Vector2(ts * 0.16, -2)
-			canvas.draw_rect(Rect2(bpos - Vector2(2, 10), Vector2(ts * 0.68, 13)), Color(0.14, 0.10, 0.03, 0.92), true)
-			canvas.draw_string(font, bpos, "🛡堵門", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.92, 0.50))
+			_draw_pill(canvas, font, Rect2(bpos - Vector2(2, 10), Vector2(ts * 0.68, 13)), "🛡堵門", 10, Color(0.14, 0.10, 0.03, 0.92), Color(1.0, 0.92, 0.50))
 		else:
 			var tag_pos := r.position + Vector2(4, 14)
-			canvas.draw_rect(Rect2(tag_pos - Vector2(2, 10), Vector2(ts - 8, 13)), Color(0.11, 0.04, 0.09, 0.88), true)
-			canvas.draw_string(font, tag_pos, "裂隙·%s" % sc, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.68, 0.84))
+			_draw_pill(canvas, font, Rect2(tag_pos - Vector2(2, 10), Vector2(ts - 8, 13)), "裂隙·%s" % sc, 10, Color(0.11, 0.04, 0.09, 0.88), Color(1.0, 0.68, 0.84))
 
 
 func _draw_surface(
@@ -652,12 +649,10 @@ func _draw_body_hud_bars(
 	else:
 		canvas.draw_rect(Rect2(bar_pos + Vector2(1, 1), Vector2(inner_w * hp_ratio, 4.5)), hp_col, true)
 
-	var stat_str := "%d" % b.hp
-	if b.armor > 0:
-		stat_str += "甲%d" % b.armor
+	var stat_str := "%d%s" % [b.hp, ("甲%d" % b.armor) if b.armor > 0 else ""]
 	var st_sz := font.get_string_size(stat_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
-	canvas.draw_rect(Rect2(r.position + Vector2(4, 11), Vector2(st_sz.x + 5, 12)), Color(0.04, 0.05, 0.09, 0.84), true)
-	canvas.draw_string(font, r.position + Vector2(6, 20), stat_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.96, 0.97, 1.0))
+	_draw_pill(canvas, font, Rect2(r.position + Vector2(4, 11), Vector2(st_sz.x + 5, 12)), stat_str, 10,
+		Color(0.04, 0.05, 0.09, 0.84), Color(0.96, 0.97, 1.0), Color.TRANSPARENT, 0.0, Vector2(2, 9))
 
 	var badges: PackedStringArray = []
 	if b.stunned: badges.append("麻")
@@ -675,15 +670,12 @@ func _draw_body_hud_bars(
 	elif eff_coat == EWTypes.Coating.OILED: badges.append("油")
 	if not badges.is_empty():
 		var shown: PackedStringArray = badges.slice(0, mini(4, badges.size()))
-		var b_str := "".join(shown) if shown.size() >= 4 else " ".join(shown)
-		if badges.size() > 4:
-			b_str += "+"
-		var pill_r := Rect2(r.position + Vector2(4, ts - 15), Vector2(ts - 8, 12))
-		canvas.draw_rect(pill_r, Color(0.04, 0.05, 0.09, 0.84), true)
+		var b_str := ("".join(shown) if shown.size() >= 4 else " ".join(shown)) + ("+" if badges.size() > 4 else "")
 		var bcol := Color(1.0, 0.90, 0.36) if (b.stunned or b.spark == 1) else (
 			Color(1.0, 0.58, 0.82) if b.brittle_rounds > 0 else Color(0.78, 0.95, 1.0)
 		)
-		canvas.draw_string(font, pill_r.position + Vector2(3, 9.5), b_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, bcol)
+		_draw_pill(canvas, font, Rect2(r.position + Vector2(4, ts - 15), Vector2(ts - 8, 12)), b_str, 9,
+			Color(0.04, 0.05, 0.09, 0.84), bcol, Color.TRANSPARENT, 0.0, Vector2(3, 9.5))
 
 
 func _draw_prop_token(
@@ -777,10 +769,7 @@ func _draw_tactical_highlights(canvas: CanvasItem, frame: EWPresentationFrame, p
 	var st := frame.state
 	if frame.active_mode == "IDLE" and not frame.sandbox_edit_mode:
 		for raw_p in frame.smart_reachable_tiles.keys():
-			var p: Vector2i = raw_p
-			var r := frame.tile_rect(p).grow(-2.5)
-			canvas.draw_rect(r, Color(0.24, 0.74, 0.98, 0.11), true)
-			canvas.draw_rect(r, Color(0.42, 0.86, 1.0, 0.36), false, 1.2)
+			_draw_tile_box(canvas, frame, raw_p as Vector2i, 2.5, Color(0.24, 0.74, 0.98, 0.11), Color(0.42, 0.86, 1.0, 0.36), 1.2)
 		for p in frame.smart_flux_tiles:
 			var r := frame.tile_rect(p).grow(-3.0)
 			canvas.draw_rect(r, Color(1.0, 0.84, 0.28, 0.11), true)
@@ -793,35 +782,28 @@ func _draw_tactical_highlights(canvas: CanvasItem, frame: EWPresentationFrame, p
 		var mf := pack.color("move_fill")
 		var mb := pack.color("move_border")
 		for raw_p in frame.reachable_tiles.keys():
-			var r := frame.tile_rect(raw_p as Vector2i).grow(-2.0)
-			canvas.draw_rect(r, mf, true)
-			canvas.draw_rect(r, mb, false, 1.8)
+			_draw_tile_box(canvas, frame, raw_p as Vector2i, 2.0, mf, mb, 1.8)
 	elif frame.active_mode == "FLUX_SHIFT":
 		var ff := pack.color("flux_shift_fill")
 		var fb := pack.color("flux_shift_border")
 		for p in frame.valid_targets:
-			var r := frame.tile_rect(p).grow(-2.0)
-			canvas.draw_rect(r, ff, true)
-			canvas.draw_rect(r, fb, false, 2.0)
+			_draw_tile_box(canvas, frame, p, 2.0, ff, fb, 2.0)
 	elif frame.active_mode in ["SKILL", "OVERWATCH", "REWRITE_LAW"]:
-		var sk_col := Color(0.95, 0.76, 0.32)
-		if frame.active_mode == "OVERWATCH":
-			sk_col = pack.color("overwatch")
-		elif frame.active_mode == "REWRITE_LAW":
-			sk_col = pack.color("rewrite_law")
-		else:
-			sk_col = pack.get_skill_color(frame.active_skill_id)
+		var sk_col := pack.color("overwatch") if frame.active_mode == "OVERWATCH" else (
+			pack.color("rewrite_law") if frame.active_mode == "REWRITE_LAW" else pack.get_skill_color(frame.active_skill_id)
+		)
 		var is_arc := frame.active_mode == "SKILL" and frame.active_skill_id == "ARC_LANCE"
 		for p in frame.valid_targets:
-			var r := frame.tile_rect(p).grow(-2.0)
 			var is_dud := is_arc and not st.is_tile_conductive(p) and (
 				st.cell_at(p).air == null or st.cell_at(p).air.kind != EWTypes.AirKind.SMOKE
 			)
-			var fa := 0.04 if is_dud else 0.18
-			var ba := 0.20 if is_dud else 0.68
-			canvas.draw_rect(r, Color(sk_col.r, sk_col.g, sk_col.b, fa), true)
-			canvas.draw_rect(r, Color(sk_col.r, sk_col.g, sk_col.b, ba), false, 1.1 if is_dud else 1.6)
+			_draw_tile_box(
+				canvas, frame, p, 2.0,
+				Color(sk_col.r, sk_col.g, sk_col.b, 0.04 if is_dud else 0.18),
+				Color(sk_col.r, sk_col.g, sk_col.b, 0.20 if is_dud else 0.68), 1.1 if is_dud else 1.6
+			)
 			if is_dud and p == frame.hovered_tile:
+				var r := frame.tile_rect(p).grow(-2.0)
 				canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "×絕緣", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.70, 0.74, 0.82, 0.88))
 
 
@@ -854,9 +836,7 @@ func _draw_enemy_intent_lanes(
 		if not bool(now_prev.get("active", false)):
 			if bool(now_prev.get("partial_vent", false)):
 				for op: Vector2i in now_prev.get("oil_tiles", []):
-					var or_r := frame.tile_rect(op).grow(-6.0)
-					canvas.draw_rect(or_r, Color(0.88, 0.56, 0.18, 0.24), true)
-					canvas.draw_rect(or_r, Color(0.98, 0.70, 0.24, 0.86), false, 1.6)
+					_draw_tile_box(canvas, frame, op, 6.0, Color(0.88, 0.56, 0.18, 0.24), Color(0.98, 0.70, 0.24, 0.86), 1.6)
 			continue
 
 		var will_cancel: bool = (prev_state != null and not bool(after_prev.get("active", true)))
@@ -881,16 +861,13 @@ func _draw_enemy_intent_lanes(
 					var p1 := frame.tile_center(last_tp)
 					canvas.draw_line(p0, p1, Color(line_col.r, line_col.g, line_col.b, 0.42), 4.0, true)
 					canvas.draw_line(p0, p1, line_col, 2.0, true)
-					var travel := fmod(frame.anim_time * 1.8, 1.0)
-					canvas.draw_circle(p0.lerp(p1, travel), 3.0, Color(1.0, 0.85, 0.85, 0.90))
+					canvas.draw_circle(p0.lerp(p1, fmod(frame.anim_time * 1.8, 1.0)), 3.0, Color(1.0, 0.85, 0.85, 0.90))
 					if st.body_at(last_tp) != null:
 						canvas.draw_arc(p1, ts * 0.36, 0, TAU, 24, line_col, 2.4)
 			EWTypes.IntentKind.CHANNEL_ARC:
 				var arc_col := Color(0.36, 0.96, 0.58, 0.85) if will_cancel else Color(1.0, 0.62, 0.28, 0.88)
 				for tp in tiles:
-					var r := frame.tile_rect(tp as Vector2i).grow(-4.0)
-					canvas.draw_rect(r, Color(arc_col.r, arc_col.g, arc_col.b, 0.18), true)
-					canvas.draw_rect(r, Color(arc_col.r, arc_col.g, arc_col.b, 0.72), false, 1.6)
+					_draw_tile_box(canvas, frame, tp as Vector2i, 4.0, Color(arc_col.r, arc_col.g, arc_col.b, 0.18), Color(arc_col.r, arc_col.g, arc_col.b, 0.72), 1.6)
 				for pair: Array in now_prev.get("arc_edges", []):
 					if pair.size() == 2:
 						var a_px := frame.tile_center(pair[0] as Vector2i)
@@ -901,40 +878,34 @@ func _draw_enemy_intent_lanes(
 			EWTypes.IntentKind.BOSS_MAGNET_SLAM:
 				var pulse := 0.72 + 0.28 * sin(frame.anim_time * 5.0)
 				for tp in tiles:
-					var r := frame.tile_rect(tp as Vector2i).grow(-3.5)
-					canvas.draw_rect(r, Color(fill_col.r, fill_col.g, fill_col.b, fill_col.a * pulse), true)
-					canvas.draw_rect(r, Color(line_col.r, line_col.g, line_col.b, 0.75), false, 1.8)
+					_draw_tile_box(
+						canvas, frame, tp as Vector2i, 3.5,
+						Color(fill_col.r, fill_col.g, fill_col.b, fill_col.a * pulse),
+						Color(line_col.r, line_col.g, line_col.b, 0.75), 1.8
+					)
 				var outer_tl := frame.tile_rect(origin).position - Vector2(ts, ts)
-				var ring_r := Rect2(outer_tl, Vector2(ts * 3.0, ts * 3.0)).grow(-2.0)
-				_draw_corner_brackets(canvas, ring_r, Color(line_col.r, line_col.g, line_col.b, 0.92 * pulse), 16.0)
+				_draw_corner_brackets(canvas, Rect2(outer_tl, Vector2(ts * 3.0, ts * 3.0)).grow(-2.0), Color(line_col.r, line_col.g, line_col.b, 0.92 * pulse), 16.0)
 				canvas.draw_arc(frame.tile_center(origin), ts * (0.95 + 0.12 * pulse), 0, TAU, 36, Color(line_col.r, line_col.g, line_col.b, 0.42), 2.0)
 			EWTypes.IntentKind.BOSS_VENT_ERUPTION:
 				var vcol := Color(0.35, 0.95, 0.55, 0.30) if will_cancel else Color(1.0, 0.48, 0.12, 0.30)
 				var vline := Color(0.35, 0.95, 0.55, 0.90) if will_cancel else Color(1.0, 0.68, 0.20, 0.92)
 				for tp in tiles:
-					var r := frame.tile_rect(tp as Vector2i).grow(-4.0)
-					canvas.draw_rect(r, vcol, true)
-					canvas.draw_rect(r, vline, false, 1.9)
+					_draw_tile_box(canvas, frame, tp as Vector2i, 4.0, vcol, vline, 1.9)
 				for op: Vector2i in now_prev.get("oil_tiles", []):
 					canvas.draw_circle(frame.tile_rect(op).position + Vector2(10, ts - 10), 3.4, Color(0.95, 0.68, 0.22, 0.90))
 			EWTypes.IntentKind.FIREBOMB:
 				for tp in tiles:
 					var tp_v: Vector2i = tp
-					var r := frame.tile_rect(tp_v).grow(-4.0)
-					canvas.draw_rect(r, Color(1.0, 0.42, 0.14, 0.28), true)
-					canvas.draw_rect(r, line_col, false, 2.0)
+					_draw_tile_box(canvas, frame, tp_v, 4.0, Color(1.0, 0.42, 0.14, 0.28), line_col, 2.0)
 					_draw_parabolic_arc(canvas, frame.tile_center(origin), frame.tile_center(tp_v), line_col, 2.2)
 			EWTypes.IntentKind.BUILD_WALL:
 				for tp in tiles:
 					var r := frame.tile_rect(tp as Vector2i).grow(-7.0)
-					canvas.draw_rect(r, Color(0.62, 0.42, 0.22, 0.28), true)
-					canvas.draw_rect(r, Color(0.92, 0.72, 0.40, 0.88), false, 2.0)
+					_draw_tile_box(canvas, frame, tp as Vector2i, 7.0, Color(0.62, 0.42, 0.22, 0.28), Color(0.92, 0.72, 0.40, 0.88), 2.0)
 					canvas.draw_line(r.position, r.end, Color(0.92, 0.72, 0.40, 0.45), 1.4)
 			_:
 				for tp in tiles:
-					var r := frame.tile_rect(tp as Vector2i).grow(-4.0)
-					canvas.draw_rect(r, fill_col, true)
-					canvas.draw_rect(r, line_col, false, 1.8)
+					_draw_tile_box(canvas, frame, tp as Vector2i, 4.0, fill_col, line_col, 1.8)
 				if not tiles.is_empty():
 					_draw_arrow(canvas, frame.tile_center(origin), frame.tile_center(tiles[tiles.size() - 1] as Vector2i), line_col, 2.6)
 
@@ -943,12 +914,9 @@ func _draw_enemy_intent_lanes(
 			var new_origin: Vector2i = after_prev["origin"]
 			if (new_origin != origin or new_tiles != tiles) and not new_tiles.is_empty():
 				for ntp in new_tiles:
-					var nr := frame.tile_rect(ntp as Vector2i).grow(-5.0)
-					canvas.draw_rect(nr, Color(1.0, 0.80, 0.18, 0.30), true)
-					canvas.draw_rect(nr, Color(1.0, 0.88, 0.28, 0.95), false, 2.2)
+					_draw_tile_box(canvas, frame, ntp as Vector2i, 5.0, Color(1.0, 0.80, 0.18, 0.30), Color(1.0, 0.88, 0.28, 0.95), 2.2)
 				if it.kind in [EWTypes.IntentKind.CHARGE, EWTypes.IntentKind.MELEE_LINE, EWTypes.IntentKind.RANGED_SNIPE]:
-					var end_px := frame.tile_center(new_tiles[new_tiles.size() - 1] as Vector2i)
-					_draw_arrow(canvas, frame.tile_center(new_origin), end_px, Color(1.0, 0.90, 0.28), 3.0)
+					_draw_arrow(canvas, frame.tile_center(new_origin), frame.tile_center(new_tiles[new_tiles.size() - 1] as Vector2i), Color(1.0, 0.90, 0.28), 3.0)
 
 
 func _draw_enemy_intent_badges(
@@ -976,8 +944,10 @@ func _draw_enemy_intent_badges(
 			var done_tag := "✓破招" if partial_boss else "✓"
 			var d_sz := font.get_string_size(done_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 			var bp := r.position + Vector2(ts - d_sz.x - 6, 11)
-			canvas.draw_rect(Rect2(bp, Vector2(d_sz.x + 4, 12)), Color(0.06, 0.22, 0.12, 0.92), true)
-			canvas.draw_string(font, bp + Vector2(2, 9.5), done_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.42, 0.98, 0.62))
+			_draw_pill(
+				canvas, font, Rect2(bp, Vector2(d_sz.x + 4, 12)), done_tag, 10,
+				Color(0.06, 0.22, 0.12, 0.92), Color(0.42, 0.98, 0.62), Color.TRANSPARENT, 0.0, Vector2(2, 9.5)
+			)
 			continue
 
 		var will_cancel: bool = (prev_state != null and not bool(after_prev.get("active", true)))
@@ -991,12 +961,13 @@ func _draw_enemy_intent_badges(
 		canvas.draw_string(font, badge_c + Vector2(-o_sz.x * 0.5, 3.2), ord_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 		if is_wind:
 			var wtag := "風%s" % String(EWTypes.DIR_ARROWS[it.dir])
-			canvas.draw_rect(Rect2(r.position + Vector2(ts - 26, ts - 28), Vector2(22, 12)), Color(0.10, 0.32, 0.46, 0.92), true)
-			canvas.draw_string(font, r.position + Vector2(ts - 24, ts - 19), wtag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.82, 0.98, 1.0))
+			_draw_pill(
+				canvas, font, Rect2(r.position + Vector2(ts - 26, ts - 28), Vector2(22, 12)), wtag, 9,
+				Color(0.10, 0.32, 0.46, 0.92), Color(0.82, 0.98, 1.0), Color.TRANSPARENT, 0.0, Vector2(2, 9)
+			)
 		if will_cancel:
 			var cp := r.position + Vector2(4, -3)
-			canvas.draw_rect(Rect2(cp - Vector2(2, 10), Vector2(42, 12)), Color(0.05, 0.22, 0.11, 0.92), true)
-			canvas.draw_string(font, cp, "✓化解!", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.42, 1.0, 0.62))
+			_draw_pill(canvas, font, Rect2(cp - Vector2(2, 10), Vector2(42, 12)), "✓化解!", 10, Color(0.05, 0.22, 0.11, 0.92), Color(0.42, 1.0, 0.62))
 
 
 # ==============================================================================
@@ -1021,33 +992,33 @@ func _draw_pulse_preview_arrows(canvas: CanvasItem, frame: EWPresentationFrame, 
 				var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
 				if st.in_bounds(fp) and st.in_bounds(tp):
 					_draw_arrow(canvas, frame.tile_center(fp), frame.tile_center(tp), Color(0.82, 0.96, 1.0, 0.88), 2.4)
-			"FIRE_SPREAD":
+			"FIRE_SPREAD", "TERRAIN_BREAK":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if st.in_bounds(p):
-					var r := frame.tile_rect(p).grow(-4.0)
-					canvas.draw_rect(r, Color(1.0, 0.45, 0.12, 0.34), true)
-					canvas.draw_rect(r, Color(1.0, 0.64, 0.22, 0.95), false, 2.2)
-					canvas.draw_string(font, r.position + Vector2(4, 14), "延燒!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.88, 0.4))
-			"TERRAIN_BREAK":
-				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
-				if st.in_bounds(p):
-					var r := frame.tile_rect(p).grow(-3.0)
-					canvas.draw_rect(r, Color(0.95, 0.22, 0.22, 0.36), true)
-					canvas.draw_rect(r, Color(1.0, 0.42, 0.25, 0.96), false, 2.4)
-					canvas.draw_string(font, r.position + Vector2(4, 14), "坍塌!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.88, 0.72))
+					var is_fire := et == "FIRE_SPREAD"
+					_draw_tile_box(
+						canvas, frame, p, 4.0 if is_fire else 3.0,
+						Color(1.0, 0.45, 0.12, 0.34) if is_fire else Color(0.95, 0.22, 0.22, 0.36),
+						Color(1.0, 0.64, 0.22, 0.95) if is_fire else Color(1.0, 0.42, 0.25, 0.96), 2.2 if is_fire else 2.4
+					)
+					canvas.draw_string(
+						font, frame.tile_rect(p).grow(-4.0 if is_fire else -3.0).position + Vector2(4, 14),
+						"延燒!" if is_fire else "坍塌!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
+						Color(1.0, 0.88, 0.4) if is_fire else Color(1.0, 0.88, 0.72)
+					)
 
 	for bid in st.bodies.keys():
 		var old_b: EWState.BodyEntity = st.bodies[bid]
+		var pos := frame.tile_rect(old_b.pos).position + Vector2(4, 34)
 		if not next_st.bodies.has(bid):
-			var pos := frame.tile_rect(old_b.pos).position + Vector2(4, 34)
-			canvas.draw_rect(Rect2(pos - Vector2(2, 10), Vector2(frame.tile_size - 8, 13)), Color(0.78, 0.20, 0.08, 0.92), true)
-			canvas.draw_string(font, pos, "脈搏致死!", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.95, 0.7))
+			_draw_pill(canvas, font, Rect2(pos - Vector2(2, 10), Vector2(frame.tile_size - 8, 13)), "脈搏致死!", 10, Color(0.78, 0.20, 0.08, 0.92), Color(1.0, 0.95, 0.7))
 		else:
 			var new_b: EWState.BodyEntity = next_st.bodies[bid]
 			if new_b.hp < old_b.hp:
-				var pos := frame.tile_rect(old_b.pos).position + Vector2(4, 34)
-				canvas.draw_rect(Rect2(pos - Vector2(2, 10), Vector2(44, 13)), Color(0.20, 0.11, 0.06, 0.90), true)
-				canvas.draw_string(font, pos, "脈搏-%d" % (old_b.hp - new_b.hp), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.74, 0.36))
+				_draw_pill(
+					canvas, font, Rect2(pos - Vector2(2, 10), Vector2(44, 13)),
+					"脈搏-%d" % (old_b.hp - new_b.hp), 10, Color(0.20, 0.11, 0.06, 0.90), Color(1.0, 0.74, 0.36)
+				)
 
 
 func _draw_live_preview(canvas: CanvasItem, frame: EWPresentationFrame, font: Font) -> void:
@@ -1097,22 +1068,16 @@ func _draw_live_preview(canvas: CanvasItem, frame: EWPresentationFrame, font: Fo
 				if st.in_bounds(fp) and st.in_bounds(tp):
 					_draw_arrow(canvas, frame.tile_center(fp), frame.tile_center(tp), Color(0.32, 0.80, 1.0, 0.92), 2.8)
 				elif st.in_bounds(sp):
-					var sr := frame.tile_rect(sp).grow(-5.0)
-					var is_oil := String(ev.get("substance", "")) == "OIL"
-					var scol := Color(0.95, 0.65, 0.25, 0.90) if is_oil else Color(0.35, 0.84, 1.0, 0.90)
-					canvas.draw_rect(sr, Color(scol.r, scol.g, scol.b, 0.24), true)
-					canvas.draw_rect(sr, scol, false, 1.9)
+					var scol := Color(0.95, 0.65, 0.25, 0.90) if String(ev.get("substance", "")) == "OIL" else Color(0.35, 0.84, 1.0, 0.90)
+					_draw_tile_box(canvas, frame, sp, 5.0, Color(scol.r, scol.g, scol.b, 0.24), scol, 1.9)
 			"TERRAIN_BREAK":
 				var tp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if st.in_bounds(tp):
-					canvas.draw_rect(frame.tile_rect(tp).grow(-3.0), Color(1.0, 0.35, 0.25, 0.34), true)
-					canvas.draw_rect(frame.tile_rect(tp).grow(-3.0), Color(1.0, 0.54, 0.30, 0.96), false, 2.2)
+					_draw_tile_box(canvas, frame, tp, 3.0, Color(1.0, 0.35, 0.25, 0.34), Color(1.0, 0.54, 0.30, 0.96), 2.2)
 			"FLASHOVER":
 				for t in ev.get("tiles", []):
 					if t is Vector2i:
-						var tr := frame.tile_rect(t as Vector2i).grow(-3)
-						canvas.draw_rect(tr, Color(1.0, 0.45, 0.12, 0.30), true)
-						canvas.draw_rect(tr, Color(1.0, 0.68, 0.20, 0.94), false, 2.1)
+						_draw_tile_box(canvas, frame, t as Vector2i, 3.0, Color(1.0, 0.45, 0.12, 0.30), Color(1.0, 0.68, 0.20, 0.94), 2.1)
 			"OVERLOAD", "SPARK_CHARGE":
 				var col := Color(1.0, 0.92, 0.28, 0.94) if et == "OVERLOAD" else Color(0.48, 0.90, 1.0, 0.86)
 				for t in ev.get("tiles", []):
@@ -1133,8 +1098,10 @@ func _draw_live_preview(canvas: CanvasItem, frame: EWPresentationFrame, font: Fo
 		var old_b: EWState.BodyEntity = st.bodies[bid]
 		if not next_st.bodies.has(bid):
 			var pos := frame.tile_rect(old_b.pos).position + Vector2(4, -3)
-			canvas.draw_rect(Rect2(pos - Vector2(2, 12), Vector2(ts - 4, 15)), Color(0.76, 0.10, 0.16, 0.95), true)
-			canvas.draw_string(font, pos, "☠ 擊殺!", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.96, 0.72))
+			_draw_pill(
+				canvas, font, Rect2(pos - Vector2(2, 12), Vector2(ts - 4, 15)), "☠ 擊殺!", 11,
+				Color(0.76, 0.10, 0.16, 0.95), Color(1.0, 0.96, 0.72), Color.TRANSPARENT, 0.0, Vector2(2, 12)
+			)
 		else:
 			var new_b: EWState.BodyEntity = next_st.bodies[bid]
 			var parts: PackedStringArray = []
@@ -1148,30 +1115,24 @@ func _draw_live_preview(canvas: CanvasItem, frame: EWPresentationFrame, font: Fo
 			if EWState.is_magnetized(new_b) and not EWState.is_magnetized(old_b): parts.append("磁化")
 			if not parts.is_empty():
 				var txt := " ".join(parts)
-				var t_sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+				var pw := maxf(font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 8.0, 40.0)
 				var pos := frame.tile_rect(new_b.pos).position + Vector2(2, -3)
-				var pw := maxf(t_sz.x + 8.0, 40.0)
-				canvas.draw_rect(Rect2(pos - Vector2(2, 12), Vector2(pw, 15)), Color(0.06, 0.08, 0.14, 0.95), true)
 				var border_c := Color(1.0, 0.42, 0.45) if old_b.faction == EWTypes.Faction.HERO else Color(1.0, 0.86, 0.30)
-				canvas.draw_rect(Rect2(pos - Vector2(2, 12), Vector2(pw, 15)), border_c, false, 1.3)
 				var txt_c := Color(1.0, 0.94, 0.46) if old_b.faction != EWTypes.Faction.HERO else Color(1.0, 0.72, 0.74)
-				canvas.draw_string(font, pos + Vector2(1, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, txt_c)
+				_draw_pill(canvas, font, Rect2(pos - Vector2(2, 12), Vector2(pw, 15)), txt, 11, Color(0.06, 0.08, 0.14, 0.95), txt_c, border_c, 1.3, Vector2(3, 12))
 
 	if frame.secondary_pulse_valid and frame.secondary_pulse_state != null:
 		var post_p := frame.secondary_pulse_state
 		for bid in next_st.bodies.keys():
 			var b2: EWState.BodyEntity = next_st.bodies[bid]
+			var pp := frame.tile_rect(b2.pos).position + Vector2(4, ts - 2)
+			var is_ally := b2.faction == EWTypes.Faction.HERO or b2.is_objective
 			if not post_p.bodies.has(bid):
-				var pp := frame.tile_rect(b2.pos).position + Vector2(4, ts - 2)
-				var is_ally := b2.faction == EWTypes.Faction.HERO or b2.is_objective
 				var bg := Color(0.75, 0.14, 0.14, 0.90) if is_ally else Color(0.45, 0.22, 0.04, 0.90)
-				canvas.draw_rect(Rect2(pp - Vector2(2, 10), Vector2(56, 12)), bg, true)
-				canvas.draw_string(font, pp, "⚠脈搏亡" if is_ally else "🔥脈搏斬", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.92, 0.62))
-			elif (b2.faction == EWTypes.Faction.HERO or b2.is_objective) and (post_p.bodies[bid] as EWState.BodyEntity).hp < b2.hp:
+				_draw_pill(canvas, font, Rect2(pp - Vector2(2, 10), Vector2(56, 12)), "⚠脈搏亡" if is_ally else "🔥脈搏斬", 9, bg, Color(1.0, 0.92, 0.62))
+			elif is_ally and (post_p.bodies[bid] as EWState.BodyEntity).hp < b2.hp:
 				var diff: int = b2.hp - (post_p.bodies[bid] as EWState.BodyEntity).hp
-				var pp := frame.tile_rect(b2.pos).position + Vector2(4, ts - 2)
-				canvas.draw_rect(Rect2(pp - Vector2(2, 10), Vector2(52, 12)), Color(0.55, 0.12, 0.12, 0.90), true)
-				canvas.draw_string(font, pp, "⚠脈搏-%d" % diff, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.78, 0.76))
+				_draw_pill(canvas, font, Rect2(pp - Vector2(2, 10), Vector2(52, 12)), "⚠脈搏-%d" % diff, 9, Color(0.55, 0.12, 0.12, 0.90), Color(1.0, 0.78, 0.76))
 
 
 func _draw_tutorial_guides(canvas: CanvasItem, frame: EWPresentationFrame, font: Font) -> void:
@@ -1205,10 +1166,8 @@ func _draw_tutorial_guides(canvas: CanvasItem, frame: EWPresentationFrame, font:
 			var py := r0.position.y - pill_h - 6.0 - pulse * 3.0
 			if py < 4.0:
 				py = r0.end.y + 6.0 + pulse * 3.0
-			var pill_r := Rect2(Vector2(px, py), Vector2(pill_w, pill_h))
-			canvas.draw_rect(pill_r, Color(0.06, 0.08, 0.13, 0.96), true)
-			canvas.draw_rect(pill_r, gold, false, 1.8)
-			canvas.draw_string(font, Vector2(px + 8.0, py + 15.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.94, 0.52))
+			_draw_pill(canvas, font, Rect2(Vector2(px, py), Vector2(pill_w, pill_h)), txt, 12,
+				Color(0.06, 0.08, 0.13, 0.96), Color(1.0, 0.94, 0.52), gold, 1.8, Vector2(8.0, 15.5))
 
 
 # ==============================================================================
@@ -1260,6 +1219,26 @@ func _draw_arrow(canvas: CanvasItem, from_px: Vector2, to_px: Vector2, col: Colo
 		end_p - dir * 6.0 + perp * 6.5,
 		end_p - dir * 6.0 - perp * 6.5,
 	]), col)
+
+
+func _draw_tile_box(
+	canvas: CanvasItem, frame: EWPresentationFrame, p: Vector2i, inset: float,
+	fill: Color, border: Color, bw: float = 1.6
+) -> void:
+	var r := frame.tile_rect(p).grow(-inset)
+	canvas.draw_rect(r, fill, true)
+	canvas.draw_rect(r, border, false, bw)
+
+
+func _draw_pill(
+	canvas: CanvasItem, font: Font, rect: Rect2, text: String, fsz: int,
+	bg: Color, txt_col: Color, border: Color = Color.TRANSPARENT, bw: float = 0.0,
+	text_off: Vector2 = Vector2(2, 10)
+) -> void:
+	canvas.draw_rect(rect, bg, true)
+	if bw > 0.0:
+		canvas.draw_rect(rect, border, false, bw)
+	canvas.draw_string(font, rect.position + text_off, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, txt_col)
 
 
 func _draw_pips(canvas: CanvasItem, origin: Vector2, current: int, maximum: int, col: Color) -> void:

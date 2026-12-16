@@ -4,6 +4,13 @@ extends RefCounted
 ## ELEMENT WARS - Causal Timeline FX, Hitstop, Delayed Directional Shake,
 ## Ghost Corpses, Procedural Vector Particles & De-Overlapped Combat Floaters.
 
+const ELEM_FLOATER_COLORS: Dictionary = {
+	EWEvents.ELEM_FIRE: Color(1.0, 0.68, 0.35),
+	EWEvents.ELEM_FROST: Color(0.68, 0.96, 1.0),
+	EWEvents.ELEM_BLIGHT: Color(0.66, 0.98, 0.46),
+	EWEvents.ELEM_SPARK: Color(1.0, 0.94, 0.42),
+}
+
 var hitstop_timer: float = 0.0
 var shake_enabled: bool = true
 var shake_timer: float = 0.0
@@ -153,32 +160,23 @@ func tick(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void
 		pt["vel"] = vel
 		pt["pos"] = (pt["pos"] as Vector2) + vel * delta
 
-	for i in range(floaters.size() - 1, -1, -1):
-		if float(floaters[i].get("delay", 0.0)) > 0.0:
-			floaters[i]["delay"] = maxf(0.0, float(floaters[i]["delay"]) - delta)
-			continue
-		floaters[i]["life"] = float(floaters[i]["life"]) - delta
-		floaters[i]["pos_px"] = (floaters[i]["pos_px"] as Vector2) + Vector2(0, -24.0 * delta)
-		if float(floaters[i]["life"]) <= 0.0:
-			floaters.remove_at(i)
-
-	for i in range(fx_bolts.size() - 1, -1, -1):
-		if float(fx_bolts[i].get("delay", 0.0)) > 0.0:
-			fx_bolts[i]["delay"] = maxf(0.0, float(fx_bolts[i]["delay"]) - delta)
-			continue
-		fx_bolts[i]["life"] = float(fx_bolts[i]["life"]) - delta
-		if float(fx_bolts[i]["life"]) <= 0.0:
-			fx_bolts.remove_at(i)
-
-	for i in range(fx_rings.size() - 1, -1, -1):
-		if float(fx_rings[i].get("delay", 0.0)) > 0.0:
-			fx_rings[i]["delay"] = maxf(0.0, float(fx_rings[i]["delay"]) - delta)
-			continue
-		fx_rings[i]["life"] = float(fx_rings[i]["life"]) - delta
-		if float(fx_rings[i]["life"]) <= 0.0:
-			fx_rings.remove_at(i)
-
+	_tick_timed_list(floaters, delta, -24.0)
+	_tick_timed_list(fx_bolts, delta)
+	_tick_timed_list(fx_rings, delta)
 	_tick_ambient_particles(delta, board_rect, ambient_temp, wind)
+
+
+static func _tick_timed_list(items: Array[Dictionary], delta: float, drift_y: float = 0.0) -> void:
+	for i in range(items.size() - 1, -1, -1):
+		var it := items[i]
+		if float(it.get("delay", 0.0)) > 0.0:
+			it["delay"] = maxf(0.0, float(it["delay"]) - delta)
+			continue
+		it["life"] = float(it["life"]) - delta
+		if drift_y != 0.0:
+			it["pos_px"] = (it["pos_px"] as Vector2) + Vector2(0.0, drift_y * delta)
+		if float(it["life"]) <= 0.0:
+			items.remove_at(i)
 
 
 func _tick_ambient_particles(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void:
@@ -328,20 +326,10 @@ func play_timeline(
 						spawn_burst(dp_px, Color(0.70, 0.96, 1.0), 10, 105.0, cascade_delay)
 			"OVERLOAD":
 				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
-				var edges: Array = ev.get("edges", [])
-				if not edges.is_empty():
-					for pair: Array in edges:
-						if pair.size() == 2:
-							add_bolt(tile_center_fn.call(pair[0]), tile_center_fn.call(pair[1]), Color(1.0, 0.94, 0.32), 3.6, 0.48, cascade_delay)
-				else:
-					for t in ev.get("tiles", []):
-						if t is Vector2i and t != org:
-							add_bolt(tile_center_fn.call(org), tile_center_fn.call(t), Color(1.0, 0.94, 0.32), 3.4, 0.48, cascade_delay)
+				_spawn_network_bolts(ev, tile_center_fn, Color(1.0, 0.94, 0.32), 3.5, 0.48, cascade_delay)
 				if state.in_bounds(org):
-					var opx: Vector2 = tile_center_fn.call(org)
-					add_ring(opx, Color(1.0, 0.94, 0.34), tile_size * 1.45, 0.42, cascade_delay)
-					spawn_burst(opx, Color(1.0, 0.92, 0.30), 14, 130.0, cascade_delay, 10.0)
-					add_floater(org, opx, "⚡ " + _ev_label(ev, "過載震爆!", text_formatter), Color(1.0, 0.95, 0.38), cascade_delay, tile_slots)
+					_spawn_impact(org, tile_center_fn.call(org), tile_size * 1.45, 0.42, Color(1.0, 0.94, 0.34),
+						"⚡ " + _ev_label(ev, "過載震爆!", text_formatter), cascade_delay, tile_slots, [14, 130.0, 10.0])
 				trigger_shake(8.5, 0.25, Vector2.ZERO, cascade_delay)
 				if cascade_delay <= 0.01:
 					hitstop_timer = maxf(hitstop_timer, 0.044)
@@ -358,20 +346,10 @@ func play_timeline(
 				if cascade_delay <= 0.01:
 					hitstop_timer = maxf(hitstop_timer, 0.048)
 			"SPARK_CHARGE":
-				var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
-				var edges: Array = ev.get("edges", [])
-				if not edges.is_empty():
-					for pair: Array in edges:
-						if pair.size() == 2:
-							add_bolt(tile_center_fn.call(pair[0]), tile_center_fn.call(pair[1]), Color(0.45, 0.90, 1.0), 2.3, 0.34, cascade_delay)
-				else:
-					for t in ev.get("tiles", []):
-						if t is Vector2i and t != org:
-							add_bolt(tile_center_fn.call(org), tile_center_fn.call(t), Color(0.45, 0.90, 1.0), 2.2, 0.34, cascade_delay)
+				_spawn_network_bolts(ev, tile_center_fn, Color(0.45, 0.90, 1.0), 2.3, 0.34, cascade_delay)
 			"SHARD_WAVE":
-				var sf: Vector2i = ev.get("from", Vector2i.ZERO)
+				var fpx: Vector2 = tile_center_fn.call(ev.get("from", Vector2i.ZERO))
 				var st_p: Vector2i = ev.get("to", Vector2i.ZERO)
-				var fpx: Vector2 = tile_center_fn.call(sf)
 				var tpx: Vector2 = tile_center_fn.call(st_p)
 				add_bolt(fpx, tpx, Color(0.72, 0.96, 1.0), 4.0, 0.42, cascade_delay)
 				spawn_burst(tpx, Color(0.76, 0.98, 1.0), 10, 110.0, cascade_delay)
@@ -379,56 +357,65 @@ func play_timeline(
 				trigger_shake(6.0, 0.19, tpx - fpx, cascade_delay)
 			"BRITTLE_BURST":
 				var bp: Vector2i = ev.get("pos", Vector2i.ZERO)
-				var bpx: Vector2 = tile_center_fn.call(bp)
-				add_ring(bpx, Color(1.0, 0.48, 0.74), tile_size * 0.96, 0.34, cascade_delay)
-				spawn_burst(bpx, Color(1.0, 0.56, 0.82), 11, 120.0, cascade_delay)
-				add_floater(bp, bpx, _ev_label(ev, "碎甲爆發!", text_formatter), Color(1.0, 0.56, 0.80), cascade_delay, tile_slots)
+				_spawn_impact(bp, tile_center_fn.call(bp), tile_size * 0.96, 0.34, Color(1.0, 0.54, 0.80),
+					_ev_label(ev, "碎甲爆發!", text_formatter), cascade_delay, tile_slots, [11, 120.0, 45.0])
 				trigger_shake(7.2, 0.21, Vector2.ZERO, cascade_delay)
 			"DROP_SLAM":
 				var dp: Vector2i = ev.get("pos", Vector2i.ZERO)
-				var dpx: Vector2 = tile_center_fn.call(dp)
-				add_ring(dpx, Color(0.98, 0.76, 0.36), tile_size * 0.94, 0.34, cascade_delay)
-				spawn_burst(dpx, Color(0.92, 0.78, 0.52), 9, 98.0, cascade_delay, 25.0)
-				add_floater(dp, dpx, _ev_label(ev, "高台墜撞!", text_formatter), Color(1.0, 0.82, 0.42), cascade_delay, tile_slots)
+				_spawn_impact(dp, tile_center_fn.call(dp), tile_size * 0.94, 0.34, Color(0.98, 0.78, 0.40),
+					_ev_label(ev, "高台墜撞!", text_formatter), cascade_delay, tile_slots, [9, 98.0, 25.0])
 				trigger_shake(6.5, 0.20, Vector2.DOWN, cascade_delay)
 			"RESONANCE_CHAIN":
 				var rp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(rp):
-					var rpx: Vector2 = tile_center_fn.call(rp)
-					add_ring(rpx, Color(1.0, 0.88, 0.35), tile_size * 1.35, 0.50, cascade_delay)
-					spawn_burst(rpx, Color(1.0, 0.92, 0.45), 12, 95.0, cascade_delay, -25.0)
-					add_floater(rp, rpx, _ev_label(ev, "✦ 雙軸共鳴！", text_formatter), Color(1.0, 0.94, 0.45), cascade_delay, tile_slots)
+					_spawn_impact(rp, tile_center_fn.call(rp), tile_size * 1.35, 0.50, Color(1.0, 0.90, 0.40),
+						_ev_label(ev, "✦ 雙軸共鳴！", text_formatter), cascade_delay, tile_slots, [12, 95.0, -25.0])
 			"OVERWATCH_TRIGGER":
 				var op: Vector2i = ev.get("pos", Vector2i.ZERO)
-				var opx: Vector2 = tile_center_fn.call(op)
-				add_ring(opx, Color(1.0, 0.88, 0.35), tile_size * 1.12, 0.40, cascade_delay)
-				add_floater(op, opx, _ev_label(ev, "延時觸發!", text_formatter), Color(1.0, 0.92, 0.45), cascade_delay, tile_slots)
+				_spawn_impact(op, tile_center_fn.call(op), tile_size * 1.12, 0.40, Color(1.0, 0.90, 0.40),
+					_ev_label(ev, "延時觸發!", text_formatter), cascade_delay, tile_slots)
 				trigger_shake(5.8, 0.18, Vector2.ZERO, cascade_delay)
 			"SPAWN_BLOCK", "SPAWN", "SPAWN_TELEGRAPH":
 				var sp_p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(sp_p):
 					var scol := Color(1.0, 0.86, 0.32) if et == "SPAWN_BLOCK" else Color(0.95, 0.32, 0.58)
-					var spx: Vector2 = tile_center_fn.call(sp_p)
-					add_ring(spx, scol, tile_size * 1.05, 0.40, cascade_delay)
-					add_floater(sp_p, spx, _ev_label(ev, "", text_formatter), scol, cascade_delay, tile_slots)
+					_spawn_impact(sp_p, tile_center_fn.call(sp_p), tile_size * 1.05, 0.40, scol,
+						_ev_label(ev, "", text_formatter), cascade_delay, tile_slots)
 					if et == "SPAWN_BLOCK":
 						trigger_shake(5.5, 0.17, Vector2.ZERO, cascade_delay)
 			"PHASE_SHIFT", "STATUS", "FIRE_SPREAD", "FLUX_GAIN", "FLUX_OVERCHARGE", "INTENT_CANCEL", "OVERWATCH_SET", "LAW_REWRITE":
 				var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				var txt := _ev_label(ev, "", text_formatter)
 				if txt != "" and state.in_bounds(p):
-					var col := Color(0.84, 0.95, 1.0)
-					if et in ["FLUX_GAIN", "FLUX_OVERCHARGE"]:
-						col = Color(1.0, 0.88, 0.38)
-					elif elem == EWEvents.ELEM_FIRE or et == "FIRE_SPREAD":
-						col = Color(1.0, 0.68, 0.35)
-					elif elem == EWEvents.ELEM_FROST:
-						col = Color(0.68, 0.96, 1.0)
-					elif elem == EWEvents.ELEM_BLIGHT:
-						col = Color(0.66, 0.98, 0.46)
-					elif elem == EWEvents.ELEM_SPARK:
-						col = Color(1.0, 0.94, 0.42)
+					var col: Color = Color(1.0, 0.88, 0.38) if et in ["FLUX_GAIN", "FLUX_OVERCHARGE"] else (
+						Color(1.0, 0.68, 0.35) if et == "FIRE_SPREAD" else ELEM_FLOATER_COLORS.get(elem, Color(0.84, 0.95, 1.0)) as Color
+					)
 					add_floater(p, tile_center_fn.call(p), txt, col, cascade_delay, tile_slots)
+
+
+func _spawn_network_bolts(
+	ev: Dictionary, tile_center_fn: Callable, col: Color, w: float, dur: float, delay: float
+) -> void:
+	var edges: Array = ev.get("edges", [])
+	if not edges.is_empty():
+		for pair: Array in edges:
+			if pair.size() == 2:
+				add_bolt(tile_center_fn.call(pair[0]), tile_center_fn.call(pair[1]), col, w, dur, delay)
+	else:
+		var org: Vector2i = ev.get("pos", Vector2i(-1, -1))
+		for t in ev.get("tiles", []):
+			if t is Vector2i and t != org:
+				add_bolt(tile_center_fn.call(org), tile_center_fn.call(t), col, w, dur, delay)
+
+
+func _spawn_impact(
+	coord: Vector2i, center_px: Vector2, ring_r: float, ring_dur: float,
+	col: Color, fl_txt: String, delay: float, tile_slots: Dictionary, burst: Array = []
+) -> void:
+	add_ring(center_px, col, ring_r, ring_dur, delay)
+	if burst.size() >= 3:
+		spawn_burst(center_px, col, int(burst[0]), float(burst[1]), delay, float(burst[2]))
+	add_floater(coord, center_px, fl_txt, col, delay, tile_slots)
 
 
 static func _ev_label(ev: Dictionary, fallback: String, text_formatter: Callable) -> String:

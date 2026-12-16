@@ -356,32 +356,7 @@ static func _draw_unit_plates(
 			_draw_outlined_text(canvas, font, sh_c + Vector2(-2.8, 3.2), "%d" % b.armor, 9, Color.WHITE, Color(0.05, 0.12, 0.22, 0.90), 2)
 
 		# Compact status micro-pills floating lightly above crown (never blocking face!)
-		var tags: PackedStringArray = []
-		var coat := EWState.get_effective_coating(b)
-		if coat == EWTypes.Coating.WET:
-			tags.append("濕")
-		elif coat == EWTypes.Coating.OILED:
-			tags.append("油")
-		if b.frozen:
-			tags.append("冰雕")
-		elif b.stunned:
-			tags.append("暈")
-		if b.rooted:
-			tags.append("定")
-		if b.chilled_rounds > 0:
-			tags.append("寒")
-		if b.spark > 0:
-			tags.append("⚡")
-		if b.burning_rounds > 0:
-			tags.append("🔥")
-		if b.blight > 0:
-			tags.append("蝕%d" % b.blight)
-		if b.staggered:
-			tags.append("踉")
-		if b.brittle_rounds > 0:
-			tags.append("脆")
-		if b.temp_metallic_rounds > 0:
-			tags.append("鍍金")
+		var tags: PackedStringArray = _collect_crown_tags(b)
 		if not tags.is_empty():
 			# Offset gently to upper-left crown so enemy upper-right heraldic badges never collide!
 			var x_shift := -18.0 if b.faction == EWTypes.Faction.ENEMY else 0.0
@@ -389,6 +364,24 @@ static func _draw_unit_plates(
 				canvas, head_px + Vector2(x_shift, -12.0), " ".join(tags),
 				Color(0.10, 0.13, 0.20, 0.84), Color(0.84, 0.70, 0.38, 0.86), Color(0.98, 0.96, 0.90), font, 9, Vector2(5.0, 2.0), placed_rects
 			)
+
+
+static func _collect_crown_tags(b: EWState.BodyEntity) -> PackedStringArray:
+	var tags: PackedStringArray = []
+	var coat := EWState.get_effective_coating(b)
+	if coat == EWTypes.Coating.WET: tags.append("濕")
+	elif coat == EWTypes.Coating.OILED: tags.append("油")
+	if b.frozen: tags.append("冰雕")
+	elif b.stunned: tags.append("暈")
+	if b.rooted: tags.append("定")
+	if b.chilled_rounds > 0: tags.append("寒")
+	if b.spark > 0: tags.append("⚡")
+	if b.burning_rounds > 0: tags.append("🔥")
+	if b.blight > 0: tags.append("蝕%d" % b.blight)
+	if b.staggered: tags.append("踉")
+	if b.brittle_rounds > 0: tags.append("脆")
+	if b.temp_metallic_rounds > 0: tags.append("鍍金")
+	return tags
 
 
 static func _draw_intent_badges(

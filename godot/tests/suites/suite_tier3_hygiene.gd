@@ -17,6 +17,7 @@ static func get_test_names() -> Array[String]:
 		"test_theme_dual_mode_and_ivory_parity",
 		"test_settings_clamping_and_timings",
 		"test_storage_io_edge_paths",
+		"test_board_fx_timeline_and_schematic_projection",
 	]
 
 
@@ -351,3 +352,57 @@ static func test_storage_io_edge_paths(t: EWTestCtx) -> void:
 		"Storage: read_json_file roundtrips written object")
 	t.check(EWStorage.remove_file(tmp_p) == OK and EWStorage.remove_file(tmp_p) == ERR_FILE_NOT_FOUND,
 		"Storage: remove_file deletes once then returns ERR_FILE_NOT_FOUND")
+
+
+static func test_board_fx_timeline_and_schematic_projection(t: EWTestCtx) -> void:
+	var st := EWScenarios.build("boss_furnace")
+	var fx := EWBoardFX.new()
+	var center_fn := func(c: Vector2i) -> Vector2: return Vector2(float(c.x) * 64.0 + 32.0, float(c.y) * 64.0 + 32.0)
+	var events: Array = [
+		{"type": "MOVE", "body_id": "hero_kael", "from": Vector2i(1, 1), "to": Vector2i(2, 1)},
+		{"type": "MAGNET_SNAP", "body_id": "hero_kael", "from": Vector2i(2, 1), "to": Vector2i(3, 1), "element": EWEvents.ELEM_SPARK},
+		{"type": "DAMAGE", "body_id": "boss_furnace", "pos": Vector2i(4, 3), "pierce": true, "text": "-3"},
+		{"type": "OVERLOAD", "pos": Vector2i(4, 3), "edges": [[Vector2i(4, 3), Vector2i(5, 3)]], "element": EWEvents.ELEM_SPARK},
+		{"type": "SPARK_CHARGE", "pos": Vector2i(2, 2), "tiles": [Vector2i(2, 2), Vector2i(3, 2)], "element": EWEvents.ELEM_SPARK},
+		{"type": "FLASHOVER", "pos": Vector2i(3, 3), "tiles": [Vector2i(3, 3), Vector2i(3, 4)], "element": EWEvents.ELEM_FIRE},
+		{"type": "SHARD_WAVE", "from": Vector2i(1, 2), "to": Vector2i(3, 2), "element": EWEvents.ELEM_FROST},
+		{"type": "BRITTLE_BURST", "pos": Vector2i(4, 3), "element": EWEvents.ELEM_KINETIC},
+		{"type": "DROP_SLAM", "pos": Vector2i(4, 4), "element": EWEvents.ELEM_KINETIC},
+		{"type": "RESONANCE_CHAIN", "pos": Vector2i(4, 3), "element": EWEvents.ELEM_SPARK},
+		{"type": "OVERWATCH_TRIGGER", "pos": Vector2i(2, 3), "element": EWEvents.ELEM_FIRE},
+		{"type": "SPAWN_BLOCK", "pos": Vector2i(5, 2), "text": "堵門"},
+		{"type": "PIT_KILL", "pos": Vector2i(0, 0), "short_code": "敵", "faction": EWTypes.Faction.ENEMY},
+		{"type": "FLUX_GAIN", "pos": Vector2i(2, 1), "text": "+1◆"},
+	]
+	fx.spawn_event_fx(st, events, 64.0, center_fn)
+	t.check(fx.has_active_fx() and fx.fx_bolts.size() >= 4 and fx.fx_rings.size() >= 7 and fx.floaters.size() >= 10,
+		"BoardFX: play_timeline spawns bolts (%d), rings (%d) & stacked floaters (%d)" % [fx.fx_bolts.size(), fx.fx_rings.size(), fx.floaters.size()])
+	t.check(fx.ghost_bodies.size() == 1 and fx.get_visual_offset("hero_kael").length() > 1.0,
+		"BoardFX: tracks ghost corpse & non-zero displacement offset")
+	fx.tick(0.05, Rect2(0, 0, 512, 512), EWTypes.AmbientTemp.FROST, EWTypes.Dir.E)
+	# First tick consumes hitstop; tick again to spawn ambient frost particles and decay timers
+	fx.tick(0.05, Rect2(0, 0, 512, 512), EWTypes.AmbientTemp.FROST, EWTypes.Dir.E)
+	t.check(fx.ambient_particles.size() == 16, "BoardFX: spawns 16 ambient biome particles in FROST")
+	for _i in range(80):
+		fx.tick(0.05, Rect2(0, 0, 512, 512), EWTypes.AmbientTemp.TEMPERATE, EWTypes.Dir.NONE)
+	t.check(not fx.has_active_fx() and fx.ambient_particles.is_empty(),
+		"BoardFX: all timed FX & ambient particles decay cleanly to idle")
+	fx.trigger_shake(8.0, 0.2, Vector2.RIGHT, 0.0)
+	t.check(fx.compute_shake_offset(0.1).length() > 0.0, "BoardFX: active shake produces non-zero offset")
+	fx.clear()
+	t.check(not fx.has_active_fx() and fx.compute_shake_offset(0.1) == Vector2.ZERO,
+		"BoardFX: clear() resets shake and all transient FX immediately")
+
+	var skin := EWSchematicSkin.new()
+	skin.set_safe_rect(Rect2(220, 60, 840, 580))
+	var lay := skin.compute_layout(Vector2(1280, 720), st.width, st.height)
+	var ts := float(lay["tile_size"])
+	var org: Vector2 = lay["origin"] as Vector2
+	t.check(skin.get_skin_id() == "schematic_2d" and ts > 20.0 and (lay["board_rect"] as Rect2).size.x > 100.0,
+		"SchematicSkin: compute_layout produces valid tile_size (%.1f) & board_rect" % ts)
+	var c0 := skin.tile_to_center(Vector2i(2, 3), org, ts)
+	t.check(skin.screen_to_tile(c0, org, ts, st.width, st.height) == Vector2i(2, 3),
+		"SchematicSkin: screen_to_tile roundtrips tile_to_center exactly")
+	t.check(skin.screen_delta_to_dir(Vector2i(2, 3), Vector2(40, 2)) == EWTypes.Dir.E
+		and skin.screen_delta_to_dir(Vector2i(2, 3), Vector2(0, -30)) == EWTypes.Dir.N,
+		"SchematicSkin: screen_delta_to_dir maps drag deltas cleanly")
