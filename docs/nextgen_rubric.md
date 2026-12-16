@@ -93,9 +93,9 @@ A pixel-level forensic audit of the pre-overhaul 1600×900 captures (`aqueduct_t
 ### Axis 6 — Diegetic Minimalist AAA HUD Craft (`0–10`, Pass `>= 8.0`)
 - **Mandate:** Luxury Japanese collector's grimoire aesthetics (*Metaphor: ReFantazio* × *Triangle Strategy*) with effortless legibility and featherweight footprint.
 - **Concrete Requirements:**
-  - **Frosted Artisan Vellum:** Translucent warm-ivory panels (`alpha ~0.86–0.90`), fine champagne-gold borders, soft atmospheric drop shadows, crisp Prussian-ink WCAG AA typography (`>= 4.5:1` contrast).
-  - **Zero Chrome Bloat:** Unified single top ribbon; compact shrink-wrapped left floating cards (Objective pill, 3 framed 40×40 hero medallions, auto-sized Enemy Intent card); compact contextual top-right inspector; centered bottom pill deck with circular embossed skill coins and sculpted Prussian-gold `[Space]` end-turn seal.
-  - **Heirloom Tarot Draft (`CampaignDraftUI`):** Elevated large `2:3` (`>= 150×225`) Tarot cards with hover lift/glow and live `foil_tarot_2d.gdshader` shimmer — never cramped inside a plain beige dialog box.
+  - **Translucent Smoked-Obsidian Glass & Gold Battle Chrome:** Sleek translucent smoked-obsidian / deep espresso-indigo frosted glass floating capsules (`alpha ~0.72–0.78`), hairline champagne-gold borders, soft atmospheric drop shadows, crisp ivory/gold WCAG AA typography (`>= 4.5:1` contrast) so the sunlit miniature world pops as the undisputed hero instead of fighting bright beige desktop bars.
+  - **Zero Chrome Bloat:** Split floating top capsules on one horizontal band (`y < 52px`, letting the 3D world breathe to the top edge); compact shrink-wrapped left floating cards (1-line Objective header, 3 framed hero medallions, 1-line iconic Enemy Threat chips); auto-collapsed top-right inspector pill expanding only on hover/preview/log; centered bottom pill deck with circular embossed skill coins and sculpted Prussian-gold `[Space]` end-turn seal (`DirBar` hidden in `IDLE`).
+  - **Heirloom Museum-Ivory Tarot Draft (`CampaignDraftUI`):** Elevated large `2:3` (`>= 160×240`) warm museum-ivory & gold Tarot cards with hover lift/glow and live `foil_tarot_2d.gdshader` shimmer — never cramped inside a plain generic dialog box.
   - **Dual Theme Fidelity:** `[V]` cleanly toggles between `ATELIER_LIGHT` (`diorama_3d`) and `BLUEPRINT_DARK` (`schematic_2d`) with zero layout defects at `1600x900` and `1280x720`.
 
 ### Axis 7 — 3D Diegetic Telegraphs & Non-Occluding Unit Plates (`0–10`, Pass `>= 8.0`)
