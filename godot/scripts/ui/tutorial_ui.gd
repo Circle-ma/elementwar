@@ -50,6 +50,39 @@ func build_into(overlay_root: Control, coach_slot: Control) -> void:
 	_build_codex_overlay(overlay_root)
 
 
+static func _hbox(parent: Node, sep: int = -1, align: BoxContainer.AlignmentMode = BoxContainer.ALIGNMENT_BEGIN) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	if sep >= 0:
+		h.add_theme_constant_override("separation", sep)
+	if align != BoxContainer.ALIGNMENT_BEGIN:
+		h.alignment = align
+	parent.add_child(h)
+	return h
+
+
+static func _add_lbl(
+	parent: Node, text: String = "", font_sz: int = 0, color_token: String = "",
+	wrap: bool = false, clip: bool = false, variation: StringName = &"",
+	align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT
+) -> Label:
+	var lb := EWTheme.make_label(text, font_sz, color_token, "", wrap, clip)
+	if variation != &"":
+		lb.theme_type_variation = variation
+	if align != HORIZONTAL_ALIGNMENT_LEFT:
+		lb.horizontal_alignment = align
+	parent.add_child(lb)
+	return lb
+
+
+static func _add_btn(
+	parent: Node, text: String, on_press: Callable, tip: String = "",
+	color_token: String = "", expand_h: bool = false
+) -> Button:
+	var b := EWTheme.make_button(text, on_press, tip, color_token, &"", 0, expand_h)
+	parent.add_child(b)
+	return b
+
+
 # ==============================================================================
 # 1. DOCKED NON-BLOCKING COACH PANEL (Above Board, Never Covers Any Tile)
 # ==============================================================================
@@ -65,62 +98,18 @@ func _build_coach_panel(parent: Control) -> void:
 	v.add_theme_constant_override("separation", 4)
 	coach_panel.add_child(v)
 
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 6)
-	v.add_child(hdr)
+	var hdr := _hbox(v, 6)
+	lbl_coach_title = _add_lbl(hdr, "", EWTheme.FONT_BODY, "gold", false, true)
+	lbl_coach_dots = _add_lbl(hdr, "", EWTheme.FONT_SMALL, "sky")
+	_add_btn(hdr, "📖 目錄", func() -> void: show_lesson_picker(EWStorage.load_tutorial_progress()))
+	_add_btn(hdr, "↺ 重置", func() -> void: restart_lesson_requested.emit(), "重置本課進度")
+	btn_coach_next = _add_btn(hdr, "跳過 →", func() -> void: next_lesson_requested.emit(), "跳過本課前往下一課")
+	_add_btn(hdr, "退出", func() -> void: exit_tutorial_requested.emit(), "退出新手教學")
 
-	lbl_coach_title = Label.new()
-	lbl_coach_title.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
-	EWTheme.bind_color(lbl_coach_title, "gold")
-	EWTheme.configure_clipped_label(lbl_coach_title, true)
-	hdr.add_child(lbl_coach_title)
-
-	lbl_coach_dots = Label.new()
-	lbl_coach_dots.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	EWTheme.bind_color(lbl_coach_dots, "sky")
-	hdr.add_child(lbl_coach_dots)
-
-	var btn_list := Button.new()
-	btn_list.text = "📖 目錄"
-	btn_list.pressed.connect(func() -> void: show_lesson_picker(EWStorage.load_tutorial_progress()))
-	hdr.add_child(btn_list)
-
-	var btn_restart := Button.new()
-	btn_restart.text = "↺ 重置"
-	btn_restart.tooltip_text = "重置本課進度"
-	btn_restart.pressed.connect(func() -> void: restart_lesson_requested.emit())
-	hdr.add_child(btn_restart)
-
-	btn_coach_next = Button.new()
-	btn_coach_next.text = "跳過 →"
-	btn_coach_next.tooltip_text = "跳過本課前往下一課"
-	btn_coach_next.pressed.connect(func() -> void: next_lesson_requested.emit())
-	hdr.add_child(btn_coach_next)
-
-	var btn_exit := Button.new()
-	btn_exit.text = "退出"
-	btn_exit.tooltip_text = "退出新手教學"
-	btn_exit.pressed.connect(func() -> void: exit_tutorial_requested.emit())
-	hdr.add_child(btn_exit)
-
-	lbl_coach_instruction = Label.new()
-	EWTheme.configure_wrapped_label(lbl_coach_instruction)
-	lbl_coach_instruction.add_theme_font_size_override("font_size", EWTheme.FONT_TITLE)
-	EWTheme.bind_color(lbl_coach_instruction, "text")
-	v.add_child(lbl_coach_instruction)
-
-	lbl_coach_why = Label.new()
-	EWTheme.configure_wrapped_label(lbl_coach_why)
-	lbl_coach_why.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
-	EWTheme.bind_color(lbl_coach_why, "sky")
-	v.add_child(lbl_coach_why)
-
-	lbl_coach_stuck = Label.new()
+	lbl_coach_instruction = _add_lbl(v, "", EWTheme.FONT_TITLE, "text", true)
+	lbl_coach_why = _add_lbl(v, "", EWTheme.FONT_CAPTION, "sky", true)
+	lbl_coach_stuck = _add_lbl(v, "", EWTheme.FONT_SMALL, "amber", true)
 	lbl_coach_stuck.visible = false
-	EWTheme.configure_wrapped_label(lbl_coach_stuck)
-	lbl_coach_stuck.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	EWTheme.bind_color(lbl_coach_stuck, "amber")
-	v.add_child(lbl_coach_stuck)
 
 
 func update_coach(
@@ -159,75 +148,46 @@ func _build_welcome_overlay(parent: Control) -> void:
 	var v: VBoxContainer = m["body"]
 	v.add_theme_constant_override("separation", 12)
 
-	var title := Label.new()
-	title.text = "✦  ELEMENT WARS v5 · 萬物律動  ✦"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.theme_type_variation = &"LabelHeading"
-	v.add_child(title)
+	_add_lbl(v, "✦  ELEMENT WARS v5 · 萬物律動  ✦", 0, "", false, false, &"LabelHeading", HORIZONTAL_ALIGNMENT_CENTER)
+	_add_lbl(
+		v, "零隨機確定性戰棋 ｜ 水油對稱相變 ｜ 四拍裂隙伏擊 ｜ 雙刃封印物與序列晉升",
+		EWTheme.FONT_SMALL, "sky", true, false, &"", HORIZONTAL_ALIGNMENT_CENTER
+	)
 
-	var sub := Label.new()
-	sub.text = "零隨機確定性戰棋 ｜ 水油對稱相變 ｜ 四拍裂隙伏擊 ｜ 雙刃封印物與序列晉升"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	EWTheme.configure_wrapped_label(sub)
-	sub.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	EWTheme.bind_color(sub, "sky")
-	v.add_child(sub)
-
-	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 12)
+	var cards := _hbox(v, 12)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(cards)
+	var card_specs: Array[Array] = [
+		[
+			"📖 新手實戰學院\n[ 推薦 · 5 分鐘精通 ]",
+			"6 堂 1 分鐘互動微戰役\n• 三段式金色聚光燈，絕不迷路\n• 手把手學會全部操作與元素連鎖\n• 隨時免費 [Z] 悔棋或跳課",
+			"gold", true, func() -> void: start_lesson_requested.emit("tut_01_basics")
+		],
+		[
+			"⚔ 四關遠征戰役\n[ 完整戰役體驗 ]",
+			"已熟悉基本規則？\n• 序列 9 → 6 逐關晉升權能\n• 戰後挑選雙刃封印物構築小隊\n• 迎戰最終首領深淵磁爐守望者",
+			"cyan", false, func() -> void: start_expedition_requested.emit()
+		],
+		[
+			"✦ 湧現試煉 / 自由挑戰\n[ 解謎與沙盒 ]",
+			"直接進入戰術實驗室\n• 6 個招牌湧現連鎖解謎試煉\n• 隨時按 [F2] 開啟開發者沙盒\n• 自由編輯地形並一鍵測試",
+			"success", false, func() -> void: open_puzzles_requested.emit()
+		],
+	]
+	for spec: Array in card_specs:
+		var cb: Callable = spec[4]
+		var btn := _make_welcome_card(String(spec[0]), String(spec[1]), String(spec[2]), bool(spec[3]))
+		btn.pressed.connect(func() -> void:
+			hide_welcome()
+			cb.call()
+		)
+		cards.add_child(btn)
 
-	var btn_tut := _make_welcome_card(
-		"📖 新手實戰學院\n[ 推薦 · 5 分鐘精通 ]",
-		"6 堂 1 分鐘互動微戰役\n• 三段式金色聚光燈，絕不迷路\n• 手把手學會全部操作與元素連鎖\n• 隨時免費 [Z] 悔棋或跳課",
-		"gold", true
-	)
-	btn_tut.pressed.connect(func() -> void:
-		hide_welcome()
-		start_lesson_requested.emit("tut_01_basics")
-	)
-	cards.add_child(btn_tut)
-
-	var btn_exp := _make_welcome_card(
-		"⚔ 四關遠征戰役\n[ 完整戰役體驗 ]",
-		"已熟悉基本規則？\n• 序列 9 → 6 逐關晉升權能\n• 戰後挑選雙刃封印物構築小隊\n• 迎戰最終首領深淵磁爐守望者",
-		"cyan", false
-	)
-	btn_exp.pressed.connect(func() -> void:
-		hide_welcome()
-		start_expedition_requested.emit()
-	)
-	cards.add_child(btn_exp)
-
-	var btn_puz := _make_welcome_card(
-		"✦ 湧現試煉 / 自由挑戰\n[ 解謎與沙盒 ]",
-		"直接進入戰術實驗室\n• 6 個招牌湧現連鎖解謎試煉\n• 隨時按 [F2] 開啟開發者沙盒\n• 自由編輯地形並一鍵測試",
-		"success", false
-	)
-	btn_puz.pressed.connect(func() -> void:
-		hide_welcome()
-		open_puzzles_requested.emit()
-	)
-	cards.add_child(btn_puz)
-
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 12)
-	v.add_child(foot)
-
-	var tip := Label.new()
-	tip.text = "小提示：戰鬥中隨時按 [H] 開啟規則圖鑑 ｜ [Z] 免費悔棋 ｜ [⚙] 調整顯示與縮放 ｜ [Esc] 關閉"
-	tip.theme_type_variation = &"LabelMuted"
-	EWTheme.configure_clipped_label(tip, true)
-	foot.add_child(tip)
-
-	var btn_close := Button.new()
-	btn_close.text = "自由演練第一關 (序列8)"
-	btn_close.pressed.connect(func() -> void:
+	var foot := _hbox(v, 12)
+	_add_lbl(foot, "小提示：戰鬥中隨時按 [H] 開啟規則圖鑑 ｜ [Z] 免費悔棋 ｜ [⚙] 調整顯示與縮放 ｜ [Esc] 關閉", 0, "", false, true, &"LabelMuted")
+	_add_btn(foot, "自由演練第一關 (序列8)", func() -> void:
 		hide_welcome()
 		welcome_dismissed.emit()
 	)
-	foot.add_child(btn_close)
 
 
 func _make_welcome_card(head: String, body: String, accent_token: String, featured: bool) -> Button:
@@ -262,18 +222,9 @@ func _build_lesson_picker(parent: Control) -> void:
 	picker_backdrop = m["backdrop"]
 	var v: VBoxContainer = m["body"]
 
-	var hdr := HBoxContainer.new()
-	v.add_child(hdr)
-	var title := Label.new()
-	title.text = "📖 新手實戰學院 · 課程目錄（點擊任一課立即演練）"
-	title.theme_type_variation = &"LabelSubheading"
-	EWTheme.configure_clipped_label(title, true)
-	hdr.add_child(title)
-
-	picker_progress_lbl = Label.new()
-	picker_progress_lbl.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	EWTheme.bind_color(picker_progress_lbl, "success")
-	hdr.add_child(picker_progress_lbl)
+	var hdr := _hbox(v)
+	_add_lbl(hdr, "📖 新手實戰學院 · 課程目錄（點擊任一課立即演練）", 0, "", false, true, &"LabelSubheading")
+	picker_progress_lbl = _add_lbl(hdr, "", EWTheme.FONT_SMALL, "success")
 
 	picker_grid = GridContainer.new()
 	picker_grid.columns = 2
@@ -282,18 +233,12 @@ func _build_lesson_picker(parent: Control) -> void:
 	picker_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(picker_grid)
 
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_END
-	v.add_child(foot)
-	var btn_close := Button.new()
-	btn_close.text = "關閉 (Esc)"
-	btn_close.pressed.connect(func() -> void: hide_lesson_picker())
-	foot.add_child(btn_close)
+	var foot := _hbox(v, -1, BoxContainer.ALIGNMENT_END)
+	_add_btn(foot, "關閉 (Esc)", hide_lesson_picker)
 
 
 func show_lesson_picker(completed_map: Dictionary) -> void:
-	for ch in picker_grid.get_children():
-		ch.queue_free()
+	EWMainHUD.clear_container(picker_grid)
 	var list := EWTutorial.get_lesson_list()
 	var done_count := 0
 	for m in list:
@@ -301,21 +246,18 @@ func show_lesson_picker(completed_map: Dictionary) -> void:
 		var is_done := bool(completed_map.get(lid, false))
 		if is_done:
 			done_count += 1
-		var btn := Button.new()
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var status_str := "✓ 已通關" if is_done else ("約 " + String(m["est_time"]))
+		var tag_str := " · ".join(PackedStringArray(m["tags"]))
+		var btn := _add_btn(
+			picker_grid, "%s  [%s]\n%s\n標籤：%s" % [String(m["title"]), status_str, String(m["subtitle"]), tag_str],
+			func() -> void:
+				hide_lesson_picker()
+				start_lesson_requested.emit(lid),
+			"", "success" if is_done else "text", true
+		)
 		btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var status_str := "✓ 已通關" if is_done else ("約 " + String(m["est_time"]))
-		var tags_arr: Array = m["tags"]
-		var tag_str := " · ".join(PackedStringArray(tags_arr))
-		btn.text = "%s  [%s]\n%s\n標籤：%s" % [String(m["title"]), status_str, String(m["subtitle"]), tag_str]
-		EWTheme.bind_color(btn, "success" if is_done else "text")
-		btn.pressed.connect(func() -> void:
-			hide_lesson_picker()
-			start_lesson_requested.emit(lid)
-		)
-		picker_grid.add_child(btn)
 	picker_progress_lbl.text = "進度：%d / %d 課" % [done_count, list.size()]
 	picker_backdrop.visible = true
 
@@ -338,50 +280,30 @@ func _build_complete_overlay(parent: Control) -> void:
 	var v: VBoxContainer = m["body"]
 	v.add_theme_constant_override("separation", 12)
 
-	lbl_complete_title = Label.new()
-	lbl_complete_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_complete_title.theme_type_variation = &"LabelHeading"
-	v.add_child(lbl_complete_title)
-
-	lbl_complete_desc = Label.new()
-	lbl_complete_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	EWTheme.configure_wrapped_label(lbl_complete_desc)
+	lbl_complete_title = _add_lbl(v, "", 0, "", false, false, &"LabelHeading", HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_complete_desc = _add_lbl(v, "", 0, "", true, false, &"", HORIZONTAL_ALIGNMENT_CENTER)
 	lbl_complete_desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(lbl_complete_desc)
 
-	var btns := HBoxContainer.new()
-	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_theme_constant_override("separation", 10)
-	v.add_child(btns)
-
-	btn_complete_primary = Button.new()
-	EWTheme.bind_color(btn_complete_primary, "gold")
-	btn_complete_primary.pressed.connect(func() -> void:
+	var btns := _hbox(v, 10, BoxContainer.ALIGNMENT_CENTER)
+	btn_complete_primary = _add_btn(btns, "", func() -> void:
 		hide_complete()
 		if _complete_is_final:
 			start_expedition_requested.emit()
 		else:
-			next_lesson_requested.emit()
+			next_lesson_requested.emit(),
+		"", "gold"
 	)
-	btns.add_child(btn_complete_primary)
-
-	btn_complete_secondary = Button.new()
-	btn_complete_secondary.pressed.connect(func() -> void:
+	btn_complete_secondary = _add_btn(btns, "", func() -> void:
 		hide_complete()
 		if _complete_is_final:
 			open_puzzles_requested.emit()
 		else:
 			freeplay_requested.emit()
 	)
-	btns.add_child(btn_complete_secondary)
-
-	var btn_cat := Button.new()
-	btn_cat.text = "課程目錄"
-	btn_cat.pressed.connect(func() -> void:
+	_add_btn(btns, "課程目錄", func() -> void:
 		hide_complete()
 		show_lesson_picker(EWStorage.load_tutorial_progress())
 	)
-	btns.add_child(btn_cat)
 
 
 func show_complete(lesson_id: String) -> void:
@@ -418,45 +340,24 @@ func _build_codex_overlay(parent: Control) -> void:
 	codex_backdrop = m["backdrop"]
 	var v: VBoxContainer = m["body"]
 
-	var hdr := HBoxContainer.new()
-	v.add_child(hdr)
-	var title := Label.new()
-	title.text = "📘 ELEMENT WARS v5 · 隨身規則圖鑑（隨時按 [H] 查閱）"
-	title.theme_type_variation = &"LabelSubheading"
-	EWTheme.bind_color(title, "cyan")
-	EWTheme.configure_clipped_label(title, true)
-	hdr.add_child(title)
+	var hdr := _hbox(v)
+	_add_lbl(hdr, "📘 ELEMENT WARS v5 · 隨身規則圖鑑（隨時按 [H] 查閱）", 0, "cyan", false, true, &"LabelSubheading")
+	_add_btn(hdr, "關閉 (H / Esc)", hide_codex)
 
-	var btn_close := Button.new()
-	btn_close.text = "關閉 (H / Esc)"
-	btn_close.pressed.connect(func() -> void: hide_codex())
-	hdr.add_child(btn_close)
-
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	v.add_child(tabs)
+	var tabs := _hbox(v, 8)
 	var tab_names: Array[String] = [
-		"① 操作與快捷鍵",
-		"② 水油 2×3 物質反應表",
-		"③ 四拍律動與高度動能",
-		"④ 序列權能與六封印物",
+		"① 操作與快捷鍵", "② 水油 2×3 物質反應表", "③ 四拍律動與高度動能", "④ 序列權能與六封印物",
 	]
 	codex_tab_btns.clear()
 	for i in range(tab_names.size()):
-		var tb := Button.new()
-		tb.text = tab_names[i]
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var idx := i
-		tb.pressed.connect(func() -> void: select_codex_tab(idx))
-		tabs.add_child(tb)
-		codex_tab_btns.append(tb)
+		codex_tab_btns.append(_add_btn(tabs, tab_names[i], func() -> void: select_codex_tab(idx), "", "", true))
 
 	codex_body = RichTextLabel.new()
 	codex_body.bbcode_enabled = true
 	codex_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	codex_body.add_theme_font_size_override("normal_font_size", 13)
 	v.add_child(codex_body)
-
 	select_codex_tab(0)
 
 

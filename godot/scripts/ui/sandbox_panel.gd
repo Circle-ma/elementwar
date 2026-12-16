@@ -119,7 +119,7 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(330, 0)
 	clip_contents = true
 	_build_ui()
-	_select_brush(TERRAIN_BRUSHES[1])
+	select_brush(TERRAIN_BRUSHES[1])
 
 
 func _build_ui() -> void:
@@ -383,7 +383,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	, "", "", &"", 0, true))
 
 	v.add_child(HSeparator.new())
-	v.add_child(EWTheme.make_button("🤖 一鍵 AI 試跑評測 (直打流 vs 系統流)", _on_run_ai_bench, "", "gold"))
+	v.add_child(EWTheme.make_button("🤖 一鍵 AI 試跑評測 (直打流 vs 系統流)", run_ai_bench, "", "gold"))
 
 	lbl_bench_out = RichTextLabel.new()
 	lbl_bench_out.bbcode_enabled = true
@@ -405,14 +405,14 @@ func _add_brush_group(parent: VBoxContainer, title: String, brushes: Array[Dicti
 	g.add_theme_constant_override("v_separation", 4)
 	parent.add_child(g)
 	for br in brushes:
-		var btn := EWTheme.make_button(String(br["label"]), func() -> void: _select_brush(br), "", "", &"", EWTheme.FONT_MICRO, true)
+		var btn := EWTheme.make_button(String(br["label"]), func() -> void: select_brush(br), "", "", &"", EWTheme.FONT_MICRO, true)
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		brush_buttons["%s:%s" % [br["cat"], br["id"]]] = btn
 		g.add_child(btn)
 
 
-func _select_brush(br: Dictionary) -> void:
+func select_brush(br: Dictionary) -> void:
 	active_brush = br
 	var sel_key := "%s:%s" % [br["cat"], br["id"]]
 	for k in brush_buttons.keys():
@@ -465,7 +465,7 @@ func sync_from_state(st: EWState, editing: bool) -> void:
 func _sync_relic_checkboxes() -> void:
 	var old_sync := _syncing_ui
 	_syncing_ui = true
-	var h := _get_selected_relic_hero()
+	var h := get_selected_relic_hero()
 	for rid in relic_checks.keys():
 		var cb: CheckBox = relic_checks[rid]
 		cb.disabled = (h == null)
@@ -473,7 +473,7 @@ func _sync_relic_checkboxes() -> void:
 	_syncing_ui = old_sync
 
 
-func _get_selected_relic_hero() -> EWState.BodyEntity:
+func get_selected_relic_hero() -> EWState.BodyEntity:
 	if state == null or opt_relic_hero.item_count == 0 or opt_relic_hero.selected < 0:
 		return null
 	return state.bodies.get(String(opt_relic_hero.get_item_metadata(opt_relic_hero.selected)), null)
@@ -482,7 +482,7 @@ func _get_selected_relic_hero() -> EWState.BodyEntity:
 func _on_relic_toggled(rid: String, on: bool) -> void:
 	if _syncing_ui:
 		return
-	var h := _get_selected_relic_hero()
+	var h := get_selected_relic_hero()
 	if h == null or not EWTypes.RELICS.has(rid):
 		return
 	var abonus: int = int(EWTypes.RELICS[rid].get("armor_bonus", 0))
@@ -661,7 +661,7 @@ func _on_load_selected_json() -> void:
 		request_log.emit(EWTheme.bb("danger", "載入失敗：%s" % "; ".join(res["errors"])))
 
 
-func _on_run_ai_bench() -> void:
+func run_ai_bench() -> void:
 	if state == null:
 		return
 	if state.get_heroes().is_empty() or state.get_enemies().is_empty():

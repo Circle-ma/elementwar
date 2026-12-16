@@ -201,10 +201,10 @@ func _run_all() -> void:
 	btn_sb.button_pressed = true
 	await process_frame
 	var sb: SandboxPanel = main.get("sandbox_panel") as SandboxPanel
-	sb.call("_select_brush", {"cat": "BODY", "id": "GALE_PRIEST", "label": "敵·馭風祭司"})
+	sb.call("select_brush", {"cat": "BODY", "id": "GALE_PRIEST", "label": "敵·馭風祭司"})
 	_assert(sb.apply_brush(Vector2i(6, 6), MOUSE_BUTTON_LEFT), "Sandbox: Spawned GALE_PRIEST at (6,6)")
 	_assert(main.state.body_at(Vector2i(6, 6)).archetype == "GALE_PRIEST", "Sandbox: GALE_PRIEST persisted")
-	sb.call("_select_brush", {"cat": "BODY", "id": "SPAWN_ARSON", "label": "裂隙·縱火"})
+	sb.call("select_brush", {"cat": "BODY", "id": "SPAWN_ARSON", "label": "裂隙·縱火"})
 	_assert(sb.apply_brush(Vector2i(0, 0), MOUSE_BUTTON_LEFT) and main.state.find_pending_spawn_at(Vector2i(0, 0)) != null,
 		"Sandbox: Spawn portal painted at (0,0)")
 	sb.apply_brush(Vector2i(0, 0), MOUSE_BUTTON_RIGHT)
@@ -213,9 +213,9 @@ func _run_all() -> void:
 	var cb_wick: CheckBox = sb.relic_checks["CINDER_WICK"] as CheckBox
 	cb_wick.button_pressed = true
 	await process_frame
-	var sel_hero: EWState.BodyEntity = sb.call("_get_selected_relic_hero") as EWState.BodyEntity
+	var sel_hero: EWState.BodyEntity = sb.call("get_selected_relic_hero") as EWState.BodyEntity
 	_assert(sel_hero != null and sel_hero.relic_ids.has("CINDER_WICK"), "Sandbox: Relic checkbox toggled CINDER_WICK")
-	sb.call("_on_run_ai_bench")
+	sb.call("run_ai_bench")
 	_assert(sb.lbl_bench_out.text.contains("多樣性"), "Sandbox: AI Bench displays Strategy Diversity metrics")
 	await process_frame
 	_assert_layout_fits(main, "sandbox", float(vw), float(vh))
