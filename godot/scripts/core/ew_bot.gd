@@ -26,6 +26,25 @@ const ENVIRONMENTAL_SOURCES: Dictionary = {
 const REACTION_TO_FAMILY: Dictionary = EWTypes.REACTION_TO_FAMILY
 
 
+static func summarize_reaction_families(fam_counts: Dictionary) -> Dictionary:
+	## Canonical 6-axis reaction family distribution summary (single source across EWBot, EWAgentTools & bench).
+	var total := 0
+	var dom_name := "NONE"
+	var dom_cnt := 0
+	for fk in fam_counts.keys():
+		var cnt: int = int(fam_counts[fk])
+		total += cnt
+		if cnt > dom_cnt:
+			dom_cnt = cnt
+			dom_name = String(fk)
+	return {
+		"distinct_families": fam_counts.size(),
+		"dominant_family": dom_name,
+		"dominant_pct": snappedf((100.0 * float(dom_cnt) / float(total)) if total > 0 else 0.0, 0.1),
+		"total_reactions": total,
+	}
+
+
 static func compare_policies(initial_state: EWState, max_rounds: int = 10) -> Dictionary:
 	var naive := run_match(initial_state, "NAIVE", max_rounds)
 	var strat := run_match(initial_state, "SYSTEMIC", max_rounds)
@@ -130,19 +149,10 @@ static func run_match_detailed(initial_state: EWState, policy: String = "SYSTEMI
 	metrics["hero_hp_left"] = hp_sum
 	metrics["enemies_left"] = st.get_enemies().size()
 
-	var fam_counts: Dictionary = metrics["reaction_families"]
-	var fam_total := 0
-	var dom_name := "NONE"
-	var dom_cnt := 0
-	for fk in fam_counts.keys():
-		var cnt: int = int(fam_counts[fk])
-		fam_total += cnt
-		if cnt > dom_cnt:
-			dom_cnt = cnt
-			dom_name = String(fk)
-	metrics["distinct_families"] = fam_counts.size()
-	metrics["dominant_family"] = dom_name
-	metrics["dominant_pct"] = snappedf((100.0 * float(dom_cnt) / float(fam_total)) if fam_total > 0 else 0.0, 0.1)
+	var fam_summary := summarize_reaction_families(metrics["reaction_families"] as Dictionary)
+	metrics["distinct_families"] = fam_summary["distinct_families"]
+	metrics["dominant_family"] = fam_summary["dominant_family"]
+	metrics["dominant_pct"] = fam_summary["dominant_pct"]
 	return {"metrics": metrics, "final_state": st}
 
 

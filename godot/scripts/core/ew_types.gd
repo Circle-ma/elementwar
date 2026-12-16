@@ -127,13 +127,6 @@ const VERB_NAMES: Dictionary = {
 	Verb.BLIGHT: "蝕",
 }
 
-const VERB_KEYS: Dictionary = {
-	Verb.HEAT: "HEAT",
-	Verb.FROST: "FROST",
-	Verb.SPARK: "SPARK",
-	Verb.BLIGHT: "BLIGHT",
-}
-
 const LAW_NAMES: Dictionary = {
 	LawKind.CONDUCTIVE: "導電轉律 (牆/地臨時導電)",
 	LawKind.BRITTLE: "易碎轉律 (結構/敵體賦予易碎)",
@@ -158,14 +151,11 @@ const BIOME_HINTS: Dictionary = {
 	AmbientTemp.ARID: "燥熱氣候：烈焰燃料 +1、冰僅維持 1 脈衝，且每輪 Beat 3 非水源積水蒸發為水霧！",
 }
 
-const MAX_FLUX: int = 3
 const MAX_ARMOR: int = 3
 const MAX_SPARK: int = 1
 const MAX_BLIGHT: int = 2
 const CONDUCTIVE_RANGE: int = 4
 const FLASHOVER_RANGE: int = 4
-const MAGNET_SNAP_RANGE: int = 4
-const SHARD_WAVE_RANGE: int = 2
 const MAX_CASCADE_DEPTH: int = 16
 const MAX_QUEUE_OPS: int = 64
 

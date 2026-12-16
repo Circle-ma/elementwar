@@ -9,6 +9,8 @@ extends RefCounted
 static func get_test_names() -> Array[String]:
 	return [
 		"test_queries_bfs_characterization",
+		"test_state_remove_body_and_prepare_playtest",
+		"test_bot_reaction_family_summary",
 		"test_diorama_mesh_batcher_and_sigs",
 		"test_diorama_terrain_builder_headless",
 		"test_theme_dual_mode_and_ivory_parity",
@@ -20,9 +22,9 @@ static func get_test_names() -> Array[String]:
 static func test_queries_bfs_characterization(t: EWTestCtx) -> void:
 	var st := t.mk_st(7, 5)
 	for x in range(1, 6):
-		EWScenarios._put_water(st, Vector2i(x, 2))
-	EWScenarios._put_water(st, Vector2i(3, 1))
-	EWScenarios._put_water(st, Vector2i(3, 3))
+		EWScenarios.put_water(st, Vector2i(x, 2))
+	EWScenarios.put_water(st, Vector2i(3, 1))
+	EWScenarios.put_water(st, Vector2i(3, 3))
 
 	var net_all := EWQueries.collect_conductive_network(st, Vector2i(1, 2), 4)
 	t.check(net_all.size() == 7 and net_all[0] == Vector2i(1, 2) and net_all.has(Vector2i(5, 2)),
@@ -44,12 +46,50 @@ static func test_queries_bfs_characterization(t: EWTestCtx) -> void:
 		"BFS: out-of-bounds origin yields empty conductive network")
 
 	for x in range(1, 5):
-		EWScenarios._put_smoke(st, Vector2i(x, 4), 2)
+		EWScenarios.put_smoke(st, Vector2i(x, 4), 2)
 	var smk := EWQueries.collect_smoke_network(st, Vector2i(1, 4), 2)
 	t.check(smk.size() == 3 and smk.has(Vector2i(3, 4)) and not smk.has(Vector2i(4, 4)),
 		"BFS: smoke network honors max_dist=2 boundary")
 	t.check(EWQueries.collect_smoke_network(st, Vector2i(0, 0), 4).is_empty(),
 		"BFS: clear air origin yields empty smoke network")
+
+
+static func test_state_remove_body_and_prepare_playtest(t: EWTestCtx) -> void:
+	var st := t.mk_st(6, 5)
+	var k := EWScenarios.make_kael(Vector2i(1, 2))
+	var e := EWScenarios.make_knight("e1", Vector2i(4, 2), 7)
+	st.add_body(k)
+	st.add_body(e)
+	st.remove_body("e1")
+	t.check(e.hp == 0 and not st.bodies.has("e1") and st.cell_at(Vector2i(4, 2)).body_id == "",
+		"RemovalHygiene: EWState.remove_body() zeroes hp and clears grid cell atomically")
+	st.remove_body("nonexistent_id")
+	t.check(st.bodies.has(k.id), "RemovalHygiene: removing unknown body_id is a safe no-op")
+
+	var custom := t.mk_st(6, 5)
+	custom.round = 4
+	custom.beat = EWTypes.Beat.PULSE
+	custom.game_status = "DEFEAT"
+	custom.add_body(EWScenarios.make_kael(Vector2i(1, 2)))
+	custom.add_body(EWScenarios.make_knight("e_pt", Vector2i(3, 2), 7))
+	var h_orig := custom.compute_hash()
+	var pt := EWSim.prepare_playtest_state(custom, false)
+	t.check(custom.compute_hash() == h_orig and custom.round == 4 and custom.intents.is_empty(),
+		"PlaytestPrep: prepare_playtest_state() never mutates input EWState")
+	t.check(pt.game_status == "PLAYING" and pt.round == 1 and pt.beat == EWTypes.Beat.PLAYER and not pt.intents.is_empty(),
+		"PlaytestPrep: prepare_playtest_state() normalizes beat/round and generates deterministic telegraphs")
+	var pt2 := EWSim.prepare_playtest_state(custom, true)
+	t.check(pt.compute_hash() == pt2.compute_hash(),
+		"PlaytestPrep: prepare_playtest_state() is 100% deterministic")
+
+
+static func test_bot_reaction_family_summary(t: EWTestCtx) -> void:
+	var empty_s := EWBot.summarize_reaction_families({})
+	t.check(int(empty_s["distinct_families"]) == 0 and String(empty_s["dominant_family"]) == "NONE" and is_equal_approx(float(empty_s["dominant_pct"]), 0.0),
+		"BotSummary: empty reaction dict yields 0 axes, NONE, 0.0%")
+	var s := EWBot.summarize_reaction_families({"OVERLOAD": 3, "FLASHOVER_FIRE": 7})
+	t.check(int(s["distinct_families"]) == 2 and String(s["dominant_family"]) == "FLASHOVER_FIRE" and is_equal_approx(float(s["dominant_pct"]), 70.0),
+		"BotSummary: calculates distinct axes, dominant family, and rounded dominance pct accurately")
 
 
 static func test_diorama_mesh_batcher_and_sigs(t: EWTestCtx) -> void:

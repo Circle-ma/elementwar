@@ -33,10 +33,10 @@ static func get_test_names() -> Array[String]:
 
 static func test_v3_bugfix_blight_weakens_beat4(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(6, 6)
-	var k := EWScenarios._make_knight("k1", Vector2i(3, 3), 7)
+	var k := EWScenarios.make_knight("k1", Vector2i(3, 3), 7)
 	st.add_body(k)
-	st.add_body(EWScenarios._make_vela(Vector2i(1, 3)))
-	st.add_body(EWScenarios._make_kael(Vector2i(3, 4))) # 1 Armor!
+	st.add_body(EWScenarios.make_vela(Vector2i(1, 3)))
+	st.add_body(EWScenarios.make_kael(Vector2i(3, 4))) # 1 Armor!
 	var it := EWState.EnemyIntent.new()
 	it.order = 1; it.enemy_id = "k1"; it.kind = EWTypes.IntentKind.MELEE_LINE; it.dir = EWTypes.Dir.S; it.damage = 3; it.force = 0; it.range_tiles = 1
 	st.intents.append(it)
@@ -54,8 +54,8 @@ static func test_v3_bugfix_blight_weakens_beat4(t: EWTestCtx) -> void:
 
 static func test_v3_bugfix_chill_reduces_next_beat1_move(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(8, 5)
-	st.add_body(EWScenarios._make_vela(Vector2i(3, 2)))
-	var e := EWScenarios._make_arsonist("a_ch", Vector2i(6, 2), 4) # move_points = 3, dist = 3
+	st.add_body(EWScenarios.make_vela(Vector2i(3, 2)))
+	var e := EWScenarios.make_arsonist("a_ch", Vector2i(6, 2), 4) # move_points = 3, dist = 3
 	st.add_body(e)
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(6, 2)})["state"]
 	t.check(st.bodies["a_ch"].chilled_rounds == 1, "Bugfix(Chill): chilled_rounds=1 applied")
@@ -71,8 +71,8 @@ static func test_v3_bugfix_chill_reduces_next_beat1_move(t: EWTestCtx) -> void:
 
 static func test_v3_bugfix_water_slap_conservation(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(6, 6)
-	EWScenarios._put_water(st, Vector2i(3, 3))
-	st.add_body(EWScenarios._make_sol(Vector2i(2, 3)))
+	EWScenarios.put_water(st, Vector2i(3, 3))
+	st.add_body(EWScenarios.make_sol(Vector2i(2, 3)))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 3)})["state"]
 	t.check(st.cell_at(Vector2i(3, 3)).surface == null, "Inv15(Water Conservation): Origin (3,3) cleared after water slap")
 	t.check(st.cell_at(Vector2i(4, 3)).surface != null and st.cell_at(Vector2i(4, 3)).surface.substance == EWTypes.Substance.WATER,
@@ -81,15 +81,15 @@ static func test_v3_bugfix_water_slap_conservation(t: EWTestCtx) -> void:
 
 static func test_smoke_flashover_and_vapor_dampening(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(7, 5)
-	EWScenarios._put_oil(st, Vector2i(3, 2))
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
-	st.add_body(EWScenarios._make_arsonist("e_sm", Vector2i(4, 2), 4))
+	EWScenarios.put_oil(st, Vector2i(3, 2))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 2)))
+	st.add_body(EWScenarios.make_arsonist("e_sm", Vector2i(4, 2), 4))
 	# Ignite (3,2) oil -> creates Blaze + Smoke WITHOUT self-exploding!
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 2)})["state"]
 	t.check(st.cell_at(Vector2i(3, 2)).air != null and st.cell_at(Vector2i(3, 2)).air.kind == EWTypes.AirKind.SMOKE,
 		"Flashover: Oil ignition produced SMOKE without self-exploding")
 	# Place second smoke at (4,2) under enemy, then detonate (3,2) SMOKE with active HEAT!
-	EWScenarios._put_smoke(st, Vector2i(4, 2), 3)
+	EWScenarios.put_smoke(st, Vector2i(4, 2), 3)
 	st.bodies["hero_sol"].acted_this_turn = false
 	var r_fo := EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 2)})
 	var st2: EWState = r_fo["state"]
@@ -99,7 +99,7 @@ static func test_smoke_flashover_and_vapor_dampening(t: EWTestCtx) -> void:
 
 	# Vapor dampens Smoke safely!
 	var st3 := EWState.new(); st3.init_empty(5, 5)
-	EWScenarios._put_smoke(st3, Vector2i(2, 2), 2)
+	EWScenarios.put_smoke(st3, Vector2i(2, 2), 2)
 	var ctx := EWSimCtx.new(); ctx.state = st3
 	var vap := EWState.AirLayer.new(); vap.kind = EWTypes.AirKind.VAPOR; vap.lifespan = 3
 	EWMatter.place_air(ctx, Vector2i(2, 2), vap)
@@ -109,19 +109,19 @@ static func test_smoke_flashover_and_vapor_dampening(t: EWTestCtx) -> void:
 static func test_oiled_coating_triad(t: EWTestCtx) -> void:
 	# 1. OILED + HEAT = 2 piercing Oil Flare
 	var st := EWState.new(); st.init_empty(6, 6)
-	var k := EWScenarios._make_knight("k_oil", Vector2i(3, 3), 7)
+	var k := EWScenarios.make_knight("k_oil", Vector2i(3, 3), 7)
 	k.coating = EWTypes.Coating.OILED; k.coating_rounds = 2
 	st.add_body(k)
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 3)))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 3)))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 3)})["state"]
 	t.check(st.bodies["k_oil"].hp == 5 and st.bodies["k_oil"].burning_rounds > 0, "Oiled Triad: HEAT triggered 2 piercing Oil Flare!")
 
 	# 2. OILED + FROST = Wax Root (cancels CHARGE!)
 	var st2 := EWState.new(); st2.init_empty(6, 6)
-	var k2 := EWScenarios._make_knight("k_wax", Vector2i(3, 3), 7)
+	var k2 := EWScenarios.make_knight("k_wax", Vector2i(3, 3), 7)
 	k2.coating = EWTypes.Coating.OILED; k2.coating_rounds = 2
 	st2.add_body(k2)
-	st2.add_body(EWScenarios._make_vela(Vector2i(1, 3)))
+	st2.add_body(EWScenarios.make_vela(Vector2i(1, 3)))
 	var it := EWState.EnemyIntent.new()
 	it.order = 1; it.enemy_id = "k_wax"; it.kind = EWTypes.IntentKind.CHARGE; it.dir = EWTypes.Dir.W; it.range_tiles = 2
 	st2.intents.append(it)
@@ -131,10 +131,10 @@ static func test_oiled_coating_triad(t: EWTestCtx) -> void:
 
 	# 3. OILED Heavy unit ignores weight & skids +1 tile on Force 1 Shove (without infinite dry-stone slide!)
 	var st3 := EWState.new(); st3.init_empty(7, 5)
-	var k3 := EWScenarios._make_knight("k_slp", Vector2i(3, 2), 7)
+	var k3 := EWScenarios.make_knight("k_slp", Vector2i(3, 2), 7)
 	k3.coating = EWTypes.Coating.OILED; k3.coating_rounds = 2
 	st3.add_body(k3)
-	st3.add_body(EWScenarios._make_sol(Vector2i(2, 2)))
+	st3.add_body(EWScenarios.make_sol(Vector2i(2, 2)))
 	st3 = EWSim.simulate(st3, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 2)})["state"]
 	t.check(st3.bodies["k_slp"].pos == Vector2i(5, 2) and st3.bodies["k_slp"].hp == 7,
 		"Oiled Triad: OILED Heavy Knight ignored weight & skidded 1+1=2 tiles to (5,2) without infinite dry-stone slide!")
@@ -142,19 +142,19 @@ static func test_oiled_coating_triad(t: EWTestCtx) -> void:
 
 static func test_elevation_ledge_drop_and_range(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(7, 5)
-	EWScenarios._set_high(st, Vector2i(4, 2))
-	st.add_body(EWScenarios._make_sol(Vector2i(2, 2)))
-	st.add_body(EWScenarios._make_arsonist("a_ledge", Vector2i(3, 2), 4))
+	EWScenarios.set_high(st, Vector2i(4, 2))
+	st.add_body(EWScenarios.make_sol(Vector2i(2, 2)))
+	st.add_body(EWScenarios.make_arsonist("a_ledge", Vector2i(3, 2), 4))
 	# 1. Low(1) -> High(2) Ledge Collision
 	var st1: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 2)})["state"]
 	t.check(st1.bodies["a_ledge"].pos == Vector2i(3, 2) and st1.bodies["a_ledge"].hp == 3, "Elevation: Low->High ledge collision stopped & dealt 1 dmg!")
 
 	# 2. High(2) Brittle enemy -> Low(1) Drop Slam + Brittle Burst (1 + 2 = 3 dmg!)
 	var st2 := EWState.new(); st2.init_empty(7, 5)
-	EWScenarios._set_high(st2, Vector2i(2, 2))
-	EWScenarios._set_high(st2, Vector2i(3, 2))
-	st2.add_body(EWScenarios._make_sol(Vector2i(2, 2)))
-	var a_hi := EWScenarios._make_arsonist("a_hi", Vector2i(3, 2), 5)
+	EWScenarios.set_high(st2, Vector2i(2, 2))
+	EWScenarios.set_high(st2, Vector2i(3, 2))
+	st2.add_body(EWScenarios.make_sol(Vector2i(2, 2)))
+	var a_hi := EWScenarios.make_arsonist("a_hi", Vector2i(3, 2), 5)
 	a_hi.brittle_rounds = 2
 	st2.add_body(a_hi)
 	# Also verify High Ground grants +1 range (CINDER_SURGE base 3 -> 4!)
@@ -166,11 +166,11 @@ static func test_elevation_ledge_drop_and_range(t: EWTestCtx) -> void:
 
 static func test_overload_directional_knockback_no_mass_stun(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(7, 5)
-	EWScenarios._put_water(st, Vector2i(3, 2), 1)
-	EWScenarios._put_water(st, Vector2i(4, 2), 1)
-	st.add_body(EWScenarios._make_kael(Vector2i(1, 2)))
-	st.add_body(EWScenarios._make_knight("k_epi", Vector2i(3, 2), 7))
-	st.add_body(EWScenarios._make_knight("k_out", Vector2i(4, 2), 7))
+	EWScenarios.put_water(st, Vector2i(3, 2), 1)
+	EWScenarios.put_water(st, Vector2i(4, 2), 1)
+	st.add_body(EWScenarios.make_kael(Vector2i(1, 2)))
+	st.add_body(EWScenarios.make_knight("k_epi", Vector2i(3, 2), 7))
+	st.add_body(EWScenarios.make_knight("k_out", Vector2i(4, 2), 7))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(3, 2)})["state"]
 	t.check(st.bodies["k_epi"].stunned and st.bodies["k_epi"].hp == 5, "Overload: Epicenter k_epi took 2 dmg & stunned")
 	t.check(not st.bodies["k_out"].stunned and st.bodies["k_out"].pos == Vector2i(5, 2),
@@ -182,8 +182,8 @@ static func test_sequence_7_overwatch_and_6_law_rewrite(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(7, 5)
 	st.sequence_rank = 7
 	st.flux = 2
-	st.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
-	var k := EWScenarios._make_knight("k_ow", Vector2i(5, 2), 7)
+	st.add_body(EWScenarios.make_vela(Vector2i(1, 2)))
+	var k := EWScenarios.make_knight("k_ow", Vector2i(5, 2), 7)
 	k.coating = EWTypes.Coating.OILED; k.coating_rounds = 2
 	st.add_body(k)
 	var it := EWState.EnemyIntent.new()
@@ -201,11 +201,11 @@ static func test_sequence_7_overwatch_and_6_law_rewrite(t: EWTestCtx) -> void:
 	var st2 := EWState.new(); st2.init_empty(7, 5)
 	st2.sequence_rank = 6
 	st2.flux = 2
-	EWScenarios._set_wall(st2, Vector2i(3, 2))
-	EWScenarios._put_water(st2, Vector2i(2, 2))
-	EWScenarios._put_water(st2, Vector2i(4, 2))
-	st2.add_body(EWScenarios._make_kael(Vector2i(1, 2)))
-	st2.add_body(EWScenarios._make_knight("dummy_lw", Vector2i(6, 4), 7))
+	EWScenarios.set_wall(st2, Vector2i(3, 2))
+	EWScenarios.put_water(st2, Vector2i(2, 2))
+	EWScenarios.put_water(st2, Vector2i(4, 2))
+	st2.add_body(EWScenarios.make_kael(Vector2i(1, 2)))
+	st2.add_body(EWScenarios.make_knight("dummy_lw", Vector2i(6, 4), 7))
 	st2 = EWSim.simulate(st2, {"type": "REWRITE_LAW", "law_kind": EWTypes.LawKind.CONDUCTIVE, "target": Vector2i(3, 2)})["state"]
 	st2 = EWSim.simulate(st2, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(2, 2)})["state"]
 	t.check(st2.cell_at(Vector2i(4, 2)).surface.spark == 1, "Seq 6 Law Rewrite: Conductive Stone Wall bridged lightning across wall to (4,2)!")
@@ -214,14 +214,14 @@ static func test_sequence_7_overwatch_and_6_law_rewrite(t: EWTestCtx) -> void:
 static func test_heavy_on_ice_vs_empty_ice_shatter(t: EWTestCtx) -> void:
 	var st := t.mk_st(8, 8)
 	for x in [3, 4]:
-		EWScenarios._put_ice(st, Vector2i(x, 3))
-	st.add_body(EWScenarios._make_sol(Vector2i(2, 3))); st.add_body(EWScenarios._make_knight("k_ice", Vector2i(3, 3), 7))
+		EWScenarios.put_ice(st, Vector2i(x, 3))
+	st.add_body(EWScenarios.make_sol(Vector2i(2, 3))); st.add_body(EWScenarios.make_knight("k_ice", Vector2i(3, 3), 7))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 3)})["state"]
 	t.check(st2.bodies["k_ice"].pos == Vector2i(5, 3), "Edge1: Heavy Knight ON Ice slides with Force 1 to (5,3)")
 
 	var st_b := t.mk_st(8, 8)
-	EWScenarios._put_ice(st_b, Vector2i(3, 3))
-	st_b.add_body(EWScenarios._make_sol(Vector2i(2, 3))); st_b.add_body(EWScenarios._make_arsonist("a_far", Vector2i(5, 3), 4))
+	EWScenarios.put_ice(st_b, Vector2i(3, 3))
+	st_b.add_body(EWScenarios.make_sol(Vector2i(2, 3))); st_b.add_body(EWScenarios.make_arsonist("a_far", Vector2i(5, 3), 4))
 	var rb := EWSim.simulate(st_b, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(3, 3)})
 	t.check(rb["state"].cell_at(Vector2i(3, 3)).surface == null and rb["state"].bodies["a_far"].hp == 3,
 		"Edge1B: Empty Ice shattered -> 2-tile Shard Wave hit (5,3)")
@@ -230,9 +230,9 @@ static func test_heavy_on_ice_vs_empty_ice_shatter(t: EWTestCtx) -> void:
 static func test_frost_on_vapor_over_burning_unit(t: EWTestCtx) -> void:
 	var st := t.mk_st(6, 6)
 	t.put_vapor(st, Vector2i(3, 3), 3)
-	var arson := EWScenarios._make_arsonist("a1", Vector2i(3, 3), 4)
+	var arson := EWScenarios.make_arsonist("a1", Vector2i(3, 3), 4)
 	arson.burning_rounds = 2; arson.temp = 1
-	st.add_body(arson); st.add_body(EWScenarios._make_vela(Vector2i(1, 3)))
+	st.add_body(arson); st.add_body(EWScenarios.make_vela(Vector2i(1, 3)))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 3)})["state"]
 	var a2: EWState.BodyEntity = st2.bodies["a1"]
 	var ok_e2 := st2.cell_at(Vector2i(3, 3)).air == null and a2.burning_rounds == 0 and a2.brittle_rounds == 2
@@ -242,9 +242,9 @@ static func test_frost_on_vapor_over_burning_unit(t: EWTestCtx) -> void:
 
 static func test_charged_unit_pushed_into_charged_water_overload(t: EWTestCtx) -> void:
 	var st := t.mk_st(6, 6)
-	EWScenarios._put_water(st, Vector2i(4, 3), 1)
-	var k := EWScenarios._make_knight("k1", Vector2i(3, 3), 7); k.spark = 1
-	st.add_body(k); st.add_body(EWScenarios._make_kael(Vector2i(2, 3)))
+	EWScenarios.put_water(st, Vector2i(4, 3), 1)
+	var k := EWScenarios.make_knight("k1", Vector2i(3, 3), 7); k.spark = 1
+	st.add_body(k); st.add_body(EWScenarios.make_kael(Vector2i(2, 3)))
 	var cmd_e3 := {"type": "SKILL", "body_id": "hero_kael", "skill_id": "RAIL_IMPULSE", "target": Vector2i(3, 3), "dir": EWTypes.Dir.E}
 	var st2: EWState = EWSim.simulate(st, cmd_e3)["state"]
 	t.check(st2.bodies["k1"].pos == Vector2i(5, 3) and st2.bodies["k1"].hp == 5 and st2.bodies["k1"].stunned,
@@ -255,10 +255,10 @@ static func test_water_tank_freeze_slide_shatter_unseal(t: EWTestCtx) -> void:
 	var st := t.mk_st(8, 8)
 	st.add_body(EWScenarios.make_prop("WATER_TANK", "tank1", Vector2i(3, 3)))
 	for x in [4, 5]:
-		EWScenarios._put_ice(st, Vector2i(x, 3))
-	st.add_body(EWScenarios._make_knight("k_tgt", Vector2i(6, 3), 7))
-	st.add_body(EWScenarios._make_kael(Vector2i(3, 1))); st.add_body(EWScenarios._make_vela(Vector2i(3, 5)))
-	st.add_body(EWScenarios._make_sol(Vector2i(2, 3)))
+		EWScenarios.put_ice(st, Vector2i(x, 3))
+	st.add_body(EWScenarios.make_knight("k_tgt", Vector2i(6, 3), 7))
+	st.add_body(EWScenarios.make_kael(Vector2i(3, 1))); st.add_body(EWScenarios.make_vela(Vector2i(3, 5)))
+	st.add_body(EWScenarios.make_sol(Vector2i(2, 3)))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(3, 3)})["state"]
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_vela", "skill_id": "RIME_SNAP", "target": Vector2i(3, 3)})["state"]
 	t.check(st.bodies["tank1"].archetype == "ICE_BLOCK" and st.bodies["tank1"].spark == 1, "Edge4: Tank frozen to sealed ICE_BLOCK")
@@ -269,11 +269,11 @@ static func test_water_tank_freeze_slide_shatter_unseal(t: EWTestCtx) -> void:
 
 static func test_3_enemy_domino_slide_chain(t: EWTestCtx) -> void:
 	var st := t.mk_st(8, 8)
-	EWScenarios._set_wall(st, Vector2i(6, 3))
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 3))); st.add_body(EWScenarios._make_arsonist("e1", Vector2i(2, 3), 4))
-	st.add_body(EWScenarios._make_arsonist("e2", Vector2i(3, 3), 4)); st.add_body(EWScenarios._make_arsonist("e3", Vector2i(4, 3), 4))
+	EWScenarios.set_wall(st, Vector2i(6, 3))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 3))); st.add_body(EWScenarios.make_arsonist("e1", Vector2i(2, 3), 4))
+	st.add_body(EWScenarios.make_arsonist("e2", Vector2i(3, 3), 4)); st.add_body(EWScenarios.make_arsonist("e3", Vector2i(4, 3), 4))
 	for x in [2, 3, 4, 5]:
-		EWScenarios._put_ice(st, Vector2i(x, 3))
+		EWScenarios.put_ice(st, Vector2i(x, 3))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 3)})["state"]
 	t.check(st2.bodies["e1"].hp == 3 and st2.bodies["e2"].hp == 2 and st2.bodies["e3"].hp == 2 and st2.bodies["e3"].pos == Vector2i(5, 3),
 		"Edge5: 3-enemy domino + wall slam verified")
@@ -281,8 +281,8 @@ static func test_3_enemy_domino_slide_chain(t: EWTestCtx) -> void:
 
 static func test_wooden_bridge_burn_collapse_pit(t: EWTestCtx) -> void:
 	var st := t.mk_st(6, 6)
-	EWScenarios._set_wood_bridge(st, Vector2i(3, 3))
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 3))); st.add_body(EWScenarios._make_knight("k_br", Vector2i(3, 3), 7))
+	EWScenarios.set_wood_bridge(st, Vector2i(3, 3))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 3))); st.add_body(EWScenarios.make_knight("k_br", Vector2i(3, 3), 7))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 3)})["state"]
 	st = EWSim.simulate(st, {"type": "WORLD_PULSE"})["state"]
 	t.check(st.cell_at(Vector2i(3, 3)).terrain.durability == 1, "Edge6: Bridge durability 2->1 after Pulse 1")
@@ -297,9 +297,9 @@ static func test_wooden_bridge_burn_collapse_pit(t: EWTestCtx) -> void:
 
 static func test_wind_shadow_and_midair_storm_collision(t: EWTestCtx) -> void:
 	var st := t.mk_st(7, 5); st.wind = EWTypes.Dir.E
-	EWScenarios._set_wall(st, Vector2i(4, 2))
+	EWScenarios.set_wall(st, Vector2i(4, 2))
 	t.put_vapor(st, Vector2i(3, 2), 3, 1); t.put_vapor(st, Vector2i(2, 2), 3, 1)
-	st.add_body(EWScenarios._make_knight("k_under", Vector2i(3, 2), 7)); st.add_body(EWScenarios._make_kael(Vector2i(0, 0)))
+	st.add_body(EWScenarios.make_knight("k_under", Vector2i(3, 2), 7)); st.add_body(EWScenarios.make_kael(Vector2i(0, 0)))
 	var st2: EWState = EWSim.simulate(st, {"type": "WORLD_PULSE"})["state"]
 	t.check(st2.cell_at(Vector2i(4, 2)).air == null and st2.bodies["k_under"].hp == 5 and st2.bodies["k_under"].stunned,
 		"Edge7: Mid-air dual Storm Vapor collision in Wind Shadow triggered Overload!")
@@ -307,12 +307,12 @@ static func test_wind_shadow_and_midair_storm_collision(t: EWTestCtx) -> void:
 
 static func test_sticky_wax_brakes_ice_slide(t: EWTestCtx) -> void:
 	var st := t.mk_st(8, 5)
-	EWScenarios._set_pit(st, Vector2i(6, 2))
+	EWScenarios.set_pit(st, Vector2i(6, 2))
 	for x in [3, 4]:
-		EWScenarios._put_ice(st, Vector2i(x, 2))
+		EWScenarios.put_ice(st, Vector2i(x, 2))
 	var wax := EWState.SurfaceLayer.new(); wax.substance = EWTypes.Substance.OIL; wax.phase = -1
 	st.cell_at(Vector2i(5, 2)).surface = wax
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 2))); st.add_body(EWScenarios._make_arsonist("a_s", Vector2i(2, 2), 4))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 2))); st.add_body(EWScenarios.make_arsonist("a_s", Vector2i(2, 2), 4))
 	var st2: EWState = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})["state"]
 	t.check(st2.bodies.has("a_s") and st2.bodies["a_s"].pos == Vector2i(5, 2), "Edge8: Sticky Wax braked sliding enemy before Pit!")
 
@@ -320,8 +320,8 @@ static func test_sticky_wax_brakes_ice_slide(t: EWTestCtx) -> void:
 static func test_intuition_and_edge_hardening(t: EWTestCtx) -> void:
 	# 1. CHARGE Intent Preview stops at PIT & Knight dies in Beat 4 without hitting hero behind pit
 	var st_pit := t.mk_st(6, 5)
-	EWScenarios._set_pit(st_pit, Vector2i(2, 2))
-	st_pit.add_body(EWScenarios._make_kael(Vector2i(1, 2))); st_pit.add_body(EWScenarios._make_knight("k_pit", Vector2i(3, 2), 7))
+	EWScenarios.set_pit(st_pit, Vector2i(2, 2))
+	st_pit.add_body(EWScenarios.make_kael(Vector2i(1, 2))); st_pit.add_body(EWScenarios.make_knight("k_pit", Vector2i(3, 2), 7))
 	var it_p := t.add_intent(st_pit, "k_pit", EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, 3, 2, 2)
 	var prev_p := EWQueries.compute_intent_preview(st_pit, it_p)
 	t.check(prev_p["tiles"].size() == 1 and prev_p["tiles"][0] == Vector2i(2, 2),
@@ -332,10 +332,10 @@ static func test_intuition_and_edge_hardening(t: EWTestCtx) -> void:
 
 	# 2. CHARGE onto Overwatch [SPARK] over already-charged water drains knockback and halts charge cleanly
 	var st_ow := t.mk_st(6, 5)
-	EWScenarios._put_water(st_ow, Vector2i(2, 2), 1)
+	EWScenarios.put_water(st_ow, Vector2i(2, 2), 1)
 	st_ow.overwatch_traps[Vector2i(2, 2)] = {"caster_id": "hero_kael", "verb": EWTypes.Verb.SPARK}
-	st_ow.add_body(EWScenarios._make_kael(Vector2i(0, 2))); st_ow.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
-	st_ow.add_body(EWScenarios._make_knight("k_ow", Vector2i(3, 2), 7))
+	st_ow.add_body(EWScenarios.make_kael(Vector2i(0, 2))); st_ow.add_body(EWScenarios.make_vela(Vector2i(1, 2)))
+	st_ow.add_body(EWScenarios.make_knight("k_ow", Vector2i(3, 2), 7))
 	t.add_intent(st_ow, "k_ow", EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, 3, 2, 2)
 	var st_ow_after: EWState = EWSim.simulate(st_ow, {"type": "END_TURN"})["state"]
 	t.check(st_ow_after.bodies["hero_vela"].hp == 5 and st_ow_after.bodies["k_ow"].hp == 5,
@@ -343,25 +343,25 @@ static func test_intuition_and_edge_hardening(t: EWTestCtx) -> void:
 
 	# 3. Water Slosh (SHOVE empty WATER(spark=1)) extinguishes burning enemy AND triggers Overload on spark=1 body!
 	var st_w := t.mk_st(6, 5)
-	EWScenarios._put_water(st_w, Vector2i(2, 2), 1); st_w.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
-	var e_burn := EWScenarios._make_knight("k_b", Vector2i(3, 2), 7); e_burn.burning_rounds = 2; e_burn.spark = 1
+	EWScenarios.put_water(st_w, Vector2i(2, 2), 1); st_w.add_body(EWScenarios.make_sol(Vector2i(1, 2)))
+	var e_burn := EWScenarios.make_knight("k_b", Vector2i(3, 2), 7); e_burn.burning_rounds = 2; e_burn.spark = 1
 	st_w.add_body(e_burn)
 	var st_w2: EWState = EWSim.simulate(st_w, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "SHOVE", "target": Vector2i(2, 2)})["state"]
 	t.check(st_w2.bodies["k_b"].burning_rounds == 0 and st_w2.bodies["k_b"].hp == 5 and st_w2.bodies["k_b"].stunned,
 		"Water Slosh: Pushing charged water onto burning+charged Knight extinguished burn AND triggered Overload!")
 
 	# 4. Mid-path Hero Move stops cleanly when tile 1 triggers Overload stun
-	var st_mv := t.mk_st(6, 5); EWScenarios._put_water(st_mv, Vector2i(2, 2), 1)
-	var kael := EWScenarios._make_kael(Vector2i(1, 2)); kael.spark = 1
-	st_mv.add_body(kael); st_mv.add_body(EWScenarios._make_knight("d_mv", Vector2i(5, 4), 7))
+	var st_mv := t.mk_st(6, 5); EWScenarios.put_water(st_mv, Vector2i(2, 2), 1)
+	var kael := EWScenarios.make_kael(Vector2i(1, 2)); kael.spark = 1
+	st_mv.add_body(kael); st_mv.add_body(EWScenarios.make_knight("d_mv", Vector2i(5, 4), 7))
 	var st_mv2: EWState = EWSim.simulate(st_mv, {"type": "MOVE", "body_id": "hero_kael", "target": Vector2i(3, 2)})["state"]
 	t.check(st_mv2.bodies["hero_kael"].pos == Vector2i(2, 2) and st_mv2.bodies["hero_kael"].stunned,
 		"Move Stop: Mid-path Overload stunned Kael at (2,2) and halted remaining walk steps!")
 
 	# 5. Blight weakens intent preview cleanly & WATER_FLASK emits SURFACE events for preview
 	var st_bl := t.mk_st(6, 5)
-	var kb := EWScenarios._make_knight("k_bl", Vector2i(3, 2), 7); kb.blight = 1
-	st_bl.add_body(kb); st_bl.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
+	var kb := EWScenarios.make_knight("k_bl", Vector2i(3, 2), 7); kb.blight = 1
+	st_bl.add_body(kb); st_bl.add_body(EWScenarios.make_vela(Vector2i(1, 2)))
 	var it_bl := t.add_intent(st_bl, "k_bl", EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, 3, 2, 2)
 	var p_bl := EWQueries.compute_intent_preview(st_bl, it_bl)
 	t.check(bool(p_bl["weakened"]) and int(p_bl["eff_damage"]) == 2 and int(p_bl["eff_force"]) == 1,
@@ -378,9 +378,9 @@ static func test_intuition_and_edge_hardening(t: EWTestCtx) -> void:
 static func test_all_6_relics_blessings_and_curses(t: EWTestCtx) -> void:
 	# 1. RESIN_MANTLE
 	var st := EWState.new(); st.init_empty(6, 6)
-	var h := EWScenarios._make_vela(Vector2i(3, 3)); h.relic_ids = ["RESIN_MANTLE"]
-	st.add_body(h); st.add_body(EWScenarios._make_sol(Vector2i(1, 3)))
-	st.add_body(EWScenarios._make_kael(Vector2i(3, 1))); st.add_body(EWScenarios._make_knight("d1", Vector2i(5, 5)))
+	var h := EWScenarios.make_vela(Vector2i(3, 3)); h.relic_ids = ["RESIN_MANTLE"]
+	st.add_body(h); st.add_body(EWScenarios.make_sol(Vector2i(1, 3)))
+	st.add_body(EWScenarios.make_kael(Vector2i(3, 1))); st.add_body(EWScenarios.make_knight("d1", Vector2i(5, 5)))
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "ARC_LANCE", "target": Vector2i(3, 3)})["state"]
 	t.check(st.bodies["hero_vela"].spark == 0, "Relic(Resin): Blessing immune to Spark")
 	st = EWSim.simulate(st, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 3)})["state"]
@@ -388,9 +388,9 @@ static func test_all_6_relics_blessings_and_curses(t: EWTestCtx) -> void:
 
 	# 2. GLACIER_GREAVES
 	var st2 := EWState.new(); st2.init_empty(6, 6)
-	EWScenarios._put_water(st2, Vector2i(2, 2)); EWScenarios._set_wall(st2, Vector2i(4, 2))
-	st2.add_body(EWScenarios._make_vela(Vector2i(2, 2), false, true))
-	st2.add_body(EWScenarios._make_sol(Vector2i(2, 3))); st2.add_body(EWScenarios._make_knight("d2", Vector2i(5, 5)))
+	EWScenarios.put_water(st2, Vector2i(2, 2)); EWScenarios.set_wall(st2, Vector2i(4, 2))
+	st2.add_body(EWScenarios.make_vela(Vector2i(2, 2), false, true))
+	st2.add_body(EWScenarios.make_sol(Vector2i(2, 3))); st2.add_body(EWScenarios.make_knight("d2", Vector2i(5, 5)))
 	st2 = EWSim.simulate(st2, {"type": "MOVE", "body_id": "hero_vela", "target": Vector2i(3, 2)})["state"]
 	t.check(EWState.is_sealed_surface(st2.cell_at(Vector2i(2, 2)).surface), "Relic(Greaves): Blessing froze vacated water!")
 	st2.move_body_coord(st2.bodies["hero_sol"], Vector2i(2, 2))
@@ -399,15 +399,15 @@ static func test_all_6_relics_blessings_and_curses(t: EWTestCtx) -> void:
 
 	# 3. GALVANIC_CHALICE
 	var st3 := EWState.new(); st3.init_empty(6, 6)
-	var vc := EWScenarios._make_vela(Vector2i(2, 2), true); vc.coating = EWTypes.Coating.WET; vc.coating_rounds = 2
-	st3.add_body(vc); st3.add_body(EWScenarios._make_knight("e1", Vector2i(5, 5)))
+	var vc := EWScenarios.make_vela(Vector2i(2, 2), true); vc.coating = EWTypes.Coating.WET; vc.coating_rounds = 2
+	st3.add_body(vc); st3.add_body(EWScenarios.make_knight("e1", Vector2i(5, 5)))
 	st3 = EWSim.simulate(st3, {"type": "WORLD_PULSE"})["state"]
 	t.check(st3.bodies["hero_vela"].hp == 4, "Relic(Chalice): Curse dealt 1 self-corrosion while WET")
 
 	# 4. CONTRA_CHIME
 	var st4 := EWState.new(); st4.init_empty(7, 5); st4.wind = EWTypes.Dir.E
-	st4.add_body(EWScenarios._make_sol(Vector2i(2, 2), true))
-	st4.add_body(EWScenarios._make_kael(Vector2i(1, 2))); st4.add_body(EWScenarios._make_knight("d4", Vector2i(6, 4)))
+	st4.add_body(EWScenarios.make_sol(Vector2i(2, 2), true))
+	st4.add_body(EWScenarios.make_kael(Vector2i(1, 2))); st4.add_body(EWScenarios.make_knight("d4", Vector2i(6, 4)))
 	st4 = EWSim.simulate(st4, {"type": "FLIP_WIND", "body_id": "hero_sol"})["state"]
 	t.check(st4.wind == EWTypes.Dir.W, "Relic(Chime): Free wind flip E->W")
 	st4 = EWSim.simulate(st4, {"type": "SKILL", "body_id": "hero_kael", "skill_id": "SHOVE", "target": Vector2i(2, 2)})["state"]
@@ -415,10 +415,10 @@ static func test_all_6_relics_blessings_and_curses(t: EWTestCtx) -> void:
 
 	# 5. CINDER_WICK (6th Relic!)
 	var st5 := EWState.new(); st5.init_empty(6, 6)
-	var sw := EWScenarios._make_sol(Vector2i(2, 2), false, true)
-	st5.add_body(sw); st5.add_body(EWScenarios._make_knight("d5", Vector2i(5, 5)))
+	var sw := EWScenarios.make_sol(Vector2i(2, 2), false, true)
+	st5.add_body(sw); st5.add_body(EWScenarios.make_knight("d5", Vector2i(5, 5)))
 	t.check(EWState.get_effective_coating(sw) == EWTypes.Coating.OILED, "Relic(Cinder Wick): Curse permanently forces OILED coating")
-	EWScenarios._put_smoke(st5, Vector2i(2, 2), 3)
+	EWScenarios.put_smoke(st5, Vector2i(2, 2), 3)
 	st5 = EWSim.simulate(st5, {"type": "SKILL", "body_id": "hero_sol", "skill_id": "CINDER_SURGE", "target": Vector2i(3, 2)})["state"]
 	var has_adj_smoke := st5.cell_at(Vector2i(3, 1)).air != null or st5.cell_at(Vector2i(4, 2)).air != null or st5.cell_at(Vector2i(3, 3)).air != null
 	t.check(has_adj_smoke, "Relic(Cinder Wick): Blessing emitted adjacent SMOKE on HEAT!")
@@ -465,8 +465,8 @@ static func test_campaign_4_stage_progression(t: EWTestCtx) -> void:
 
 static func test_flat_ground_liquid_invariance(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(6, 6)
-	EWScenarios._put_water(st, Vector2i(3, 3))
-	EWScenarios._put_oil(st, Vector2i(1, 4))
+	EWScenarios.put_water(st, Vector2i(3, 3))
+	EWScenarios.put_oil(st, Vector2i(1, 4))
 	var st2: EWState = EWSim.simulate(st, {"type": "WORLD_PULSE"})["state"]
 	t.check(st2.cell_at(Vector2i(3, 3)).surface != null and st2.cell_at(Vector2i(3, 2)).surface == null, "Inv7: Flat water stays put")
 	t.check(st2.cell_at(Vector2i(1, 4)).surface != null and st2.cell_at(Vector2i(1, 3)).surface == null, "Inv7: Flat oil stays put")
@@ -474,8 +474,8 @@ static func test_flat_ground_liquid_invariance(t: EWTestCtx) -> void:
 
 static func test_surface_displacement_and_water_blaze(t: EWTestCtx) -> void:
 	var st := EWState.new(); st.init_empty(6, 6); st.flux = 1
-	st.add_body(EWScenarios._make_vela(Vector2i(1, 2)))
-	EWScenarios._put_oil(st, Vector2i(2, 2))
+	st.add_body(EWScenarios.make_vela(Vector2i(1, 2)))
+	EWScenarios.put_oil(st, Vector2i(2, 2))
 	var cmd := {"type": "SKILL", "body_id": "hero_vela", "skill_id": "WATER_FLASK", "target": Vector2i(2, 2), "dir": EWTypes.Dir.E}
 	var st2: EWState = EWSim.simulate(st, cmd)["state"]
 	t.check(st2.cell_at(Vector2i(2, 2)).surface.substance == EWTypes.Substance.WATER, "Displace: (2,2) now Water")

@@ -85,14 +85,14 @@ static func build(scenario_id: String) -> EWState:
 # DECLARATIVE FACTORIES (Shared by EWTutorial & Unit Tests)
 # ==============================================================================
 
-static func _make_kael(pos: Vector2i, with_plate: bool = false, spark: int = 0) -> EWState.BodyEntity:
+static func make_kael(pos: Vector2i, with_plate: bool = false, spark: int = 0) -> EWState.BodyEntity:
 	var relics: Array[String] = []
 	if with_plate:
 		relics.append("LIGHTNING_PLATE")
 	return EWMatter.create_hero_from_def("STORM_FORGER", pos, relics, spark)
 
 
-static func _make_vela(pos: Vector2i, with_chalice: bool = false, with_greaves: bool = false) -> EWState.BodyEntity:
+static func make_vela(pos: Vector2i, with_chalice: bool = false, with_greaves: bool = false) -> EWState.BodyEntity:
 	var relics: Array[String] = []
 	if with_chalice:
 		relics.append("GALVANIC_CHALICE")
@@ -101,7 +101,7 @@ static func _make_vela(pos: Vector2i, with_chalice: bool = false, with_greaves: 
 	return EWMatter.create_hero_from_def("FROST_ALCHEMIST", pos, relics)
 
 
-static func _make_sol(pos: Vector2i, with_chime: bool = false, with_wick: bool = false) -> EWState.BodyEntity:
+static func make_sol(pos: Vector2i, with_chime: bool = false, with_wick: bool = false) -> EWState.BodyEntity:
 	var relics: Array[String] = []
 	if with_chime:
 		relics.append("CONTRA_CHIME")
@@ -114,39 +114,27 @@ static func make_enemy(arch: String, id: String, pos: Vector2i, hp_override: int
 	return EWMatter.create_enemy_from_def(arch, id, pos, hp_override)
 
 
-static func _make_knight(id: String, pos: Vector2i, hp: int = 7) -> EWState.BodyEntity:
+static func make_knight(id: String, pos: Vector2i, hp: int = 7) -> EWState.BodyEntity:
 	return make_enemy("IRON_KNIGHT", id, pos, hp)
 
 
-static func _make_arsonist(id: String, pos: Vector2i, hp: int = 4) -> EWState.BodyEntity:
+static func make_arsonist(id: String, pos: Vector2i, hp: int = 4) -> EWState.BodyEntity:
 	return make_enemy("ARSONIST", id, pos, hp)
 
 
-static func _make_sniper(id: String, pos: Vector2i, hp: int = 4) -> EWState.BodyEntity:
+static func make_sniper(id: String, pos: Vector2i, hp: int = 4) -> EWState.BodyEntity:
 	return make_enemy("SNIPER", id, pos, hp)
 
 
-static func _make_hound(id: String, pos: Vector2i, hp: int = 5) -> EWState.BodyEntity:
+static func make_hound(id: String, pos: Vector2i, hp: int = 5) -> EWState.BodyEntity:
 	return make_enemy("STORM_HOUND", id, pos, hp)
-
-
-static func _make_gale_priest(id: String, pos: Vector2i, hp: int = 5) -> EWState.BodyEntity:
-	return make_enemy("GALE_PRIEST", id, pos, hp)
-
-
-static func _make_timber_warden(id: String, pos: Vector2i, hp: int = 6) -> EWState.BodyEntity:
-	return make_enemy("TIMBER_WARDEN", id, pos, hp)
-
-
-static func _make_boss_furnace(pos: Vector2i) -> EWState.BodyEntity:
-	return make_enemy("BOSS_FURNACE", "boss_furnace", pos)
 
 
 static func make_prop(prop_key: String, id: String, pos: Vector2i) -> EWState.BodyEntity:
 	return EWMatter.create_prop_from_def(prop_key, id, pos)
 
 
-static func _put_water(st: EWState, pos: Vector2i, spark: int = 0, blight: int = 0) -> void:
+static func put_water(st: EWState, pos: Vector2i, spark: int = 0, blight: int = 0) -> void:
 	var s := EWState.SurfaceLayer.new()
 	s.substance = EWTypes.Substance.WATER
 	s.phase = 0
@@ -155,14 +143,14 @@ static func _put_water(st: EWState, pos: Vector2i, spark: int = 0, blight: int =
 	st.cell_at(pos).surface = s
 
 
-static func _put_oil(st: EWState, pos: Vector2i) -> void:
+static func put_oil(st: EWState, pos: Vector2i) -> void:
 	var s := EWState.SurfaceLayer.new()
 	s.substance = EWTypes.Substance.OIL
 	s.phase = 0
 	st.cell_at(pos).surface = s
 
 
-static func _put_ice(st: EWState, pos: Vector2i, spark: int = 0) -> void:
+static func put_ice(st: EWState, pos: Vector2i, spark: int = 0) -> void:
 	var s := EWState.SurfaceLayer.new()
 	s.substance = EWTypes.Substance.WATER
 	s.phase = -1
@@ -171,7 +159,7 @@ static func _put_ice(st: EWState, pos: Vector2i, spark: int = 0) -> void:
 	st.cell_at(pos).surface = s
 
 
-static func _add_spawn_portal(st: EWState, pos: Vector2i, arch: String, id: String, rounds_until: int = 1, hp: int = -1) -> void:
+static func add_spawn_portal(st: EWState, pos: Vector2i, arch: String, id: String, rounds_until: int = 1, hp: int = -1) -> void:
 	var sp := EWState.SpawnTelegraph.new()
 	sp.pos = pos
 	sp.archetype = arch
@@ -181,14 +169,14 @@ static func _add_spawn_portal(st: EWState, pos: Vector2i, arch: String, id: Stri
 	st.pending_spawns.append(sp)
 
 
-static func _put_smoke(st: EWState, pos: Vector2i, life: int = 3) -> void:
+static func put_smoke(st: EWState, pos: Vector2i, life: int = 3) -> void:
 	var a := EWState.AirLayer.new()
 	a.kind = EWTypes.AirKind.SMOKE
 	a.lifespan = life
 	st.cell_at(pos).air = a
 
 
-static func _set_wall(st: EWState, pos: Vector2i, mat: int = EWTypes.TerrainMaterial.STONE, dur: int = -1) -> void:
+static func set_wall(st: EWState, pos: Vector2i, mat: int = EWTypes.TerrainMaterial.STONE, dur: int = -1) -> void:
 	var t := st.cell_at(pos).terrain
 	t.kind = EWTypes.TerrainKind.WALL
 	t.elevation = 2
@@ -196,13 +184,13 @@ static func _set_wall(st: EWState, pos: Vector2i, mat: int = EWTypes.TerrainMate
 	t.durability = dur
 
 
-static func _set_pit(st: EWState, pos: Vector2i) -> void:
+static func set_pit(st: EWState, pos: Vector2i) -> void:
 	var t := st.cell_at(pos).terrain
 	t.kind = EWTypes.TerrainKind.PIT
 	t.elevation = 0
 
 
-static func _set_high(st: EWState, pos: Vector2i, mat: int = EWTypes.TerrainMaterial.STONE) -> void:
+static func set_high(st: EWState, pos: Vector2i, mat: int = EWTypes.TerrainMaterial.STONE) -> void:
 	var t := st.cell_at(pos).terrain
 	t.kind = EWTypes.TerrainKind.FLOOR
 	t.elevation = 2
@@ -211,7 +199,7 @@ static func _set_high(st: EWState, pos: Vector2i, mat: int = EWTypes.TerrainMate
 		t.durability = 2
 
 
-static func _set_wood_bridge(st: EWState, pos: Vector2i) -> void:
+static func set_wood_bridge(st: EWState, pos: Vector2i) -> void:
 	var t := st.cell_at(pos).terrain
 	t.kind = EWTypes.TerrainKind.BRIDGE
 	t.elevation = 1

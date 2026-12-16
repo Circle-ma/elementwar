@@ -248,12 +248,13 @@ static func get_law_rewrite_valid_targets(state: EWState, law_kind: int, caster_
 	return res
 
 
-static func collect_conductive_network(state: EWState, origin: Vector2i, max_dist: int = EWTypes.CONDUCTIVE_RANGE) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	if not state.is_tile_conductive(origin):
-		return result
+static func _bfs_grid(origin: Vector2i, max_dist: int, is_valid: Callable, record_edges: bool = false) -> Dictionary:
+	var tiles: Array[Vector2i] = []
+	var edges: Array[Array] = []
+	if not bool(is_valid.call(origin)):
+		return {"tiles": tiles, "edges": edges}
 	var visited: Dictionary = {origin: true}
-	result.append(origin)
+	tiles.append(origin)
 	var queue: Array = [[origin, 0]]
 	while not queue.is_empty():
 		var item: Array = queue.pop_front()
@@ -263,33 +264,22 @@ static func collect_conductive_network(state: EWState, origin: Vector2i, max_dis
 			continue
 		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
 			var n := p + EWTypes.dir_vec(d)
-			if not visited.has(n) and state.is_tile_conductive(n):
+			if not visited.has(n) and bool(is_valid.call(n)):
 				visited[n] = true
-				result.append(n)
+				tiles.append(n)
+				if record_edges:
+					edges.append([p, n])
 				queue.append([n, dist + 1])
-	return result
+	return {"tiles": tiles, "edges": edges}
+
+
+static func collect_conductive_network(state: EWState, origin: Vector2i, max_dist: int = EWTypes.CONDUCTIVE_RANGE) -> Array[Vector2i]:
+	return _bfs_grid(origin, max_dist, func(p: Vector2i) -> bool: return state.is_tile_conductive(p))["tiles"]
 
 
 static func collect_conductive_edges(state: EWState, origin: Vector2i, max_dist: int = EWTypes.CONDUCTIVE_RANGE) -> Array[Array]:
 	## Returns orthogonal BFS parent->child edges so BoardView draws authentic conductive arcs (never wall-piercing diagonals).
-	var edges: Array[Array] = []
-	if not state.is_tile_conductive(origin):
-		return edges
-	var visited: Dictionary = {origin: true}
-	var queue: Array = [[origin, 0]]
-	while not queue.is_empty():
-		var item: Array = queue.pop_front()
-		var p: Vector2i = item[0]
-		var dist: int = item[1]
-		if dist >= max_dist:
-			continue
-		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-			var n := p + EWTypes.dir_vec(d)
-			if not visited.has(n) and state.is_tile_conductive(n):
-				visited[n] = true
-				edges.append([p, n])
-				queue.append([n, dist + 1])
-	return edges
+	return _bfs_grid(origin, max_dist, func(p: Vector2i) -> bool: return state.is_tile_conductive(p), true)["edges"]
 
 
 static func _body_at_ignoring(state: EWState, pos: Vector2i, ignore_id: String) -> EWState.BodyEntity:
@@ -316,52 +306,18 @@ static func _is_tile_conductive_virtual(state: EWState, pos: Vector2i, actor: EW
 
 
 static func _collect_conductive_virtual(state: EWState, origin: Vector2i, max_dist: int, actor: EWState.BodyEntity) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	if not _is_tile_conductive_virtual(state, origin, actor, origin):
-		return result
-	var visited: Dictionary = {origin: true}
-	result.append(origin)
-	var queue: Array = [[origin, 0]]
-	while not queue.is_empty():
-		var item: Array = queue.pop_front()
-		var p: Vector2i = item[0]
-		var dist: int = item[1]
-		if dist >= max_dist:
-			continue
-		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-			var n := p + EWTypes.dir_vec(d)
-			if not visited.has(n) and _is_tile_conductive_virtual(state, n, actor, origin):
-				visited[n] = true
-				result.append(n)
-				queue.append([n, dist + 1])
-	return result
+	return _bfs_grid(origin, max_dist, func(p: Vector2i) -> bool:
+		return _is_tile_conductive_virtual(state, p, actor, origin)
+	)["tiles"]
 
 
 static func collect_smoke_network(state: EWState, origin: Vector2i, max_dist: int = EWTypes.FLASHOVER_RANGE) -> Array[Vector2i]:
-	var result: Array[Vector2i] = []
-	if not state.in_bounds(origin):
-		return result
-	var oa := state.cell_at(origin).air
-	if oa == null or oa.kind != EWTypes.AirKind.SMOKE:
-		return result
-	var visited: Dictionary = {origin: true}
-	result.append(origin)
-	var queue: Array = [[origin, 0]]
-	while not queue.is_empty():
-		var item: Array = queue.pop_front()
-		var p: Vector2i = item[0]
-		var dist: int = item[1]
-		if dist >= max_dist:
-			continue
-		for d in [EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-			var n := p + EWTypes.dir_vec(d)
-			if not visited.has(n) and state.in_bounds(n):
-				var na := state.cell_at(n).air
-				if na != null and na.kind == EWTypes.AirKind.SMOKE:
-					visited[n] = true
-					result.append(n)
-					queue.append([n, dist + 1])
-	return result
+	return _bfs_grid(origin, max_dist, func(p: Vector2i) -> bool:
+		if not state.in_bounds(p):
+			return false
+		var a := state.cell_at(p).air
+		return a != null and a.kind == EWTypes.AirKind.SMOKE
+	)["tiles"]
 
 
 static func find_magnetized_partner_on_axis(state: EWState, origin: Vector2i, self_id: String) -> EWState.BodyEntity:

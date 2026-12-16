@@ -156,13 +156,6 @@ static func from_dict(d: Dictionary) -> EWConfig:
 	return c
 
 
-func compute_hash_str() -> String:
-	var parts: PackedStringArray = []
-	for k in _all_keys():
-		parts.append("%s=%d" % [k, int(get(k))])
-	return ",".join(parts)
-
-
 func mix_hash64(seed_h: int) -> int:
 	## Allocation-free 64-bit FNV-1a mix of every balance parameter in canonical order.
 	const FNV_PRIME: int = 1099511628211

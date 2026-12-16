@@ -341,6 +341,7 @@ func remove_body(bid: String) -> void:
 	if not bodies.has(bid):
 		return
 	var b: BodyEntity = bodies[bid]
+	b.hp = 0
 	if in_bounds(b.pos) and grid[b.pos.y][b.pos.x].body_id == bid:
 		grid[b.pos.y][b.pos.x].body_id = ""
 	bodies.erase(bid)

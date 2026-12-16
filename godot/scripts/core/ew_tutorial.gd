@@ -128,12 +128,12 @@ static func _build_tut_01() -> EWState:
 	st.wind = EWTypes.Dir.NONE
 	st.flux = 0
 
-	EWScenarios._set_pit(st, Vector2i(4, 2))
-	EWScenarios._set_high(st, Vector2i(1, 1))
-	EWScenarios._set_high(st, Vector2i(2, 1))
+	EWScenarios.set_pit(st, Vector2i(4, 2))
+	EWScenarios.set_high(st, Vector2i(1, 1))
+	EWScenarios.set_high(st, Vector2i(2, 1))
 
-	st.add_body(EWScenarios._make_kael(Vector2i(0, 2)))
-	st.add_body(EWScenarios._make_sol(Vector2i(0, 1)))
+	st.add_body(EWScenarios.make_kael(Vector2i(0, 2)))
+	st.add_body(EWScenarios.make_sol(Vector2i(0, 1)))
 
 	var e_arson := EWScenarios.make_enemy("ARSONIST", "e_arson", Vector2i(3, 2), 4)
 	var e_sniper := EWScenarios.make_enemy("SNIPER", "e_sniper", Vector2i(2, 1), 1)
@@ -166,10 +166,10 @@ static func _build_tut_02() -> EWState:
 	br.durability = 1
 	br.burning_fuel = 1
 
-	EWScenarios._put_water(st, Vector2i(2, 1))
+	EWScenarios.put_water(st, Vector2i(2, 1))
 
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 1)))
-	st.add_body(EWScenarios._make_vela(Vector2i(3, 3)))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 1)))
+	st.add_body(EWScenarios.make_vela(Vector2i(3, 3)))
 
 	var e_sniper := EWScenarios.make_enemy("SNIPER", "e_sniper", Vector2i(5, 1), 4)
 	var e_knight := EWScenarios.make_enemy("IRON_KNIGHT", "e_knight", Vector2i(4, 3), 7)
@@ -206,18 +206,18 @@ static func _build_tut_03() -> EWState:
 		Vector2i(2, 2), Vector2i(3, 2), Vector2i(4, 2), Vector2i(5, 2),
 		Vector2i(5, 1),
 	]:
-		EWScenarios._set_pit(st, p)
-	EWScenarios._put_water(st, Vector2i(3, 1))
-	EWScenarios._put_water(st, Vector2i(4, 1))
+		EWScenarios.set_pit(st, p)
+	EWScenarios.put_water(st, Vector2i(3, 1))
+	EWScenarios.put_water(st, Vector2i(4, 1))
 	st.add_body(EWScenarios.make_prop("IRON_PILLAR", "p_pillar", Vector2i(2, 1)))
 
 	# Bottom wet sniper corner with stone backstop wall
-	EWScenarios._put_water(st, Vector2i(2, 4))
-	EWScenarios._set_wall(st, Vector2i(3, 4))
+	EWScenarios.put_water(st, Vector2i(2, 4))
+	EWScenarios.set_wall(st, Vector2i(3, 4))
 
-	st.add_body(EWScenarios._make_kael(Vector2i(1, 1)))
-	st.add_body(EWScenarios._make_vela(Vector2i(2, 3)))
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 4)))
+	st.add_body(EWScenarios.make_kael(Vector2i(1, 1)))
+	st.add_body(EWScenarios.make_vela(Vector2i(2, 3)))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 4)))
 
 	var e_hound := EWScenarios.make_enemy("STORM_HOUND", "e_hound", Vector2i(3, 1), 2)
 	e_hound.coating = EWTypes.Coating.WET
@@ -251,14 +251,14 @@ static func _build_tut_04() -> EWState:
 	st.wind = EWTypes.Dir.W
 	st.flux = 0
 
-	EWScenarios._put_oil(st, Vector2i(3, 1))
-	EWScenarios._put_smoke(st, Vector2i(1, 3), 3)
-	EWScenarios._put_smoke(st, Vector2i(2, 3), 3)
-	EWScenarios._set_pit(st, Vector2i(5, 3))
+	EWScenarios.put_oil(st, Vector2i(3, 1))
+	EWScenarios.put_smoke(st, Vector2i(1, 3), 3)
+	EWScenarios.put_smoke(st, Vector2i(2, 3), 3)
+	EWScenarios.set_pit(st, Vector2i(5, 3))
 
-	st.add_body(EWScenarios._make_sol(Vector2i(1, 2)))
-	st.add_body(EWScenarios._make_vela(Vector2i(1, 1)))
-	st.add_body(EWScenarios._make_kael(Vector2i(1, 4)))
+	st.add_body(EWScenarios.make_sol(Vector2i(1, 2)))
+	st.add_body(EWScenarios.make_vela(Vector2i(1, 1)))
+	st.add_body(EWScenarios.make_kael(Vector2i(1, 4)))
 
 	var e_knight := EWScenarios.make_enemy("IRON_KNIGHT", "e_knight", Vector2i(3, 1), 7)
 	e_knight.coating = EWTypes.Coating.OILED
@@ -289,8 +289,8 @@ static func _build_tut_05() -> EWState:
 	st.flux = 0
 
 	# Kael starts off-row at (1,1) with spark=1 so Vela's Chalice spark won't premature-snap!
-	st.add_body(EWScenarios._make_kael(Vector2i(1, 1), true, 1))
-	st.add_body(EWScenarios._make_vela(Vector2i(3, 3), true))
+	st.add_body(EWScenarios.make_kael(Vector2i(1, 1), true, 1))
+	st.add_body(EWScenarios.make_vela(Vector2i(3, 3), true))
 
 	var e_knight := EWScenarios.make_enemy("IRON_KNIGHT", "e_knight", Vector2i(4, 2), 4)
 	st.add_body(e_knight)
@@ -312,13 +312,13 @@ static func _build_tut_06() -> EWState:
 	st.wind = EWTypes.Dir.NONE
 	st.flux = 3
 
-	EWScenarios._set_wall(st, Vector2i(2, 1))
-	EWScenarios._put_water(st, Vector2i(3, 1))
-	EWScenarios._put_water(st, Vector2i(2, 3))
-	EWScenarios._put_water(st, Vector2i(3, 3))
+	EWScenarios.set_wall(st, Vector2i(2, 1))
+	EWScenarios.put_water(st, Vector2i(3, 1))
+	EWScenarios.put_water(st, Vector2i(2, 3))
+	EWScenarios.put_water(st, Vector2i(3, 3))
 
-	st.add_body(EWScenarios._make_kael(Vector2i(1, 1)))
-	st.add_body(EWScenarios._make_vela(Vector2i(1, 3)))
+	st.add_body(EWScenarios.make_kael(Vector2i(1, 1)))
+	st.add_body(EWScenarios.make_vela(Vector2i(1, 3)))
 
 	var e_hound := EWScenarios.make_enemy("STORM_HOUND", "e_hound", Vector2i(3, 1), 2)
 	e_hound.coating = EWTypes.Coating.WET

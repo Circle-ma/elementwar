@@ -190,17 +190,42 @@ static func preview_end_turn(orig_state: EWState) -> Dictionary:
 	return _make_result(ctx, true, "")
 
 
+static func prepare_playtest_state(orig_state: EWState, force_retelegraph: bool = false) -> EWState:
+	## Pure deterministic preparation of a sandbox/custom state for Beat 2 PLAYER entry.
+	## Isolates EWAI telegraph generation inside EWSim so UI controllers never mutate round/beat or call EWAI.
+	var st := orig_state.clone()
+	st.game_status = "PLAYING"
+	st.round = 1
+	st.beat = EWTypes.Beat.PLAYER
+	if (force_retelegraph or st.intents.is_empty()) and not st.get_enemies().is_empty():
+		EWAI.generate_telegraphs(st)
+		st.beat = EWTypes.Beat.PLAYER
+	return st
+
+
 # ==============================================================================
 # BEAT 2 HERO COMMANDS
 # ==============================================================================
 
-static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
-	var state := ctx.state
+static func _validate_hero_actor(
+	state: EWState, body_id: String, check_incap: bool = false, incap_msg: String = "單位無法行動", check_rooted: bool = false
+) -> Array:
 	if not state.bodies.has(body_id):
-		return [false, "單位不存在", "BODY_NOT_FOUND"]
+		return [null, "單位不存在", "BODY_NOT_FOUND"]
 	var b: EWState.BodyEntity = state.bodies[body_id]
 	if b.faction != EWTypes.Faction.HERO:
-		return [false, "僅能操作我方英雄", "NOT_HERO"]
+		return [null, "僅能操作我方英雄", "NOT_HERO"]
+	if check_incap and (b.frozen or b.stunned or (check_rooted and b.rooted)):
+		return [null, incap_msg, "BODY_INCAPACITATED"]
+	return [b, "", ""]
+
+
+static func _exec_move(ctx: EWSimCtx, body_id: String, target: Vector2i) -> Array:
+	var state := ctx.state
+	var chk := _validate_hero_actor(state, body_id)
+	if chk[0] == null:
+		return [false, chk[1], chk[2]]
+	var b: EWState.BodyEntity = chk[0]
 	if b.moved_this_turn:
 		return [false, "本輪已移動過", "ALREADY_MOVED"]
 	var reach := EWQueries.get_reachable_tiles(state, body_id)
@@ -226,13 +251,10 @@ static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -
 	var state := ctx.state
 	if state.flux < 1:
 		return [false, "靈能不足", "INSUFFICIENT_FLUX"]
-	if not state.bodies.has(body_id):
-		return [false, "單位不存在", "BODY_NOT_FOUND"]
-	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO:
-		return [false, "僅能操作我方英雄", "NOT_HERO"]
-	if b.frozen or b.stunned or b.rooted:
-		return [false, "無法靈步", "BODY_INCAPACITATED"]
+	var chk := _validate_hero_actor(state, body_id, true, "無法靈步", true)
+	if chk[0] == null:
+		return [false, chk[1], chk[2]]
+	var b: EWState.BodyEntity = chk[0]
 	if EWTypes.manhattan(b.pos, target) != 1 or not state.in_bounds(target):
 		return [false, "靈步僅能移動相鄰1格", "OUT_OF_RANGE"]
 	var cell := state.cell_at(target)
@@ -251,13 +273,10 @@ static func _exec_flux_shift(ctx: EWSimCtx, body_id: String, target: Vector2i) -
 
 static func _exec_flip_wind(ctx: EWSimCtx, body_id: String) -> Array:
 	var state := ctx.state
-	if not state.bodies.has(body_id):
-		return [false, "單位不存在", "BODY_NOT_FOUND"]
-	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO:
-		return [false, "僅能操作我方英雄", "NOT_HERO"]
-	if b.frozen or b.stunned:
-		return [false, "該英雄目前無法啟動逆風風鈴", "BODY_INCAPACITATED"]
+	var chk := _validate_hero_actor(state, body_id, true, "該英雄目前無法啟動逆風風鈴")
+	if chk[0] == null:
+		return [false, chk[1], chk[2]]
+	var b: EWState.BodyEntity = chk[0]
 	if not EWRelics.has_free_flip_wind(b):
 		return [false, "未裝備《2-54 逆風風鈴》", "MISSING_RELIC"]
 	if b.free_wind_used:
@@ -279,13 +298,10 @@ static func _exec_overwatch(ctx: EWSimCtx, body_id: String, target: Vector2i) ->
 		return [false, "本輪已埋設過延時符", "ALREADY_USED"]
 	if state.flux < 1:
 		return [false, "延時符需要 1 靈能", "INSUFFICIENT_FLUX"]
-	if not state.bodies.has(body_id):
-		return [false, "單位不存在", "BODY_NOT_FOUND"]
-	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO:
-		return [false, "僅能操作我方英雄", "NOT_HERO"]
-	if b.frozen or b.stunned:
-		return [false, "該英雄無法設置延時符", "BODY_INCAPACITATED"]
+	var chk := _validate_hero_actor(state, body_id, true, "該英雄無法設置延時符")
+	if chk[0] == null:
+		return [false, chk[1], chk[2]]
+	var b: EWState.BodyEntity = chk[0]
 	var valid := EWQueries.get_overwatch_valid_targets(state, body_id)
 	if not valid.has(target):
 		return [false, "無效延時符目標格", "INVALID_TARGET"]
@@ -350,13 +366,10 @@ static func _exec_skill(
 	empowered: bool
 ) -> Array:
 	var state := ctx.state
-	if not state.bodies.has(body_id):
-		return [false, "單位不存在", "BODY_NOT_FOUND"]
-	var b: EWState.BodyEntity = state.bodies[body_id]
-	if b.faction != EWTypes.Faction.HERO:
-		return [false, "僅能操作我方英雄", "NOT_HERO"]
-	if b.frozen or b.stunned:
-		return [false, "單位無法行動", "BODY_INCAPACITATED"]
+	var chk := _validate_hero_actor(state, body_id, true, "單位無法行動")
+	if chk[0] == null:
+		return [false, chk[1], chk[2]]
+	var b: EWState.BodyEntity = chk[0]
 	if not EWTypes.SKILLS.has(skill_id):
 		return [false, "未知技能", "UNKNOWN_SKILL"]
 	var sk: Dictionary = EWTypes.SKILLS[skill_id]
