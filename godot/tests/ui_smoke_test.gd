@@ -446,9 +446,36 @@ func _run_all() -> void:
 		"Diorama: Default board_skin='diorama_3d' activates EWDioramaSkin + ATELIER_LIGHT theme"
 	)
 	_assert(
-		bv.visual_pack != null and bv.visual_pack.pack_id.begins_with("papercraft") and bv.visual_pack.get_loaded_count() >= 30,
-		"Diorama: Papercraft visual pack loaded %d textures (>=30)" % (bv.visual_pack.get_loaded_count() if bv.visual_pack != null else 0)
+		bv.visual_pack != null and bv.visual_pack.pack_id.begins_with("papercraft") and bv.visual_pack.get_loaded_count() >= 47,
+		"Diorama: Papercraft visual pack loaded %d textures (>=47)" % (bv.visual_pack.get_loaded_count() if bv.visual_pack != null else 0)
 	)
+	var vpack: EWVisualPack = bv.visual_pack
+	for req_prop: String in ["prop.conduit", "prop.ice_block", "prop.iron_spike"]:
+		_assert(
+			vpack != null and vpack.get_texture(req_prop) != null,
+			"NextGenAssets: Bespoke 2K prop texture loaded (%s)" % req_prop
+		)
+	for req_mat: String in ["mat.stone_wall", "mat.oil_lacquer", "mat.velvet_cloth"]:
+		_assert(
+			vpack != null and vpack.get_texture(req_mat) != null and vpack.get_roughness_texture(req_mat) != null,
+			"NextGenAssets: HD PBR material albedo + roughness loaded (%s)" % req_mat
+		)
+	_assert(
+		vpack != null and vpack.depth_textures.size() >= 18 and vpack.back_depth_textures.size() >= 3 and vpack.roughness_textures.size() >= 10,
+		"NextGenAssets: Depth (%d>=18), back_depth (%d>=3) & roughness (%d>=10) maps populated" % [
+			vpack.depth_textures.size() if vpack != null else 0,
+			vpack.back_depth_textures.size() if vpack != null else 0,
+			vpack.roughness_textures.size() if vpack != null else 0,
+		]
+	)
+	_assert(
+		vpack != null and vpack.get_depth_texture("hero.storm_forger") != null
+		and vpack.get_depth_texture("hero.storm_forger", true) != null
+		and vpack.get_depth_texture("prop.conduit") != null
+		and vpack.get_roughness_texture("mat.stone_temperate") != null,
+		"NextGenAssets: get_depth_texture() & get_roughness_texture() resolve hero/prop/material maps"
+	)
+
 	var light_gold_bb := EWTheme.hex("gold")
 	var dio_geom := bv.get_grid_geometry()
 	_assert(bool(dio_geom.get("valid", false)) and (dio_geom.get("tiles", {}) as Dictionary).has("3,4"),
@@ -456,7 +483,60 @@ func _run_all() -> void:
 	var dio_dir := bv.skin.screen_delta_to_dir(Vector2i(3, 4), Vector2(60.0, 20.0))
 	_assert(dio_dir != EWTypes.Dir.NONE, "Diorama: Isometric screen_delta_to_dir maps drag vector to cardinal Dir")
 
+	# 13. Next-Gen Viewport World Dominance (1600x900 & 1280x720) + Interactive Camera Orbit/Zoom/Focus API
+	main.size = Vector2(1600, 900)
+	await process_frame
+	await process_frame
+	_assert_layout_fits(main, "nextgen_1600x900_diorama", 1600.0, 900.0)
+	var snap_1600_dio: Dictionary = main.call("get_agent_ui_snapshot")
+	var hud_m_1600: Dictionary = snap_1600_dio.get("hud_metrics", {})
+	var unobs_1600: float = float(hud_m_1600.get("unobstructed_ratio", 0.0))
+	_assert(
+		bool(snap_1600_dio.get("ok", false)) and bool(snap_1600_dio.get("layout_fits", false)),
+		"NextGenHUD: 1600x900 diorama_3d snapshot reports 0 defects (%s)" % str(snap_1600_dio.get("defects", []))
+	)
+	_assert(
+		unobs_1600 >= 0.72,
+		"NextGenHUD: Unobstructed 3D world ratio at 1600x900 is %.1f%% (>=72.0%%)" % (unobs_1600 * 100.0)
+	)
+
+	var dio_skin: EWDioramaSkin = bv.skin as EWDioramaSkin
+	_assert(
+		dio_skin != null and dio_skin.has_method("set_camera_orbit") and dio_skin.has_method("set_focus_tile"),
+		"NextGenCamera: EWDioramaSkin exposes set_camera_orbit() & set_focus_tile()"
+	)
+	if dio_skin != null:
+		dio_skin.set_camera_orbit(18.0, 0.88)
+		dio_skin.set_focus_tile(Vector2i(3, 4))
+		var orb_info: Dictionary = dio_skin.get_camera_orbit()
+		_assert(
+			is_equal_approx(float(orb_info.get("yaw_offset_deg", 0.0)), 18.0)
+			and is_equal_approx(float(orb_info.get("zoom_factor", 1.0)), 0.88)
+			and (orb_info.get("focus_tile", Vector2i(-1, -1)) as Vector2i) == Vector2i(3, 4),
+			"NextGenCamera: EWDioramaSkin orbit/zoom/focus state updates cleanly"
+		)
+		dio_skin.reset_camera()
+
+	var probe_stage := EWDioramaStage.new()
+	_assert(
+		probe_stage.has_method("set_camera_orbit") and probe_stage.has_method("set_focus_tile"),
+		"NextGenCamera: EWDioramaStage exposes set_camera_orbit() & set_focus_tile()"
+	)
+	root.add_child(probe_stage)
+	await process_frame
+	probe_stage.set_viewport_metrics(Vector2(1600, 900), Rect2(Vector2(210, 46), Vector2(1160, 740)))
+	probe_stage.set_camera_orbit(18.0, 0.88)
+	probe_stage.set_focus_tile(Vector2i(3, 4))
+	probe_stage.sync_frame(0.016, bv.build_presentation_frame(), vpack, bv.fx)
+	_assert(
+		probe_stage.camera != null and main.state.compute_hash() == h_pre_dio,
+		"NextGenCamera: EWDioramaStage executes set_camera_orbit/set_focus_tile/sync_frame cleanly with zero hash impact"
+	)
+	probe_stage.queue_free()
+	await process_frame
+
 	main.call("toggle_visual_skin")
+	await process_frame
 	await process_frame
 	_assert(
 		bv.skin.get_skin_id() == "schematic_2d" and EWTheme.active_mode == EWTheme.Mode.BLUEPRINT_DARK,
@@ -467,15 +547,35 @@ func _run_all() -> void:
 		light_gold_bb != dark_gold_bb,
 		"DualTheme: Semantic tokens adapt contrast (%s vs %s)" % [light_gold_bb, dark_gold_bb]
 	)
+	var snap_1600_sch: Dictionary = main.call("get_agent_ui_snapshot")
+	_assert(
+		bool(snap_1600_sch.get("ok", false)) and bool(snap_1600_sch.get("layout_fits", false)),
+		"NextGenHUD: 1600x900 schematic_2d snapshot reports 0 defects (%s)" % str(snap_1600_sch.get("defects", []))
+	)
+
+	main.size = Vector2(1280, 720)
+	await process_frame
+	await process_frame
 	_assert_layout_fits(main, "compact_1280x720_schematic", 1280.0, 720.0)
+	var snap_1280_sch: Dictionary = main.call("get_agent_ui_snapshot")
+	_assert(
+		bool(snap_1280_sch.get("ok", false)) and bool(snap_1280_sch.get("layout_fits", false)),
+		"NextGenHUD: 1280x720 schematic_2d snapshot reports 0 defects (%s)" % str(snap_1280_sch.get("defects", []))
+	)
 
 	main.call("toggle_visual_skin")
+	await process_frame
 	await process_frame
 	_assert(
 		bv.skin.get_skin_id() == "diorama_3d" and EWTheme.active_mode == EWTheme.Mode.ATELIER_LIGHT and main.state.compute_hash() == h_pre_dio,
 		"Diorama: Toggle back to diorama_3d restores ATELIER_LIGHT with zero simulation hash change"
 	)
 	_assert_layout_fits(main, "compact_1280x720_diorama", 1280.0, 720.0)
+	var snap_1280_dio: Dictionary = main.call("get_agent_ui_snapshot")
+	_assert(
+		bool(snap_1280_dio.get("ok", false)) and bool(snap_1280_dio.get("layout_fits", false)),
+		"NextGenHUD: 1280x720 diorama_3d snapshot reports 0 defects (%s)" % str(snap_1280_dio.get("defects", []))
+	)
 
 	main.call("start_expedition")
 	await process_frame
