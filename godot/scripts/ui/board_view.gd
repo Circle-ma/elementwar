@@ -151,62 +151,53 @@ func set_visual_pack(new_pack: EWVisualPack) -> void:
 	mark_dirty()
 
 
+func _call_skin(method_name: StringName, args: Array = [], dirty: bool = true) -> void:
+	if skin != null and skin.has_method(method_name):
+		skin.callv(method_name, args)
+		if dirty:
+			mark_dirty()
+
+
 func set_camera_orbit(yaw_offset_deg: float, zoom_factor: float) -> void:
-	if skin != null and skin.has_method("set_camera_orbit"):
-		skin.call("set_camera_orbit", yaw_offset_deg, zoom_factor)
-		mark_dirty()
+	_call_skin(&"set_camera_orbit", [yaw_offset_deg, zoom_factor])
 
 
 func adjust_camera_orbit(delta_yaw_deg: float) -> void:
-	if skin != null and skin.has_method("adjust_camera_orbit"):
-		skin.call("adjust_camera_orbit", delta_yaw_deg)
-		mark_dirty()
+	_call_skin(&"adjust_camera_orbit", [delta_yaw_deg])
 
 
 func adjust_camera_pitch(delta_pitch_deg: float) -> void:
-	if skin != null and skin.has_method("adjust_camera_pitch"):
-		skin.call("adjust_camera_pitch", delta_pitch_deg)
-		mark_dirty()
+	_call_skin(&"adjust_camera_pitch", [delta_pitch_deg])
 
 
 func adjust_camera_zoom(delta_zoom: float) -> void:
-	if skin != null and skin.has_method("adjust_camera_zoom"):
-		skin.call("adjust_camera_zoom", delta_zoom)
-		mark_dirty()
+	_call_skin(&"adjust_camera_zoom", [delta_zoom])
 
 
 func adjust_camera_zoom_mult(mult: float) -> void:
-	if skin != null and skin.has_method("adjust_camera_zoom_mult"):
-		skin.call("adjust_camera_zoom_mult", mult)
-		mark_dirty()
+	_call_skin(&"adjust_camera_zoom_mult", [mult])
 
 
 func pan_camera_screen(delta_px: Vector2) -> void:
-	if skin != null and skin.has_method("pan_camera_screen"):
-		skin.call("pan_camera_screen", delta_px)
-		mark_dirty()
+	_call_skin(&"pan_camera_screen", [delta_px])
 
 
 func _set_camera_dragging(active: bool) -> void:
 	_orbit_dragging = active
-	if skin != null and skin.has_method("set_camera_dragging"):
-		skin.call("set_camera_dragging", active)
+	_call_skin(&"set_camera_dragging", [active], false)
 
 
 func reset_camera() -> void:
-	if skin != null and skin.has_method("reset_camera"):
-		skin.call("reset_camera")
-		mark_dirty()
+	_call_skin(&"reset_camera")
 
 
 func set_focus_tile(coord: Vector2i) -> void:
-	if skin != null and skin.has_method("set_focus_tile"):
-		skin.call("set_focus_tile", coord)
+	_call_skin(&"set_focus_tile", [coord], false)
 
 
 func get_camera_orbit() -> Dictionary:
-	if skin != null and skin.has_method("get_camera_orbit"):
-		return skin.call("get_camera_orbit") as Dictionary
+	if skin != null and skin.has_method(&"get_camera_orbit"):
+		return skin.call(&"get_camera_orbit") as Dictionary
 	return {"yaw_offset_deg": 0.0, "zoom_factor": 1.0, "focus_tile": Vector2i(-1, -1)}
 
 

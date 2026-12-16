@@ -35,54 +35,84 @@ var lbl_bench_out: RichTextLabel
 var _syncing_ui: bool = false
 
 const TERRAIN_BRUSHES: Array[Dictionary] = [
-	{"cat": "TERRAIN", "id": "FLOOR_LOW",  "label": "低地石(1)"},
+	{"cat": "TERRAIN", "id": "FLOOR_LOW", "label": "低地石(1)"},
 	{"cat": "TERRAIN", "id": "FLOOR_HIGH", "label": "高地石(2)"},
-	{"cat": "TERRAIN", "id": "WOOD_HIGH",  "label": "木高台(2)"},
-	{"cat": "TERRAIN", "id": "METAL_FLOOR","label": "導電鐵地"},
-	{"cat": "TERRAIN", "id": "BRIDGE",     "label": "木橋(耐2)"},
-	{"cat": "TERRAIN", "id": "WALL",       "label": "石牆"},
-	{"cat": "TERRAIN", "id": "WOOD_WALL",  "label": "木柵(耐2)"},
-	{"cat": "TERRAIN", "id": "PIT",        "label": "深淵"},
-	{"cat": "TERRAIN", "id": "WATER_SRC",  "label": "水源閥"},
+	{"cat": "TERRAIN", "id": "WOOD_HIGH", "label": "木高台(2)"},
+	{"cat": "TERRAIN", "id": "METAL_FLOOR", "label": "導電鐵地"},
+	{"cat": "TERRAIN", "id": "BRIDGE", "label": "木橋(耐2)"},
+	{"cat": "TERRAIN", "id": "WALL", "label": "石牆"},
+	{"cat": "TERRAIN", "id": "WOOD_WALL", "label": "木柵(耐2)"},
+	{"cat": "TERRAIN", "id": "PIT", "label": "深淵"},
+	{"cat": "TERRAIN", "id": "WATER_SRC", "label": "水源閥"},
 ]
 
 const MATTER_BRUSHES: Array[Dictionary] = [
-	{"cat": "SURFACE", "id": "WATER",      "label": "積水"},
-	{"cat": "SURFACE", "id": "WATER_SPK",  "label": "電水⚡"},
-	{"cat": "SURFACE", "id": "WATER_BLT",  "label": "毒水☣"},
-	{"cat": "SURFACE", "id": "ICE",        "label": "冰面"},
-	{"cat": "SURFACE", "id": "ICE_SPK",    "label": "封雷冰"},
-	{"cat": "SURFACE", "id": "OIL",        "label": "油面"},
-	{"cat": "SURFACE", "id": "WAX",        "label": "凝脂(黏)"},
-	{"cat": "SURFACE", "id": "BLAZE",      "label": "烈焰"},
-	{"cat": "AIR",     "id": "VAPOR",      "label": "水霧"},
-	{"cat": "AIR",     "id": "VAPOR_SPK",  "label": "雷霧"},
-	{"cat": "AIR",     "id": "VAPOR_BLT",  "label": "瘴霧"},
-	{"cat": "AIR",     "id": "SMOKE",      "label": "炭煙(爆)"},
-	{"cat": "MATTER",  "id": "CLEAR_SA",   "label": "清空表/空"},
+	{"cat": "SURFACE", "id": "WATER", "label": "積水"},
+	{"cat": "SURFACE", "id": "WATER_SPK", "label": "電水⚡"},
+	{"cat": "SURFACE", "id": "WATER_BLT", "label": "毒水☣"},
+	{"cat": "SURFACE", "id": "ICE", "label": "冰面"},
+	{"cat": "SURFACE", "id": "ICE_SPK", "label": "封雷冰"},
+	{"cat": "SURFACE", "id": "OIL", "label": "油面"},
+	{"cat": "SURFACE", "id": "WAX", "label": "凝脂(黏)"},
+	{"cat": "SURFACE", "id": "BLAZE", "label": "烈焰"},
+	{"cat": "AIR", "id": "VAPOR", "label": "水霧"},
+	{"cat": "AIR", "id": "VAPOR_SPK", "label": "雷霧"},
+	{"cat": "AIR", "id": "VAPOR_BLT", "label": "瘴霧"},
+	{"cat": "AIR", "id": "SMOKE", "label": "炭煙(爆)"},
+	{"cat": "MATTER", "id": "CLEAR_SA", "label": "清空表/空"},
 ]
 
 const UNIT_BRUSHES: Array[Dictionary] = [
-	{"cat": "BODY", "id": "hero_kael",     "label": "英雄·卡爾"},
-	{"cat": "BODY", "id": "hero_vela",     "label": "英雄·維拉"},
-	{"cat": "BODY", "id": "hero_sol",      "label": "英雄·索爾"},
-	{"cat": "BODY", "id": "IRON_KNIGHT",   "label": "敵·重騎士"},
-	{"cat": "BODY", "id": "ARSONIST",      "label": "敵·縱火徒"},
-	{"cat": "BODY", "id": "SNIPER",        "label": "敵·狙擊手"},
-	{"cat": "BODY", "id": "STORM_HOUND",   "label": "敵·蓄雷犬"},
-	{"cat": "BODY", "id": "GALE_PRIEST",   "label": "敵·馭風祭司"},
+	{"cat": "BODY", "id": "hero_kael", "label": "英雄·卡爾"},
+	{"cat": "BODY", "id": "hero_vela", "label": "英雄·維拉"},
+	{"cat": "BODY", "id": "hero_sol", "label": "英雄·索爾"},
+	{"cat": "BODY", "id": "IRON_KNIGHT", "label": "敵·重騎士"},
+	{"cat": "BODY", "id": "ARSONIST", "label": "敵·縱火徒"},
+	{"cat": "BODY", "id": "SNIPER", "label": "敵·狙擊手"},
+	{"cat": "BODY", "id": "STORM_HOUND", "label": "敵·蓄雷犬"},
+	{"cat": "BODY", "id": "GALE_PRIEST", "label": "敵·馭風祭司"},
 	{"cat": "BODY", "id": "TIMBER_WARDEN", "label": "敵·築牆者"},
-	{"cat": "BODY", "id": "BOSS_FURNACE",  "label": "王·磁爐王"},
-	{"cat": "BODY", "id": "CONDUIT",       "label": "物·水晶導管"},
-	{"cat": "BODY", "id": "IRON_PILLAR",   "label": "物·鑄鐵柱"},
-	{"cat": "BODY", "id": "OIL_BARREL",    "label": "物·火油桶"},
-	{"cat": "BODY", "id": "WATER_TANK",    "label": "物·蓄水缸"},
-	{"cat": "BODY", "id": "ICE_BLOCK",     "label": "物·冰塊"},
-	{"cat": "BODY", "id": "IRON_SPIKE",    "label": "物·鐵楔"},
-	{"cat": "BODY", "id": "SPAWN_ARSON",   "label": "裂隙·縱火"},
-	{"cat": "BODY", "id": "SPAWN_HOUND",   "label": "裂隙·獵犬"},
-	{"cat": "BODY", "id": "ERASE_BODY",    "label": "移除單位/裂隙"},
+	{"cat": "BODY", "id": "BOSS_FURNACE", "label": "王·磁爐王"},
+	{"cat": "BODY", "id": "CONDUIT", "label": "物·水晶導管"},
+	{"cat": "BODY", "id": "IRON_PILLAR", "label": "物·鑄鐵柱"},
+	{"cat": "BODY", "id": "OIL_BARREL", "label": "物·火油桶"},
+	{"cat": "BODY", "id": "WATER_TANK", "label": "物·蓄水缸"},
+	{"cat": "BODY", "id": "ICE_BLOCK", "label": "物·冰塊"},
+	{"cat": "BODY", "id": "IRON_SPIKE", "label": "物·鐵楔"},
+	{"cat": "BODY", "id": "SPAWN_ARSON", "label": "裂隙·縱火"},
+	{"cat": "BODY", "id": "SPAWN_HOUND", "label": "裂隙·獵犬"},
+	{"cat": "BODY", "id": "ERASE_BODY", "label": "移除單位/裂隙"},
 ]
+
+const TERRAIN_SPECS: Dictionary = {
+	"FLOOR_LOW": [EWTypes.TerrainKind.FLOOR, 1, EWTypes.TerrainMaterial.STONE, 0, false, false],
+	"FLOOR_HIGH": [EWTypes.TerrainKind.FLOOR, 2, EWTypes.TerrainMaterial.STONE, 0, false, false],
+	"WOOD_HIGH": [EWTypes.TerrainKind.FLOOR, 2, EWTypes.TerrainMaterial.WOOD, 2, false, false],
+	"METAL_FLOOR": [EWTypes.TerrainKind.FLOOR, 1, EWTypes.TerrainMaterial.METAL, 0, false, false],
+	"BRIDGE": [EWTypes.TerrainKind.BRIDGE, 1, EWTypes.TerrainMaterial.WOOD, 2, false, false],
+	"WALL": [EWTypes.TerrainKind.WALL, 2, EWTypes.TerrainMaterial.STONE, 0, true, true],
+	"WOOD_WALL": [EWTypes.TerrainKind.WALL, 2, EWTypes.TerrainMaterial.WOOD, 2, true, true],
+	"PIT": [EWTypes.TerrainKind.PIT, 0, EWTypes.TerrainMaterial.STONE, 0, true, false],
+	"WATER_SRC": [EWTypes.TerrainKind.FLOOR, 2, EWTypes.TerrainMaterial.STONE, 0, false, false],
+}
+
+const SURFACE_SPECS: Dictionary = {
+	"WATER": [EWTypes.Substance.WATER, 0, 0, 0],
+	"WATER_SPK": [EWTypes.Substance.WATER, 0, 1, 0],
+	"WATER_BLT": [EWTypes.Substance.WATER, 0, 0, 1],
+	"ICE": [EWTypes.Substance.WATER, -1, 0, 0],
+	"ICE_SPK": [EWTypes.Substance.WATER, -1, 1, 0],
+	"OIL": [EWTypes.Substance.OIL, 0, 0, 0],
+	"WAX": [EWTypes.Substance.OIL, -1, 0, 0],
+	"BLAZE": [EWTypes.Substance.OIL, 1, 0, 0],
+}
+
+const AIR_SPECS: Dictionary = {
+	"VAPOR": [EWTypes.AirKind.VAPOR, 0, 0],
+	"VAPOR_SPK": [EWTypes.AirKind.VAPOR, 1, 0],
+	"VAPOR_BLT": [EWTypes.AirKind.VAPOR, 0, 1],
+	"SMOKE": [EWTypes.AirKind.SMOKE, 0, 0],
+}
 
 
 func _ready() -> void:
@@ -101,25 +131,14 @@ func _build_ui() -> void:
 	hdr.add_theme_constant_override("separation", 6)
 	root.add_child(hdr)
 
-	lbl_mode_banner = Label.new()
-	lbl_mode_banner.text = "✎ 沙盒編輯中"
-	lbl_mode_banner.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
-	EWTheme.bind_color(lbl_mode_banner, "cyan")
-	EWTheme.configure_clipped_label(lbl_mode_banner, true)
+	lbl_mode_banner = EWTheme.make_label("✎ 沙盒編輯中", EWTheme.FONT_BODY, "cyan", "", false, true)
 	hdr.add_child(lbl_mode_banner)
-
-	btn_playtest = Button.new()
-	btn_playtest.text = "▶ 進入實戰測試"
-	EWTheme.bind_color(btn_playtest, "gold")
-	btn_playtest.pressed.connect(func() -> void:
-		toggle_playtest_requested.emit(is_editing)
-	)
+	btn_playtest = EWTheme.make_button("▶ 進入實戰測試", func() -> void: toggle_playtest_requested.emit(is_editing), "", "gold")
 	hdr.add_child(btn_playtest)
 
 	var tabs := TabContainer.new()
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(tabs)
-
 	tabs.add_child(_build_brush_tab())
 	tabs.add_child(_build_tuning_tab())
 	tabs.add_child(_build_io_bench_tab())
@@ -134,6 +153,23 @@ func _make_tab_scroll(tab_title: String, sep: int = 6) -> Dictionary:
 	v.add_theme_constant_override("separation", sep)
 	sc.add_child(v)
 	return {"scroll": sc, "vbox": v}
+
+
+func _add_env_option(grid: GridContainer, lbl_txt: String, items: Array, on_id: Callable) -> OptionButton:
+	grid.add_child(_mini_label(lbl_txt))
+	var opt := OptionButton.new()
+	EWTheme.configure_bounded_option(opt, 120.0)
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for entry in items:
+		opt.add_item(String(entry[0]), int(entry[1]))
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _syncing_ui or state == null:
+			return
+		on_id.call(opt.get_item_id(idx))
+		state_modified.emit()
+	)
+	grid.add_child(opt)
+	return opt
 
 
 func _select_opt_id(opt: OptionButton, target_id: int) -> void:
@@ -154,26 +190,15 @@ func _erase_pending_spawns_at(coord: Vector2i) -> bool:
 
 func _build_brush_tab() -> ScrollContainer:
 	var tab := _make_tab_scroll("畫筆佈局", 6)
-	var sc: ScrollContainer = tab["scroll"]
 	var v: VBoxContainer = tab["vbox"]
-
-	var tip := Label.new()
-	tip.text = "左鍵點/拖曳繪製，右鍵擦除。放既有英雄將移動位置。"
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tip.add_theme_font_size_override("font_size", 11)
-	EWTheme.bind_color(tip, "muted")
-	v.add_child(tip)
+	v.add_child(EWTheme.make_label("左鍵點/拖曳繪製，右鍵擦除。放既有英雄將移動位置。", 11, "muted", "", true))
 
 	_add_brush_group(v, "地形層 (Terrain)", TERRAIN_BRUSHES, 3)
 	_add_brush_group(v, "表面與空域層 (Surface / Air)", MATTER_BRUSHES, 3)
 	_add_brush_group(v, "角色與物件 (Body)", UNIT_BRUSHES, 3)
 
 	v.add_child(HSeparator.new())
-	var env_lbl := Label.new()
-	env_lbl.text = "全局環境與序列設定"
-	env_lbl.add_theme_font_size_override("font_size", 12)
-	EWTheme.bind_color(env_lbl, "gold")
-	v.add_child(env_lbl)
+	v.add_child(EWTheme.make_label("全局環境與序列設定", 12, "gold"))
 
 	var env_grid := GridContainer.new()
 	env_grid.columns = 2
@@ -181,58 +206,32 @@ func _build_brush_tab() -> ScrollContainer:
 	env_grid.add_theme_constant_override("v_separation", 4)
 	v.add_child(env_grid)
 
-	env_grid.add_child(_mini_label("戰場風向"))
-	opt_wind = OptionButton.new()
-	EWTheme.configure_bounded_option(opt_wind, 120.0)
-	opt_wind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var wind_items: Array = []
 	for d in [EWTypes.Dir.NONE, EWTypes.Dir.N, EWTypes.Dir.E, EWTypes.Dir.S, EWTypes.Dir.W]:
-		opt_wind.add_item(EWTypes.DIR_NAMES[d], d + 10)
-	opt_wind.item_selected.connect(func(idx: int) -> void:
-		if _syncing_ui or state == null: return
-		state.wind = opt_wind.get_item_id(idx) - 10
-		state_modified.emit()
-	)
-	env_grid.add_child(opt_wind)
+		wind_items.append([EWTypes.DIR_NAMES[d], d + 10])
+	opt_wind = _add_env_option(env_grid, "戰場風向", wind_items, func(id_v: int) -> void: state.wind = id_v - 10)
 
 	env_grid.add_child(_mini_label("初始靈能 (Flux)"))
 	spin_flux = SpinBox.new()
-	spin_flux.min_value = 0; spin_flux.max_value = 6
+	spin_flux.min_value = 0
+	spin_flux.max_value = 6
 	spin_flux.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spin_flux.value_changed.connect(func(val: float) -> void:
-		if _syncing_ui or state == null: return
+		if _syncing_ui or state == null:
+			return
 		state.flux = clampi(int(val), 0, state.config.max_flux)
 		state_modified.emit()
 	)
 	env_grid.add_child(spin_flux)
 
-	env_grid.add_child(_mini_label("小隊序列等級"))
-	opt_seq = OptionButton.new()
-	EWTheme.configure_bounded_option(opt_seq, 120.0)
-	opt_seq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opt_seq.add_item("序列 9 (基礎五元)", 9)
-	opt_seq.add_item("序列 8 (塑形增幅)", 8)
-	opt_seq.add_item("序列 7 (延時符)", 7)
-	opt_seq.add_item("序列 6 (物質轉律)", 6)
-	opt_seq.item_selected.connect(func(idx: int) -> void:
-		if _syncing_ui or state == null: return
-		state.sequence_rank = opt_seq.get_item_id(idx)
-		state_modified.emit()
-	)
-	env_grid.add_child(opt_seq)
-
-	env_grid.add_child(_mini_label("氣候環境"))
-	opt_ambient = OptionButton.new()
-	EWTheme.configure_bounded_option(opt_ambient, 120.0)
-	opt_ambient.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opt_ambient.add_item("%s (冰3脈衝融)" % String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.TEMPERATE]), EWTypes.AmbientTemp.TEMPERATE)
-	opt_ambient.add_item(String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.FROST]), EWTypes.AmbientTemp.FROST)
-	opt_ambient.add_item(String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.ARID]), EWTypes.AmbientTemp.ARID)
-	opt_ambient.item_selected.connect(func(idx: int) -> void:
-		if _syncing_ui or state == null: return
-		state.ambient_temp = opt_ambient.get_item_id(idx)
-		state_modified.emit()
-	)
-	env_grid.add_child(opt_ambient)
+	opt_seq = _add_env_option(env_grid, "小隊序列等級", [
+		["序列 9 (基礎五元)", 9], ["序列 8 (塑形增幅)", 8], ["序列 7 (延時符)", 7], ["序列 6 (物質轉律)", 6],
+	], func(id_v: int) -> void: state.sequence_rank = id_v)
+	opt_ambient = _add_env_option(env_grid, "氣候環境", [
+		["%s (冰3脈衝融)" % String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.TEMPERATE]), EWTypes.AmbientTemp.TEMPERATE],
+		[String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.FROST]), EWTypes.AmbientTemp.FROST],
+		[String(EWTypes.BIOME_NAMES[EWTypes.AmbientTemp.ARID]), EWTypes.AmbientTemp.ARID],
+	], func(id_v: int) -> void: state.ambient_temp = id_v)
 
 	v.add_child(HSeparator.new())
 	var rel_h := HBoxContainer.new()
@@ -259,63 +258,51 @@ func _build_brush_tab() -> ScrollContainer:
 	var util_h := HBoxContainer.new()
 	util_h.add_theme_constant_override("separation", 6)
 	v.add_child(util_h)
-	var btn_reai := Button.new()
-	btn_reai.text = "重算敵方預告"
-	btn_reai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_reai.pressed.connect(func() -> void:
-		if state == null: return
-		var prepped := EWSim.prepare_playtest_state(state, true)
-		state.intents = prepped.intents
+	util_h.add_child(EWTheme.make_button("重算敵方預告", func() -> void:
+		if state == null:
+			return
+		state.intents = EWSim.prepare_playtest_state(state, true).intents
 		request_log.emit(EWTheme.bb("cyan", "✎ 已依目前佈局重算 AI 預告"))
 		state_modified.emit()
-	)
-	util_h.add_child(btn_reai)
+	, "", "", &"", 0, true))
+	util_h.add_child(EWTheme.make_button("清空棋盤 8×8", _on_clear_board, "", "", &"", 0, true))
+	return tab["scroll"] as ScrollContainer
 
-	var btn_clear := Button.new()
-	btn_clear.text = "清空棋盤 8×8"
-	btn_clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_clear.pressed.connect(func() -> void:
-		if state == null: return
-		var cfg := state.config.clone()
-		state.init_empty(8, 8)
-		state.config = cfg
-		state.scenario_id = "sandbox_blank"
-		state.scenario_title = "空白沙盒 8×8"
-		state.objective_text = "殲滅全部敵人"
-		state.hint_text = "用右側畫筆自由佈置地形、物質與角色，按『進入實戰測試』即刻驗證！"
-		state.require_objective_alive = false
-		state.max_rounds = 0
-		state.sequence_rank = 6
-		state.add_body(EWSerializer.create_preset_body("hero_kael", Vector2i(1, 4)))
-		state.add_body(EWSerializer.create_preset_body("hero_vela", Vector2i(1, 5)))
-		state.add_body(EWSerializer.create_preset_body("hero_sol", Vector2i(1, 6)))
-		state_modified.emit()
-	)
-	util_h.add_child(btn_clear)
-	return sc
+
+func _on_clear_board() -> void:
+	if state == null:
+		return
+	var cfg := state.config.clone()
+	state.init_empty(8, 8)
+	state.config = cfg
+	state.scenario_id = "sandbox_blank"
+	state.scenario_title = "空白沙盒 8×8"
+	state.objective_text = "殲滅全部敵人"
+	state.hint_text = "用右側畫筆自由佈置地形、物質與角色，按『進入實戰測試』即刻驗證！"
+	state.require_objective_alive = false
+	state.max_rounds = 0
+	state.sequence_rank = 6
+	for pair in [["hero_kael", Vector2i(1, 4)], ["hero_vela", Vector2i(1, 5)], ["hero_sol", Vector2i(1, 6)]]:
+		state.add_body(EWSerializer.create_preset_body(String(pair[0]), pair[1] as Vector2i))
+	state_modified.emit()
 
 
 func _build_tuning_tab() -> ScrollContainer:
 	var tab := _make_tab_scroll("即時調參", 5)
-	var sc: ScrollContainer = tab["scroll"]
 	var v: VBoxContainer = tab["vbox"]
 
 	var hdr_h := HBoxContainer.new()
 	v.add_child(hdr_h)
-	var tip := _mini_label("即時生效（懸停預演與 AI 評測立即同步）")
-	EWTheme.configure_clipped_label(tip, true)
-	hdr_h.add_child(tip)
-	var btn_def := Button.new()
-	btn_def.text = "還原預設"
-	btn_def.pressed.connect(func() -> void:
-		if state == null: return
+	hdr_h.add_child(EWTheme.make_label("即時生效（懸停預演與 AI 評測立即同步）", 12, "subtle", "", false, true))
+	hdr_h.add_child(EWTheme.make_button("還原預設", func() -> void:
+		if state == null:
+			return
 		state.config = EWConfig.new()
 		state.flux = mini(state.flux, state.config.max_flux)
 		sync_from_state(state, is_editing)
 		request_log.emit(EWTheme.bb("gold", "✎ 參數已還原預設值"))
 		state_modified.emit()
-	)
-	hdr_h.add_child(btn_def)
+	))
 
 	var last_cat := ""
 	for spec in EWConfig.PARAM_SPECS:
@@ -323,11 +310,7 @@ func _build_tuning_tab() -> ScrollContainer:
 		if cat != last_cat:
 			last_cat = cat
 			v.add_child(HSeparator.new())
-			var cl := Label.new()
-			cl.text = cat
-			cl.add_theme_font_size_override("font_size", 12)
-			EWTheme.bind_color(cl, "gold")
-			v.add_child(cl)
+			v.add_child(EWTheme.make_label(cat, 12, "gold"))
 		var row := HBoxContainer.new()
 		v.add_child(row)
 		var lb := _mini_label(spec["label"])
@@ -339,7 +322,8 @@ func _build_tuning_tab() -> ScrollContainer:
 		sp.custom_minimum_size = Vector2(78, 0)
 		var key: String = spec["key"]
 		sp.value_changed.connect(func(val: float) -> void:
-			if _syncing_ui or state == null: return
+			if _syncing_ui or state == null:
+				return
 			state.config.set(key, int(val))
 			if key == "max_flux":
 				state.flux = mini(state.flux, state.config.max_flux)
@@ -347,12 +331,11 @@ func _build_tuning_tab() -> ScrollContainer:
 		)
 		param_spinboxes[key] = sp
 		row.add_child(sp)
-	return sc
+	return tab["scroll"] as ScrollContainer
 
 
 func _build_io_bench_tab() -> ScrollContainer:
 	var tab := _make_tab_scroll("關卡與評測", 6)
-	var sc: ScrollContainer = tab["scroll"]
 	var v: VBoxContainer = tab["vbox"]
 
 	v.add_child(_mini_label("關卡標題："))
@@ -371,10 +354,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	edit_filename.text = "custom_level"
 	edit_filename.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fn_h.add_child(edit_filename)
-	var btn_save := Button.new()
-	btn_save.text = "儲存 JSON"
-	btn_save.pressed.connect(_on_save_json)
-	fn_h.add_child(btn_save)
+	fn_h.add_child(EWTheme.make_button("儲存 JSON", _on_save_json))
 
 	var ld_h := HBoxContainer.new()
 	v.add_child(ld_h)
@@ -382,44 +362,28 @@ func _build_io_bench_tab() -> ScrollContainer:
 	EWTheme.configure_bounded_option(opt_saved_levels, 120.0)
 	opt_saved_levels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ld_h.add_child(opt_saved_levels)
-	var btn_load := Button.new()
-	btn_load.text = "載入"
-	btn_load.pressed.connect(_on_load_selected_json)
-	ld_h.add_child(btn_load)
+	ld_h.add_child(EWTheme.make_button("載入", _on_load_selected_json))
 
 	var cb_h := HBoxContainer.new()
 	cb_h.add_theme_constant_override("separation", 6)
 	v.add_child(cb_h)
-	var btn_copy := Button.new()
-	btn_copy.text = "複製 JSON"
-	btn_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_copy.pressed.connect(func() -> void:
-		if state == null: return
+	cb_h.add_child(EWTheme.make_button("複製 JSON", func() -> void:
+		if state == null:
+			return
 		EWStorage.set_clipboard(EWSerializer.to_json_string(state, false))
-		request_log.emit("[color=#5ce68a]✓ 已複製目前關卡 JSON 至剪貼簿[/color]")
-	)
-	cb_h.add_child(btn_copy)
-
-	var btn_paste := Button.new()
-	btn_paste.text = "剪貼簿匯入 JSON"
-	btn_paste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_paste.pressed.connect(func() -> void:
-		var txt := EWStorage.get_clipboard()
-		var res := EWSerializer.from_json_string(txt, true)
+		request_log.emit(EWTheme.bb("success", "✓ 已複製目前關卡 JSON 至剪貼簿"))
+	, "", "", &"", 0, true))
+	cb_h.add_child(EWTheme.make_button("剪貼簿匯入 JSON", func() -> void:
+		var res := EWSerializer.from_json_string(EWStorage.get_clipboard(), true)
 		if res["valid"]:
-			request_log.emit("[color=#5ce68a]✓ 成功從剪貼簿匯入關卡！[/color]")
+			request_log.emit(EWTheme.bb("success", "✓ 成功從剪貼簿匯入關卡！"))
 			level_loaded.emit(res["state"])
 		else:
-			request_log.emit("[color=#ef6060]匯入失敗：%s[/color]" % "; ".join(res["errors"]))
-	)
-	cb_h.add_child(btn_paste)
+			request_log.emit(EWTheme.bb("danger", "匯入失敗：%s" % "; ".join(res["errors"])))
+	, "", "", &"", 0, true))
 
 	v.add_child(HSeparator.new())
-	var btn_bench := Button.new()
-	btn_bench.text = "🤖 一鍵 AI 試跑評測 (直打流 vs 系統流)"
-	EWTheme.bind_color(btn_bench, "gold")
-	btn_bench.pressed.connect(_on_run_ai_bench)
-	v.add_child(btn_bench)
+	v.add_child(EWTheme.make_button("🤖 一鍵 AI 試跑評測 (直打流 vs 系統流)", _on_run_ai_bench, "", "gold"))
 
 	lbl_bench_out = RichTextLabel.new()
 	lbl_bench_out.bbcode_enabled = true
@@ -430,30 +394,21 @@ func _build_io_bench_tab() -> ScrollContainer:
 	v.add_child(lbl_bench_out)
 
 	refresh_saved_levels()
-	return sc
+	return tab["scroll"] as ScrollContainer
 
 
 func _add_brush_group(parent: VBoxContainer, title: String, brushes: Array[Dictionary], cols: int) -> void:
-	var lb := Label.new()
-	lb.text = title
-	lb.add_theme_font_size_override("font_size", 12)
-	EWTheme.bind_color(lb, "gold")
-	parent.add_child(lb)
+	parent.add_child(EWTheme.make_label(title, 12, "gold"))
 	var g := GridContainer.new()
 	g.columns = cols
 	g.add_theme_constant_override("h_separation", 4)
 	g.add_theme_constant_override("v_separation", 4)
 	parent.add_child(g)
 	for br in brushes:
-		var btn := Button.new()
-		btn.text = br["label"]
+		var btn := EWTheme.make_button(String(br["label"]), func() -> void: _select_brush(br), "", "", &"", EWTheme.FONT_MICRO, true)
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		btn.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var key := "%s:%s" % [br["cat"], br["id"]]
-		brush_buttons[key] = btn
-		btn.pressed.connect(func() -> void: _select_brush(br))
+		brush_buttons["%s:%s" % [br["cat"], br["id"]]] = btn
 		g.add_child(btn)
 
 
@@ -470,11 +425,7 @@ func _select_brush(br: Dictionary) -> void:
 
 
 func _mini_label(txt: String) -> Label:
-	var l := Label.new()
-	l.text = txt
-	l.add_theme_font_size_override("font_size", 12)
-	EWTheme.bind_color(l, "subtle")
-	return l
+	return EWTheme.make_label(txt, 12, "subtle")
 
 
 func sync_from_state(st: EWState, editing: bool) -> void:
@@ -493,13 +444,10 @@ func sync_from_state(st: EWState, editing: bool) -> void:
 		_select_opt_id(opt_seq, state.sequence_rank)
 		_select_opt_id(opt_ambient, state.ambient_temp)
 		edit_title.text = state.scenario_title
-
 		for k in param_spinboxes.keys():
 			param_spinboxes[k].value = int(state.config.get(k))
 
-		var prev_hid := ""
-		if opt_relic_hero.selected >= 0 and opt_relic_hero.item_count > 0:
-			prev_hid = String(opt_relic_hero.get_item_metadata(opt_relic_hero.selected))
+		var prev_hid := String(opt_relic_hero.get_item_metadata(opt_relic_hero.selected)) if opt_relic_hero.selected >= 0 and opt_relic_hero.item_count > 0 else ""
 		opt_relic_hero.clear()
 		var sel_idx := 0
 		var heroes := state.get_heroes()
@@ -511,14 +459,13 @@ func sync_from_state(st: EWState, editing: bool) -> void:
 		if opt_relic_hero.item_count > 0:
 			opt_relic_hero.select(sel_idx)
 		_sync_relic_checkboxes()
-
 	_syncing_ui = false
 
 
 func _sync_relic_checkboxes() -> void:
 	var old_sync := _syncing_ui
 	_syncing_ui = true
-	var h: EWState.BodyEntity = _get_selected_relic_hero()
+	var h := _get_selected_relic_hero()
 	for rid in relic_checks.keys():
 		var cb: CheckBox = relic_checks[rid]
 		cb.disabled = (h == null)
@@ -529,14 +476,15 @@ func _sync_relic_checkboxes() -> void:
 func _get_selected_relic_hero() -> EWState.BodyEntity:
 	if state == null or opt_relic_hero.item_count == 0 or opt_relic_hero.selected < 0:
 		return null
-	var hid := String(opt_relic_hero.get_item_metadata(opt_relic_hero.selected))
-	return state.bodies.get(hid, null)
+	return state.bodies.get(String(opt_relic_hero.get_item_metadata(opt_relic_hero.selected)), null)
 
 
 func _on_relic_toggled(rid: String, on: bool) -> void:
-	if _syncing_ui: return
+	if _syncing_ui:
+		return
 	var h := _get_selected_relic_hero()
-	if h == null or not EWTypes.RELICS.has(rid): return
+	if h == null or not EWTypes.RELICS.has(rid):
+		return
 	var abonus: int = int(EWTypes.RELICS[rid].get("armor_bonus", 0))
 	if on and not h.relic_ids.has(rid):
 		h.relic_ids.append(rid)
@@ -553,107 +501,80 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 	if state == null or not state.in_bounds(coord) or not is_editing:
 		return false
 	var c := state.cell_at(coord)
-
 	if mouse_button == MOUSE_BUTTON_RIGHT:
 		var removed_sp := _erase_pending_spawns_at(coord)
 		if c.body_id != "":
 			state.remove_body(c.body_id)
 		elif state.overwatch_traps.has(coord):
 			state.overwatch_traps.erase(coord)
-		elif removed_sp:
-			pass
-		elif c.air != null:
-			c.air = null
-		elif c.surface != null:
-			c.surface = null
-		else:
-			c.terrain = EWState.TerrainLayer.new()
+		elif not removed_sp:
+			if c.air != null:
+				c.air = null
+			elif c.surface != null:
+				c.surface = null
+			else:
+				c.terrain = EWState.TerrainLayer.new()
 		state_modified.emit()
 		return true
 
 	var cat: String = active_brush["cat"]
 	var bid: String = active_brush["id"]
-
 	match cat:
 		"TERRAIN":
+			var spec: Array = TERRAIN_SPECS.get(bid, [])
 			var t := EWState.TerrainLayer.new()
-			match bid:
-				"FLOOR_LOW":   t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 1; t.material = EWTypes.TerrainMaterial.STONE
-				"FLOOR_HIGH":  t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 2; t.material = EWTypes.TerrainMaterial.STONE
-				"WOOD_HIGH":   t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 2; t.material = EWTypes.TerrainMaterial.WOOD; t.durability = 2
-				"METAL_FLOOR": t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 1; t.material = EWTypes.TerrainMaterial.METAL
-				"BRIDGE":      t.kind = EWTypes.TerrainKind.BRIDGE; t.elevation = 1; t.material = EWTypes.TerrainMaterial.WOOD; t.durability = 2
-				"WALL":
-					t.kind = EWTypes.TerrainKind.WALL; t.elevation = 2; t.material = EWTypes.TerrainMaterial.STONE
-					if c.body_id != "": state.remove_body(c.body_id)
-					c.surface = null; c.air = null; state.overwatch_traps.erase(coord)
-				"WOOD_WALL":
-					t.kind = EWTypes.TerrainKind.WALL; t.elevation = 2; t.material = EWTypes.TerrainMaterial.WOOD; t.durability = 2
-					if c.body_id != "": state.remove_body(c.body_id)
-					c.surface = null; c.air = null; state.overwatch_traps.erase(coord)
-				"PIT":
-					t.kind = EWTypes.TerrainKind.PIT; t.elevation = 0
-					if c.body_id != "": state.remove_body(c.body_id)
-					c.surface = null; state.overwatch_traps.erase(coord)
-				"WATER_SRC":
-					t.kind = EWTypes.TerrainKind.FLOOR; t.elevation = 2; t.is_water_source = true
-					var ws := EWState.SurfaceLayer.new(); ws.substance = EWTypes.Substance.WATER; ws.phase = 0
-					c.surface = ws
+			if not spec.is_empty():
+				t.kind = int(spec[0])
+				t.elevation = int(spec[1])
+				t.material = int(spec[2])
+				t.durability = int(spec[3])
+				if bool(spec[4]):
+					if c.body_id != "":
+						state.remove_body(c.body_id)
+					c.surface = null
+					state.overwatch_traps.erase(coord)
+				if bool(spec[5]):
+					c.air = null
+			if bid == "WATER_SRC":
+				t.is_water_source = true
+				var ws := EWState.SurfaceLayer.new()
+				ws.substance = EWTypes.Substance.WATER
+				c.surface = ws
 			c.terrain = t
-
 		"SURFACE":
 			if c.terrain.kind == EWTypes.TerrainKind.WALL or c.terrain.kind == EWTypes.TerrainKind.PIT:
 				return false
+			var spec: Array = SURFACE_SPECS.get(bid, [])
+			if spec.is_empty():
+				return false
 			var s := EWState.SurfaceLayer.new()
-			match bid:
-				"WATER":     s.substance = EWTypes.Substance.WATER; s.phase = 0
-				"WATER_SPK": s.substance = EWTypes.Substance.WATER; s.phase = 0; s.spark = 1
-				"WATER_BLT": s.substance = EWTypes.Substance.WATER; s.phase = 0; s.blight = 1
-				"ICE":       s.substance = EWTypes.Substance.WATER; s.phase = -1; s.ice_decay_pulses = state.config.ice_decay_pulses
-				"ICE_SPK":   s.substance = EWTypes.Substance.WATER; s.phase = -1; s.spark = 1; s.ice_decay_pulses = state.config.ice_decay_pulses
-				"OIL":       s.substance = EWTypes.Substance.OIL; s.phase = 0
-				"WAX":       s.substance = EWTypes.Substance.OIL; s.phase = -1
-				"BLAZE":     s.substance = EWTypes.Substance.OIL; s.phase = 1; s.fuel = state.config.blaze_fuel
+			s.substance = int(spec[0])
+			s.phase = int(spec[1])
+			s.spark = int(spec[2])
+			s.blight = int(spec[3])
+			if s.substance == EWTypes.Substance.WATER and s.phase == -1:
+				s.ice_decay_pulses = state.config.ice_decay_pulses
+			elif s.substance == EWTypes.Substance.OIL and s.phase == 1:
+				s.fuel = state.config.blaze_fuel
 			c.surface = s
-
 		"AIR":
 			if c.terrain.kind == EWTypes.TerrainKind.WALL:
 				return false
+			var spec: Array = AIR_SPECS.get(bid, [])
+			if spec.is_empty():
+				return false
 			var a := EWState.AirLayer.new()
-			match bid:
-				"VAPOR":     a.kind = EWTypes.AirKind.VAPOR; a.lifespan = state.config.vapor_lifespan
-				"VAPOR_SPK": a.kind = EWTypes.AirKind.VAPOR; a.spark = 1; a.lifespan = state.config.vapor_lifespan
-				"VAPOR_BLT": a.kind = EWTypes.AirKind.VAPOR; a.blight = 1; a.lifespan = state.config.vapor_lifespan
-				"SMOKE":     a.kind = EWTypes.AirKind.SMOKE; a.lifespan = state.config.smoke_lifespan
+			a.kind = int(spec[0])
+			a.spark = int(spec[1])
+			a.blight = int(spec[2])
+			a.lifespan = state.config.smoke_lifespan if a.kind == EWTypes.AirKind.SMOKE else state.config.vapor_lifespan
 			c.air = a
-
 		"MATTER":
 			if bid == "CLEAR_SA":
-				c.surface = null; c.air = null
-
+				c.surface = null
+				c.air = null
 		"BODY":
-			if bid == "ERASE_BODY":
-				if c.body_id != "": state.remove_body(c.body_id)
-				_erase_pending_spawns_at(coord)
-			elif bid == "SPAWN_ARSON" or bid == "SPAWN_HOUND":
-				_apply_spawn_brush(coord, bid)
-			elif c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT:
-				if c.body_id != "":
-					state.remove_body(c.body_id)
-				if bid in ["hero_kael", "hero_vela", "hero_sol"] and state.bodies.has(bid):
-					state.move_body_coord(state.bodies[bid], coord)
-				else:
-					var unique_id := ""
-					if not (bid in ["hero_kael", "hero_vela", "hero_sol", "BOSS_FURNACE", "CONDUIT"]):
-						unique_id = "%s_%d_%d" % [bid.to_lower(), coord.x, coord.y]
-					var nb := EWSerializer.create_preset_body(bid, coord, unique_id)
-					if nb != null:
-						if state.bodies.has(nb.id):
-							state.remove_body(nb.id)
-						state.add_body(nb)
-						if nb.is_objective:
-							state.require_objective_alive = true
-			else:
+			if not _apply_body_brush(coord, c, bid):
 				return false
 
 	state.game_status = "PLAYING"
@@ -661,17 +582,36 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 	return true
 
 
-func _apply_spawn_brush(coord: Vector2i, bid: String) -> bool:
-	var c := state.cell_at(coord)
+func _apply_body_brush(coord: Vector2i, c: EWState.Cell, bid: String) -> bool:
+	if bid == "ERASE_BODY":
+		if c.body_id != "":
+			state.remove_body(c.body_id)
+		_erase_pending_spawns_at(coord)
+		return true
 	if c.terrain.kind == EWTypes.TerrainKind.WALL or c.terrain.kind == EWTypes.TerrainKind.PIT:
 		return false
-	_erase_pending_spawns_at(coord)
-	var sp := EWState.SpawnTelegraph.new()
-	sp.pos = coord
-	sp.archetype = "ARSONIST" if bid == "SPAWN_ARSON" else "STORM_HOUND"
-	sp.id = "sb_%s_%d_%d" % [sp.archetype.to_lower(), coord.x, coord.y]
-	sp.rounds_until = 1
-	state.pending_spawns.append(sp)
+	if bid == "SPAWN_ARSON" or bid == "SPAWN_HOUND":
+		_erase_pending_spawns_at(coord)
+		var sp := EWState.SpawnTelegraph.new()
+		sp.pos = coord
+		sp.archetype = "ARSONIST" if bid == "SPAWN_ARSON" else "STORM_HOUND"
+		sp.id = "sb_%s_%d_%d" % [sp.archetype.to_lower(), coord.x, coord.y]
+		sp.rounds_until = 1
+		state.pending_spawns.append(sp)
+		return true
+	if c.body_id != "":
+		state.remove_body(c.body_id)
+	if bid in ["hero_kael", "hero_vela", "hero_sol"] and state.bodies.has(bid):
+		state.move_body_coord(state.bodies[bid], coord)
+		return true
+	var unique_id := "" if (bid in ["hero_kael", "hero_vela", "hero_sol", "BOSS_FURNACE", "CONDUIT"]) else "%s_%d_%d" % [bid.to_lower(), coord.x, coord.y]
+	var nb := EWSerializer.create_preset_body(bid, coord, unique_id)
+	if nb != null:
+		if state.bodies.has(nb.id):
+			state.remove_body(nb.id)
+		state.add_body(nb)
+		if nb.is_objective:
+			state.require_objective_alive = true
 	return true
 
 
@@ -686,10 +626,13 @@ func refresh_saved_levels() -> void:
 
 
 func _on_save_json() -> void:
-	if state == null: return
+	if state == null:
+		return
 	var raw := edit_filename.text.strip_edges().replace(" ", "_")
-	if raw == "": raw = "custom_level"
-	if not raw.ends_with(".json"): raw += ".json"
+	if raw == "":
+		raw = "custom_level"
+	if not raw.ends_with(".json"):
+		raw += ".json"
 	state.scenario_id = raw.get_basename()
 	if edit_title.text.strip_edges() != "":
 		state.scenario_title = edit_title.text.strip_edges()
@@ -698,32 +641,33 @@ func _on_save_json() -> void:
 	if res["ok"]:
 		refresh_saved_levels()
 		custom_levels_changed.emit()
-		request_log.emit("[color=#5ce68a]✓ 已儲存至 %s[/color]" % path)
+		request_log.emit(EWTheme.bb("success", "✓ 已儲存至 %s" % path))
 	else:
-		request_log.emit("[color=#ef6060]儲存失敗：%s[/color]" % res["error"])
+		request_log.emit(EWTheme.bb("danger", "儲存失敗：%s" % res["error"]))
 
 
 func _on_load_selected_json() -> void:
-	if opt_saved_levels.selected < 0: return
-	var meta = opt_saved_levels.get_item_metadata(opt_saved_levels.selected)
-	if meta == null or String(meta) == "": return
+	if opt_saved_levels.selected < 0:
+		return
+	var meta: Variant = opt_saved_levels.get_item_metadata(opt_saved_levels.selected)
+	if meta == null or String(meta) == "":
+		return
 	var res := EWStorage.load_level(String(meta), true)
 	if res["valid"]:
 		edit_filename.text = String(meta).get_file().get_basename()
-		request_log.emit("[color=#5ce68a]✓ 已載入關卡 %s[/color]" % String(meta))
+		request_log.emit(EWTheme.bb("success", "✓ 已載入關卡 %s" % String(meta)))
 		level_loaded.emit(res["state"])
 	else:
-		request_log.emit("[color=#ef6060]載入失敗：%s[/color]" % "; ".join(res["errors"]))
+		request_log.emit(EWTheme.bb("danger", "載入失敗：%s" % "; ".join(res["errors"])))
 
 
 func _on_run_ai_bench() -> void:
-	if state == null: return
-	if state.get_heroes().is_empty() or state.get_enemies().is_empty():
-		lbl_bench_out.text = "[color=#ef6060]需要至少 1 名英雄與 1 名敵人才能進行 AI 試跑評測。[/color]"
+	if state == null:
 		return
-	var test_st := EWSim.prepare_playtest_state(state, false)
-
-	var cmp := EWBot.compare_policies(test_st, 8)
+	if state.get_heroes().is_empty() or state.get_enemies().is_empty():
+		lbl_bench_out.text = EWTheme.bb("danger", "需要至少 1 名英雄與 1 名敵人才能進行 AI 試跑評測。")
+		return
+	var cmp := EWBot.compare_policies(EWSim.prepare_playtest_state(state, false), 8)
 	var n: Dictionary = cmp["naive"]
 	var s: Dictionary = cmp["systemic"]
 	var pass_str := EWTheme.bb("success", "PASS ✓ (系統流勝出)") if cmp["anti_rube_goldberg_pass"] else EWTheme.bb("amber", "WARN (直打流過強或系統難度過高)")
@@ -742,7 +686,6 @@ func _on_run_ai_bench() -> void:
 	if not s["chains"].is_empty():
 		lines.append("  湧現招式: %s" % EWTheme.bb("gold", ", ".join(s["chains"].slice(0, 6))))
 	lbl_bench_out.text = "\n".join(lines)
-	var log_msg := EWTheme.bb("gold", "🤖 AI 評測：系統流 %s (%d輪)，主軸 %s %.1f%%" % [
+	request_log.emit(EWTheme.bb("gold", "🤖 AI 評測：系統流 %s (%d輪)，主軸 %s %.1f%%" % [
 		s["status"], s["rounds"], String(cmp["dominant_family"]), float(cmp["dominant_pct"])
-	])
-	request_log.emit(log_msg)
+	]))
