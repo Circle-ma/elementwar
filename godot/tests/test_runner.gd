@@ -11,6 +11,7 @@ func _get_suites() -> Array[Dictionary]:
 		{"id": "tier2_regressions", "title": "TIER 2B: v5 第一性原理升級、對抗回歸與深層規則硬化", "cls": EWTestTier2Regressions},
 		{"id": "tier3_scenarios", "title": "TIER 3 & 3.5: 六大招牌湧現劇本與新手學院 6 堂互動課", "cls": EWTestTier3Scenarios},
 		{"id": "tier3_toolchain", "title": "TIER 3.6: Agent-Native 工具鏈、錯誤碼、Diff、會話與格式化驗證", "cls": EWTestTier3Toolchain},
+		{"id": "tier3_hygiene", "title": "TIER 3.7: 查詢BFS、3D批處理與地形建構、主題與設定單元驗證", "cls": EWTestTier3Hygiene},
 		{"id": "tier4_fuzz", "title": "TIER 4: 2,000 步全關卡確定性 Fuzz 與 18 條不變量壓測", "cls": EWTestTier4Fuzz},
 	]
 

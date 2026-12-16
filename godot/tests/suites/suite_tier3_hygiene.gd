@@ -1,0 +1,225 @@
+class_name EWTestTier3Hygiene
+extends RefCounted
+
+## Tier 3.7: Characterization & Architecture Hygiene Tests
+## Locks down BFS queries, 3D diorama batching/terrain builders, dual-theme variations,
+## EWSettings clamping/persistence, and EWStorage edge paths before & after refactoring.
+
+
+static func get_test_names() -> Array[String]:
+	return [
+		"test_queries_bfs_characterization",
+		"test_diorama_mesh_batcher_and_sigs",
+		"test_diorama_terrain_builder_headless",
+		"test_theme_dual_mode_and_ivory_parity",
+		"test_settings_clamping_and_timings",
+		"test_storage_io_edge_paths",
+	]
+
+
+static func test_queries_bfs_characterization(t: EWTestCtx) -> void:
+	var st := t.mk_st(7, 5)
+	for x in range(1, 6):
+		EWScenarios._put_water(st, Vector2i(x, 2))
+	EWScenarios._put_water(st, Vector2i(3, 1))
+	EWScenarios._put_water(st, Vector2i(3, 3))
+
+	var net_all := EWQueries.collect_conductive_network(st, Vector2i(1, 2), 4)
+	t.check(net_all.size() == 7 and net_all[0] == Vector2i(1, 2) and net_all.has(Vector2i(5, 2)),
+		"BFS: conductive network collects 7 connected water tiles within max_dist=4")
+	var net_short := EWQueries.collect_conductive_network(st, Vector2i(1, 2), 2)
+	t.check(net_short.size() == 3 and net_short.has(Vector2i(3, 2)) and not net_short.has(Vector2i(4, 2)),
+		"BFS: conductive network honors max_dist=2 boundary")
+	var edges := EWQueries.collect_conductive_edges(st, Vector2i(1, 2), 4)
+	t.check(edges.size() == net_all.size() - 1,
+		"BFS: conductive edges form spanning tree with N-1 edges")
+	var all_ortho := true
+	for e in edges:
+		if EWTypes.manhattan(e[0] as Vector2i, e[1] as Vector2i) != 1:
+			all_ortho = false
+	t.check(all_ortho, "BFS: every conductive edge is strictly orthogonal (manhattan == 1)")
+	t.check(EWQueries.collect_conductive_network(st, Vector2i(0, 0), 4).is_empty(),
+		"BFS: dry origin yields empty conductive network")
+	t.check(EWQueries.collect_conductive_network(st, Vector2i(-1, 0), 4).is_empty(),
+		"BFS: out-of-bounds origin yields empty conductive network")
+
+	for x in range(1, 5):
+		EWScenarios._put_smoke(st, Vector2i(x, 4), 2)
+	var smk := EWQueries.collect_smoke_network(st, Vector2i(1, 4), 2)
+	t.check(smk.size() == 3 and smk.has(Vector2i(3, 4)) and not smk.has(Vector2i(4, 4)),
+		"BFS: smoke network honors max_dist=2 boundary")
+	t.check(EWQueries.collect_smoke_network(st, Vector2i(0, 0), 4).is_empty(),
+		"BFS: clear air origin yields empty smoke network")
+
+
+static func test_diorama_mesh_batcher_and_sigs(t: EWTestCtx) -> void:
+	var root := Node3D.new()
+	var shared_mat := StandardMaterial3D.new()
+	var solo_mat := StandardMaterial3D.new()
+	var anim_mat := ShaderMaterial.new()
+	anim_mat.shader = load("res://shaders/paper_cardstock_3d.gdshader") as Shader
+	anim_mat.set_shader_parameter("banner_sway", 0.12)
+
+	for i in range(3):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.5, 0.5, 0.5)
+		mi.mesh = bm
+		mi.material_override = shared_mat
+		mi.position = Vector3(float(i), 0.0, 0.0)
+		root.add_child(mi)
+
+	var keep_nobatch := MeshInstance3D.new()
+	keep_nobatch.mesh = BoxMesh.new()
+	keep_nobatch.material_override = shared_mat
+	keep_nobatch.set_meta("no_batch", true)
+	root.add_child(keep_nobatch)
+
+	var keep_solo := MeshInstance3D.new()
+	keep_solo.mesh = BoxMesh.new()
+	keep_solo.material_override = solo_mat
+	root.add_child(keep_solo)
+
+	var keep_anim := MeshInstance3D.new()
+	keep_anim.mesh = QuadMesh.new()
+	keep_anim.material_override = anim_mat
+	root.add_child(keep_anim)
+
+	EWDioramaMeshBatcher.batch_static_children(root)
+	# 3 batched -> 1 merged + 1 no_batch + 1 solo + 1 anim = 4 children
+	t.check(root.get_child_count() == 4,
+		"Batcher: merges 3 identical-material static siblings into 1 batch while keeping special nodes (%d)" % root.get_child_count())
+	var found_batch := false
+	for ch in root.get_children():
+		if ch.name.begins_with("Batch_") and ch is MeshInstance3D:
+			var bmi := ch as MeshInstance3D
+			found_batch = bmi.mesh != null and bmi.mesh.get_surface_count() == 1 and bmi.material_override == shared_mat
+	t.check(found_batch, "Batcher: merged batch node retains shared Material and valid ArrayMesh")
+	root.free()
+
+	var st := EWScenarios.build("aqueduct_trial")
+	var t_sig0 := EWDioramaMeshBatcher.compute_terrain_sig(st)
+	var s_sig0 := EWDioramaMeshBatcher.compute_surface_air_sig(st)
+	var st2 := st.clone()
+	st2.cell_at(Vector2i(0, 0)).terrain.elevation = 2
+	t.check(EWDioramaMeshBatcher.compute_terrain_sig(st2) != t_sig0,
+		"Batcher: compute_terrain_sig changes when tile elevation changes")
+	var st3 := st.clone()
+	st3.wind = EWTypes.Dir.N if st3.wind != EWTypes.Dir.N else EWTypes.Dir.S
+	t.check(EWDioramaMeshBatcher.compute_surface_air_sig(st3) != s_sig0,
+		"Batcher: compute_surface_air_sig changes when wind changes")
+
+	var fr := EWPresentationFrame.new()
+	fr.state = st
+	fr.active_mode = "IDLE"
+	var tac0 := EWDioramaMeshBatcher.compute_tactical_sig(fr)
+	fr.active_mode = "MOVE"
+	t.check(EWDioramaMeshBatcher.compute_tactical_sig(fr) != tac0,
+		"Batcher: compute_tactical_sig changes when active_mode changes")
+
+
+static func test_diorama_terrain_builder_headless(t: EWTestCtx) -> void:
+	var tb := EWDioramaTerrainBuilder.new()
+	var pack := EWVisualPack.create_papercraft()
+
+	for amb: int in [EWTypes.AmbientTemp.TEMPERATE, EWTypes.AmbientTemp.FROST, EWTypes.AmbientTemp.ARID]:
+		var pal := EWDioramaTerrainBuilder.biome_palette(amb)
+		t.check(pal.has("stone") and pal.has("wood") and pal.has("metal") and pal.has("gold") and pal.has("pit"),
+			"TerrainBuilder: biome_palette(%d) provides full color keys" % amb)
+
+	for sc_id: String in ["aqueduct_trial", "oil_bridge_ambush", "gale_altar", "boss_furnace"]:
+		var st := EWScenarios.build(sc_id)
+		var t_root := Node3D.new()
+		var s_root := Node3D.new()
+		var a_root := Node3D.new()
+		var tac_root := Node3D.new()
+		tb.rebuild_terrain(t_root, st, pack)
+		tb.rebuild_surfaces_and_air(s_root, a_root, st, pack)
+		var fr := EWPresentationFrame.new()
+		fr.state = st
+		for it in st.intents:
+			fr.intent_now.append(EWQueries.compute_intent_preview(st, it))
+		tb.rebuild_tactical_inlays(tac_root, fr)
+		t.check(t_root.get_child_count() > 0,
+			"TerrainBuilder: rebuild_terrain(%s) populates batched 3D terrain (%d nodes)" % [sc_id, t_root.get_child_count()])
+		t.check(tac_root.get_child_count() > 0,
+			"TerrainBuilder: rebuild_tactical_inlays(%s) populates intent telegraphs" % sc_id)
+		var box := EWDioramaTerrainBuilder.tile_aabb(Vector2i(0, 0), st.cell_at(Vector2i(0, 0)))
+		t.check(box.size.x > 0.5 and box.size.y > 0.1 and box.size.z > 0.5,
+			"TerrainBuilder: tile_aabb(%s) returns non-degenerate picking box" % sc_id)
+		t_root.free()
+		s_root.free()
+		a_root.free()
+		tac_root.free()
+
+
+static func test_theme_dual_mode_and_ivory_parity(t: EWTestCtx) -> void:
+	var font := EWTheme.create_ui_font()
+	var req_panels: Array[String] = [
+		"PanelStrip", "PanelRibbon", "PanelFloat", "PanelDock", "PanelModal",
+		"PanelModalInfo", "PanelModalSuccess", "PanelCoach", "PanelBanner",
+		"PanelTarotCard", "PanelTarotSelected",
+	]
+	var req_buttons: Array[String] = [
+		"ButtonEndTurn", "ButtonSequence", "ButtonGhost", "ButtonHeroCard",
+		"ButtonHeroCardActive", "ButtonTutorialGlow", "ButtonActive",
+		"ButtonCard", "ButtonCardFeatured",
+	]
+	var req_labels: Array[String] = ["LabelSection", "LabelMuted", "LabelHeading", "LabelSubheading"]
+
+	var prev_mode := EWTheme.active_mode
+	for mode_i: int in [EWTheme.Mode.ATELIER_LIGHT, EWTheme.Mode.BLUEPRINT_DARK]:
+		var th := EWTheme.build_theme(font, mode_i)
+		var ok_p := true
+		for pn in req_panels:
+			if th.get_stylebox("panel", pn) == null:
+				ok_p = false
+		var ok_b := true
+		for bn in req_buttons:
+			if th.get_stylebox("normal", bn) == null:
+				ok_b = false
+		var ok_l := true
+		for ln in req_labels:
+			if th.get_font_size("font_size", ln) <= 0:
+				ok_l = false
+		t.check(ok_p and ok_b and ok_l,
+			"Theme: mode %d registers all Panel/Button/Label variations cleanly" % mode_i)
+
+	var iv_th := EWTheme.build_ivory_modal_theme(font)
+	t.check(iv_th.get_stylebox("panel", "PanelTarotCard") != null and iv_th.get_stylebox("normal", "ButtonEndTurn") != null,
+		"Theme: build_ivory_modal_theme provides Tarot & EndTurn styles")
+	t.check(EWTheme.bb("gold", "X").begins_with("[color=#") and EWTheme.ivory_bb("gold", "X").begins_with("[color=#"),
+		"Theme: bb() and ivory_bb() emit valid BBCode color tags")
+	EWTheme.active_mode = prev_mode
+
+
+static func test_settings_clamping_and_timings(t: EWTestCtx) -> void:
+	var s := EWSettings.new()
+	s.anim_speed = 1.0
+	var d1 := s.get_beat_delay_sec()
+	s.anim_speed = 3.5
+	var d2 := s.get_beat_delay_sec()
+	t.check(d2 < d1 and d2 >= 0.12 and s.get_banner_duration_sec() >= 0.5,
+		"Settings: anim_speed scales beat delay and banner duration within safe bounds")
+	s.anim_speed = 0.0
+	t.check(s.get_beat_delay_sec() <= 0.9 and s.get_banner_duration_sec() <= 2.2,
+		"Settings: zero anim_speed safely clamps without division by zero")
+	s.locale = "en"
+	s.board_skin = "schematic_2d"
+	s.audio_muted = true
+	s.reset_defaults()
+	t.check(s.locale == "zh_TW" and s.board_skin == "diorama_3d" and not s.audio_muted and s.stretch_aspect == "expand",
+		"Settings: reset_defaults restores canonical defaults")
+
+
+static func test_storage_io_edge_paths(t: EWTestCtx) -> void:
+	var missing := EWStorage.read_json_file("user://_nonexistent_hygiene_check_999.json")
+	t.check(not bool(missing.get("ok", true)), "Storage: read_json_file rejects missing file cleanly")
+	var tmp_p := "user://_unit_test_hygiene_io.json"
+	var wr := EWStorage.write_json_file(tmp_p, {"alpha": 42, "tag": "ok"})
+	t.check(bool(wr.get("ok", false)), "Storage: write_json_file writes object")
+	var rd := EWStorage.read_json_file(tmp_p)
+	t.check(bool(rd.get("ok", false)) and int((rd["data"] as Dictionary).get("alpha", 0)) == 42,
+		"Storage: read_json_file roundtrips written object")
+	t.check(EWStorage.remove_file(tmp_p) == OK and EWStorage.remove_file(tmp_p) == ERR_FILE_NOT_FOUND,
+		"Storage: remove_file deletes once then returns ERR_FILE_NOT_FOUND")
