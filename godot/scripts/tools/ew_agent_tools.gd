@@ -7,6 +7,53 @@ extends RefCounted
 const SESSIONS_DIR: String = "user://ew_sessions"
 
 
+static func _clean_id(raw: String) -> String:
+	return raw.strip_edges().replace("/", "_").replace("..", "_").replace(".json", "")
+
+
+static func _beat_str(st: EWState) -> String:
+	return String(EWSerializer.BEAT_TO_STR.get(st.beat, str(st.beat)))
+
+
+static func _arg_json_str(req: Dictionary, key: String, fallback: String) -> String:
+	var val: Variant = req.get(key, null)
+	return JSON.stringify(val) if (val is Dictionary or val is Array) else String(req.get(key, fallback))
+
+
+static func _level_or_state_arg(req: Dictionary, default_level: String = "aqueduct_trial") -> String:
+	return JSON.stringify(req["state"]) if req.get("state", null) is Dictionary else String(req.get("level", default_level))
+
+
+static func _add_reaction_families(totals: Dictionary, fams: Dictionary) -> void:
+	for fk in fams.keys():
+		totals[fk] = int(totals.get(fk, 0)) + int(fams[fk])
+
+
+static func _build_sim_step_payload(prev_st: EWState, next_st: EWState, cmd: Dictionary, res: Dictionary) -> Dictionary:
+	return {
+		"valid": bool(res["valid"]),
+		"error": String(res["error"]),
+		"error_code": String(res.get("error_code", "")),
+		"cmd": EWSerializer.serialize_cmd(cmd),
+		"chain_id": String(res.get("chain_id", "")),
+		"chain_name": String(res["chain_name"]),
+		"major_tags": _extract_tag_list(res["major_tags"]),
+		"flux_earned": int(res["flux_earned"]),
+		"round": next_st.round,
+		"beat": _beat_str(next_st),
+		"flux": next_st.flux,
+		"game_status": next_st.game_status,
+		"status_reason": next_st.status_reason,
+		"hash_before": prev_st.compute_hash(),
+		"hash_before_hex": prev_st.compute_hash_hex(),
+		"hash": next_st.compute_hash(),
+		"hash_hex": next_st.compute_hash_hex(),
+		"events": EWSerializer.serialize_events(res["events"]),
+		"event_texts": _extract_event_texts(res["events"]),
+		"diff": EWSerializer.compute_state_diff(prev_st, next_st),
+	}
+
+
 static func get_schema() -> Dictionary:
 	EWStorage.install_scenario_loader()
 	var builtin_ids: Array[String] = []
@@ -124,7 +171,7 @@ static func load_level(level: String = "aqueduct_trial", config_json: String = "
 		var candidate := trimmed
 		if not candidate.ends_with(".json") and not candidate.begins_with("res://") and not candidate.begins_with("/") and not candidate.begins_with("user://"):
 			var custom_path := EWSerializer.LEVELS_DIR.path_join(candidate + ".json")
-			if FileAccess.file_exists(custom_path):
+			if EWStorage.file_exists(custom_path):
 				candidate = custom_path
 		if candidate.ends_with(".json") or candidate.begins_with("res://") or candidate.begins_with("/") or candidate.begins_with("user://"):
 			var res := EWStorage.load_level(candidate, true)
@@ -323,10 +370,9 @@ static func _semantic_level_warnings(st: EWState) -> Array[String]:
 
 
 static func validate_level_file(path: String, run_bench: bool = false) -> Dictionary:
-	if path.is_empty() or not FileAccess.file_exists(path):
+	if not EWStorage.file_exists(path):
 		return {"ok": false, "valid": false, "errors": ["Missing or nonexistent level file: " + path]}
-	var txt := FileAccess.get_file_as_string(path)
-	return validate_level_json(txt, run_bench)
+	return validate_level_json(EWStorage.read_text_file(path), run_bench)
 
 
 static func validate_level_json(level_json: String, run_bench: bool = false) -> Dictionary:
@@ -344,6 +390,7 @@ static func validate_level_json(level_json: String, run_bench: bool = false) -> 
 		"pending_spawns": st.pending_spawns.size(),
 		"wave_schedule": st.wave_schedule.size(),
 		"hash": st.compute_hash(),
+		"hash_hex": st.compute_hash_hex(),
 		"ascii": EWSerializer.to_ascii(st),
 	}
 	if run_bench:
@@ -385,31 +432,9 @@ static func step_state(
 	var cmd := normalize_cmd(raw_cmd)
 	var res := EWSim.simulate(st, cmd)
 	var next_st: EWState = res["state"]
-	var valid: bool = bool(res["valid"])
-	var out: Dictionary = {
-		"ok": valid,
-		"valid": valid,
-		"error": String(res["error"]),
-		"error_code": String(res.get("error_code", "")),
-		"cmd": EWSerializer.serialize_cmd(cmd),
-		"chain_id": String(res.get("chain_id", "")),
-		"chain_name": String(res["chain_name"]),
-		"major_tags": _extract_tag_list(res["major_tags"]),
-		"flux_earned": int(res["flux_earned"]),
-		"round": next_st.round,
-		"beat": String(EWSerializer.BEAT_TO_STR.get(next_st.beat, str(next_st.beat))),
-		"flux": next_st.flux,
-		"game_status": next_st.game_status,
-		"status_reason": next_st.status_reason,
-		"hash_before": st.compute_hash(),
-		"hash_before_hex": st.compute_hash_hex(),
-		"hash": next_st.compute_hash(),
-		"hash_hex": next_st.compute_hash_hex(),
-		"events": EWSerializer.serialize_events(res["events"]),
-		"event_texts": _extract_event_texts(res["events"]),
-		"diff": EWSerializer.compute_state_diff(st, next_st),
-		"state": EWSerializer.to_dict(next_st, true),
-	}
+	var out := _build_sim_step_payload(st, next_st, cmd, res)
+	out["ok"] = out["valid"]
+	out["state"] = EWSerializer.to_dict(next_st, true)
 	if include_legal:
 		out["legal_actions"] = list_legal_actions(next_st)
 	if include_ascii:
@@ -428,39 +453,16 @@ static func preview_action(
 		return loaded
 	var st: EWState = loaded["state"]
 	var is_end_turn := raw_cmd.is_empty() or String(raw_cmd.get("type", "")).strip_edges().to_upper() == "END_TURN"
-	var res: Dictionary
-	var mode_tag: String
-	var norm_cmd: Dictionary = {"type": "END_TURN"}
-	if is_end_turn:
-		res = EWSim.preview_end_turn(st)
-		mode_tag = "END_TURN_PREVIEW"
-	else:
-		norm_cmd = normalize_cmd(raw_cmd)
-		res = EWSim.simulate(st, norm_cmd)
-		mode_tag = "CMD_PREVIEW"
+	var norm_cmd: Dictionary = {"type": "END_TURN"} if is_end_turn else normalize_cmd(raw_cmd)
+	var res: Dictionary = EWSim.preview_end_turn(st) if is_end_turn else EWSim.simulate(st, norm_cmd)
 	var next_st: EWState = res["state"]
-	var valid: bool = bool(res["valid"])
-	var out: Dictionary = {
-		"ok": valid,
-		"valid": valid,
-		"mode": mode_tag,
-		"cmd": EWSerializer.serialize_cmd(norm_cmd),
-		"error": String(res["error"]),
-		"error_code": String(res.get("error_code", "")),
-		"chain_id": String(res.get("chain_id", "")),
-		"chain_name": String(res["chain_name"]),
-		"major_tags": _extract_tag_list(res["major_tags"]),
-		"flux_earned": int(res["flux_earned"]),
-		"final_status": next_st.game_status,
-		"final_reason": next_st.status_reason,
-		"final_round": next_st.round,
-		"final_flux": next_st.flux,
-		"hash": next_st.compute_hash(),
-		"hash_hex": next_st.compute_hash_hex(),
-		"events": EWSerializer.serialize_events(res["events"]),
-		"event_texts": _extract_event_texts(res["events"]),
-		"diff": EWSerializer.compute_state_diff(st, next_st),
-	}
+	var out := _build_sim_step_payload(st, next_st, norm_cmd, res)
+	out["ok"] = out["valid"]
+	out["mode"] = "END_TURN_PREVIEW" if is_end_turn else "CMD_PREVIEW"
+	out["final_status"] = next_st.game_status
+	out["final_reason"] = next_st.status_reason
+	out["final_round"] = next_st.round
+	out["final_flux"] = next_st.flux
 	if include_ascii:
 		out["ascii"] = EWSerializer.to_ascii(next_st)
 	return out
@@ -491,38 +493,19 @@ static func replay_commands(
 			fail_error = "Command at step %d must be a JSON object" % (i + 1)
 			fail_code = "INVALID_COMMAND_FORMAT"
 			break
-		var raw_cmd: Dictionary = cmds[i]
-		var cmd := normalize_cmd(raw_cmd)
+		var cmd := normalize_cmd(cmds[i] as Dictionary)
 		var res := EWSim.simulate(st, cmd)
 		var next_st: EWState = res["state"]
-		var valid: bool = bool(res["valid"])
-		trace.append({
-			"step": i + 1,
-			"cmd": EWSerializer.serialize_cmd(cmd),
-			"valid": valid,
-			"error": String(res["error"]),
-			"error_code": String(res.get("error_code", "")),
-			"chain_id": String(res.get("chain_id", "")),
-			"chain_name": String(res["chain_name"]),
-			"major_tags": _extract_tag_list(res["major_tags"]),
-			"flux_earned": int(res["flux_earned"]),
-			"round": next_st.round,
-			"beat": String(EWSerializer.BEAT_TO_STR.get(next_st.beat, str(next_st.beat))),
-			"flux": next_st.flux,
-			"game_status": next_st.game_status,
-			"hash": next_st.compute_hash(),
-			"hash_hex": next_st.compute_hash_hex(),
-			"events": EWSerializer.serialize_events(res["events"]),
-			"event_texts": _extract_event_texts(res["events"]),
-			"diff": EWSerializer.compute_state_diff(st, next_st),
-		})
-		if valid:
+		var entry := _build_sim_step_payload(st, next_st, cmd, res)
+		entry["step"] = i + 1
+		trace.append(entry)
+		if bool(entry["valid"]):
 			st = next_st
 		else:
 			all_valid = false
 			failed_step = i + 1
-			fail_error = String(res["error"])
-			fail_code = String(res.get("error_code", ""))
+			fail_error = String(entry["error"])
+			fail_code = String(entry["error_code"])
 			break
 
 	var out: Dictionary = {
@@ -535,7 +518,7 @@ static func replay_commands(
 		"final_status": st.game_status,
 		"final_reason": st.status_reason,
 		"final_round": st.round,
-		"final_beat": String(EWSerializer.BEAT_TO_STR.get(st.beat, str(st.beat))),
+		"final_beat": _beat_str(st),
 		"final_flux": st.flux,
 		"final_hash": st.compute_hash(),
 		"final_hash_hex": st.compute_hash_hex(),
@@ -561,15 +544,15 @@ static func recommend_actions(level_or_state: String, top_k: int = 5, config_jso
 	if not loaded["ok"]:
 		return loaded
 	var st: EWState = loaded["state"]
-	var recs := EWBot.recommend_actions(st, top_k)
 	return {
 		"ok": true,
 		"level": st.scenario_id,
 		"round": st.round,
-		"beat": String(EWSerializer.BEAT_TO_STR.get(st.beat, str(st.beat))),
+		"beat": _beat_str(st),
 		"flux": st.flux,
 		"hash": st.compute_hash(),
-		"recommendations": recs,
+		"hash_hex": st.compute_hash_hex(),
+		"recommendations": EWBot.recommend_actions(st, top_k),
 	}
 
 
@@ -621,8 +604,7 @@ static func simulate_campaign(
 		if won:
 			wins += 1
 		var fams: Dictionary = em["reaction_families"]
-		for fk in fams.keys():
-			fam_totals[fk] = int(fam_totals.get(fk, 0)) + int(fams[fk])
+		_add_reaction_families(fam_totals, fams)
 
 		var draft_taken := "NONE"
 		if s_idx < EWCampaign.STAGES.size() - 1 and won:
@@ -659,16 +641,7 @@ static func simulate_campaign(
 		if not won:
 			break
 
-	var tot := 0
-	var max_c := 0
-	var max_fam := "NONE"
-	for fk in fam_totals.keys():
-		var v := int(fam_totals[fk])
-		tot += v
-		if v > max_c:
-			max_c = v
-			max_fam = String(fk)
-	var dom_pct := snappedf((100.0 * float(max_c) / float(tot)) if tot > 0 else 0.0, 0.1)
+	var fam_sum := EWBot.summarize_reaction_families(fam_totals)
 	return {
 		"ok": true,
 		"all_won": wins == EWCampaign.STAGES.size(),
@@ -676,10 +649,10 @@ static func simulate_campaign(
 		"total_stages": EWCampaign.STAGES.size(),
 		"relics_drafted": relics_drafted,
 		"total_rounds": camp.total_rounds,
-		"active_axes": fam_totals.size(),
+		"active_axes": fam_sum["distinct_families"],
 		"reaction_families": fam_totals,
-		"dominant_family": max_fam,
-		"dominant_pct": dom_pct,
+		"dominant_family": fam_sum["dominant_family"],
+		"dominant_pct": fam_sum["dominant_pct"],
 		"stages": stages_out,
 	}
 
@@ -697,28 +670,17 @@ static func bench_level(level: String = "aqueduct_trial", config_json: String = 
 			stages[sc_id] = cmp
 			if not bool(cmp["anti_rube_goldberg_pass"]) or float(cmp["env_damage_pct"]) < 65.0:
 				all_pass = false
-			var fams: Dictionary = cmp["systemic"]["reaction_families"]
-			for fk in fams.keys():
-				fam_totals[fk] = int(fam_totals.get(fk, 0)) + int(fams[fk])
-		var tot := 0
-		var max_c := 0
-		var max_fam := "NONE"
-		for fk in fam_totals.keys():
-			var v := int(fam_totals[fk])
-			tot += v
-			if v > max_c:
-				max_c = v
-				max_fam = String(fk)
-		var dom_pct := snappedf((100.0 * float(max_c) / float(tot)) if tot > 0 else 0.0, 0.1)
-		if fam_totals.size() < 5 or dom_pct > 55.0:
+			_add_reaction_families(fam_totals, cmp["systemic"]["reaction_families"] as Dictionary)
+		var fam_sum := EWBot.summarize_reaction_families(fam_totals)
+		if int(fam_sum["distinct_families"]) < 5 or float(fam_sum["dominant_pct"]) > 55.0:
 			all_pass = false
 		return {
 			"ok": true,
 			"all_pass": all_pass,
-			"active_axes": fam_totals.size(),
+			"active_axes": fam_sum["distinct_families"],
 			"reaction_families": fam_totals,
-			"dominant_family": max_fam,
-			"dominant_pct": dom_pct,
+			"dominant_family": fam_sum["dominant_family"],
+			"dominant_pct": fam_sum["dominant_pct"],
 			"stages": stages,
 		}
 
@@ -801,7 +763,7 @@ static func sweep_param(level: String, param_key: String, values_csv: String, ma
 
 
 static func create_level(level_id: String, level_json: String, dry_run: bool = false) -> Dictionary:
-	var clean_id := level_id.strip_edges().replace("/", "_").replace("..", "_").replace(".json", "")
+	var clean_id := _clean_id(level_id)
 	if clean_id.is_empty():
 		return {"ok": false, "error": "level_id must not be empty"}
 	var parsed := EWSerializer.from_json_string(level_json, true)
@@ -810,24 +772,17 @@ static func create_level(level_id: String, level_json: String, dry_run: bool = f
 	var st: EWState = parsed["state"]
 	st.scenario_id = clean_id
 	var out_path := EWSerializer.LEVELS_DIR.path_join(clean_id + ".json")
-	if dry_run:
-		return {
-			"ok": true,
-			"dry_run": true,
-			"path": out_path,
-			"warnings": _semantic_level_warnings(st),
-			"hash": st.compute_hash(),
-			"ascii": EWSerializer.to_ascii(st),
-		}
-	var saved := EWStorage.save_level(st, out_path, false)
-	if not saved.get("ok", false):
-		return saved
+	if not dry_run:
+		var saved := EWStorage.save_level(st, out_path, false)
+		if not saved.get("ok", false):
+			return saved
 	return {
 		"ok": true,
-		"dry_run": false,
+		"dry_run": dry_run,
 		"path": out_path,
 		"warnings": _semantic_level_warnings(st),
 		"hash": st.compute_hash(),
+		"hash_hex": st.compute_hash_hex(),
 		"ascii": EWSerializer.to_ascii(st),
 	}
 
@@ -842,7 +797,7 @@ static func export_level(level: String, out_path: String, include_runtime: bool 
 	var saved := EWStorage.save_level(st, out_path, include_runtime)
 	if not saved.get("ok", false):
 		return saved
-	return {"ok": true, "path": out_path, "hash": st.compute_hash()}
+	return {"ok": true, "path": out_path, "hash": st.compute_hash(), "hash_hex": st.compute_hash_hex()}
 
 
 static func _merge_patch_dict(base: Dictionary, patch: Dictionary) -> Dictionary:
@@ -859,147 +814,117 @@ static func _merge_patch_dict(base: Dictionary, patch: Dictionary) -> Dictionary
 
 
 static func patch_level(level_path: String, patch_json: String, dry_run: bool = false) -> Dictionary:
-	if level_path.is_empty() or not FileAccess.file_exists(level_path):
-		return {"ok": false, "error": "Missing level file: " + level_path}
-	var base_parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(level_path))
-	if not (base_parsed is Dictionary):
-		return {"ok": false, "error": "Existing level file is not a valid JSON object"}
+	var base_read := EWStorage.read_json_file(level_path)
+	if not bool(base_read.get("ok", false)):
+		return {"ok": false, "error": String(base_read.get("error", "Missing level file: " + level_path))}
 	var patch_parsed: Variant = JSON.parse_string(patch_json)
 	if not (patch_parsed is Dictionary):
 		return {"ok": false, "error": "patch_json must be a JSON object"}
-	var merged := _merge_patch_dict(base_parsed as Dictionary, patch_parsed as Dictionary)
+	var merged := _merge_patch_dict(base_read["data"] as Dictionary, patch_parsed as Dictionary)
 	var validated := EWSerializer.from_dict(merged, true)
 	if not validated["valid"]:
 		return {"ok": false, "errors": validated["errors"]}
 	var st: EWState = validated["state"]
 	if not dry_run:
-		var f := FileAccess.open(level_path, FileAccess.WRITE)
-		if f == null:
-			return {"ok": false, "error": "Cannot write file: " + level_path}
-		f.store_string(JSON.stringify(merged, "  "))
-		f.close()
+		var wr := EWStorage.write_json_file(level_path, merged)
+		if not bool(wr.get("ok", false)):
+			return wr
 	return {
 		"ok": true,
 		"dry_run": dry_run,
 		"path": level_path,
 		"warnings": _semantic_level_warnings(st),
 		"hash": st.compute_hash(),
+		"hash_hex": st.compute_hash_hex(),
 		"ascii": EWSerializer.to_ascii(st),
 	}
 
 
 static func delete_level(level_id: String, dry_run: bool = false) -> Dictionary:
-	var clean_id := level_id.strip_edges().replace("/", "_").replace("..", "_").replace(".json", "")
+	var clean_id := _clean_id(level_id)
 	if clean_id.is_empty():
 		return {"ok": false, "error": "level_id must not be empty"}
 	var target_path := EWSerializer.LEVELS_DIR.path_join(clean_id + ".json")
-	if not FileAccess.file_exists(target_path):
+	if not EWStorage.file_exists(target_path):
 		return {"ok": false, "error": "Custom level not found: " + target_path}
 	if dry_run:
 		return {"ok": true, "dry_run": true, "would_delete": target_path}
-	var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(target_path))
+	var err := EWStorage.remove_file(target_path)
 	if err != OK:
 		return {"ok": false, "error": "Failed to delete %s (code %d)" % [target_path, err]}
 	return {"ok": true, "dry_run": false, "deleted": target_path}
 
 
 static func _session_path(session_id: String) -> String:
-	var clean := session_id.strip_edges().replace("/", "_").replace("..", "_").replace(".json", "")
-	if clean.is_empty():
-		clean = "default"
-	return SESSIONS_DIR.path_join(clean + ".json")
+	var clean := _clean_id(session_id)
+	return SESSIONS_DIR.path_join((clean if not clean.is_empty() else "default") + ".json")
 
 
 static func _save_session_doc(path: String, doc: Dictionary) -> bool:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SESSIONS_DIR))
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(JSON.stringify(doc, "  "))
-	f.close()
-	return true
+	return bool(EWStorage.write_json_file(path, doc).get("ok", false))
 
 
 static func _load_session_doc(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return parsed if parsed is Dictionary else {}
+	var r := EWStorage.read_json_file(path)
+	return r["data"] as Dictionary if bool(r.get("ok", false)) else {}
+
+
+static func _session_snapshot(session_id: String, st: EWState, step_count: int, extra: Dictionary = {}) -> Dictionary:
+	var out: Dictionary = {
+		"ok": true,
+		"session_id": session_id,
+		"step_count": step_count,
+		"hash": st.compute_hash(),
+		"hash_hex": st.compute_hash_hex(),
+		"ascii": EWSerializer.to_ascii(st),
+		"legal_actions": list_legal_actions(st),
+	}
+	for k in extra.keys():
+		out[k] = extra[k]
+	return out
 
 
 static func session_cmd(action: String, session_id: String = "default", payload: Dictionary = {}) -> Dictionary:
 	var act := action.strip_edges().to_lower()
 	var spath := _session_path(session_id)
+	if act == "list":
+		return {"ok": true, "sessions": EWStorage.list_json_basenames(SESSIONS_DIR)}
+	if act == "delete":
+		if not EWStorage.file_exists(spath):
+			return {"ok": false, "error": "Session not found: " + session_id}
+		return {"ok": EWStorage.remove_file(spath) == OK, "deleted": session_id}
+	if act == "start":
+		var lvl := String(payload.get("level", "aqueduct_trial"))
+		var loaded := load_level(lvl, String(payload.get("config", "{}")))
+		if not loaded["ok"]:
+			return loaded
+		var st: EWState = loaded["state"]
+		var st_dict := EWSerializer.to_dict(st, true)
+		if not _save_session_doc(spath, {
+			"session_id": session_id, "level": lvl, "initial_state": st_dict, "state": st_dict, "history": [],
+		}):
+			return {"ok": false, "error": "Failed to persist session: " + spath}
+		return _session_snapshot(session_id, st, 0)
+
+	if not (act in ["inspect", "step", "preview", "recommend", "undo", "reset"]):
+		return {
+			"ok": false,
+			"error": "Unknown session action: " + action,
+			"supported_actions": ["start", "inspect", "step", "preview", "recommend", "undo", "reset", "list", "delete"],
+		}
+	var doc := _load_session_doc(spath)
+	if doc.is_empty():
+		return {"ok": false, "error": "Session not found: " + session_id}
+	var hist: Array = doc.get("history", [])
 	match act:
-		"list":
-			var out_ids: Array[String] = []
-			var d := DirAccess.open(SESSIONS_DIR)
-			if d != null:
-				d.list_dir_begin()
-				var fn := d.get_next()
-				while fn != "":
-					if not d.current_is_dir() and fn.ends_with(".json"):
-						out_ids.append(fn.get_basename())
-					fn = d.get_next()
-				d.list_dir_end()
-			out_ids.sort()
-			return {"ok": true, "sessions": out_ids}
-
-		"delete":
-			if not FileAccess.file_exists(spath):
-				return {"ok": false, "error": "Session not found: " + session_id}
-			var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(spath))
-			return {"ok": err == OK, "deleted": session_id}
-
-		"start":
-			var lvl := String(payload.get("level", "aqueduct_trial"))
-			var cfg := String(payload.get("config", "{}"))
-			var loaded := load_level(lvl, cfg)
-			if not loaded["ok"]:
-				return loaded
-			var st: EWState = loaded["state"]
-			var st_dict := EWSerializer.to_dict(st, true)
-			var doc := {
-				"session_id": session_id,
-				"level": lvl,
-				"initial_state": st_dict,
-				"state": st_dict,
-				"history": [],
-			}
-			if not _save_session_doc(spath, doc):
-				return {"ok": false, "error": "Failed to persist session: " + spath}
-			return {
-				"ok": true,
-				"session_id": session_id,
-				"step_count": 0,
-				"hash": st.compute_hash(),
-				"ascii": EWSerializer.to_ascii(st),
-				"legal_actions": list_legal_actions(st),
-			}
-
 		"inspect":
-			var doc := _load_session_doc(spath)
-			if doc.is_empty():
-				return {"ok": false, "error": "Session not found: " + session_id}
 			var parsed := EWSerializer.from_dict(doc["state"], false)
 			if not parsed["valid"]:
 				return {"ok": false, "errors": parsed["errors"]}
-			var st: EWState = parsed["state"]
-			return {
-				"ok": true,
-				"session_id": session_id,
-				"level": String(doc.get("level", "")),
-				"step_count": (doc.get("history", []) as Array).size(),
-				"hash": st.compute_hash(),
-				"ascii": EWSerializer.to_ascii(st),
-				"state": doc["state"],
-				"legal_actions": list_legal_actions(st),
-			}
-
+			return _session_snapshot(session_id, parsed["state"] as EWState, hist.size(), {
+				"level": String(doc.get("level", "")), "state": doc["state"],
+			})
 		"step":
-			var doc := _load_session_doc(spath)
-			if doc.is_empty():
-				return {"ok": false, "error": "Session not found: " + session_id}
 			var raw_cmd: Variant = payload.get("cmd", {})
 			if not (raw_cmd is Dictionary) or (raw_cmd as Dictionary).is_empty():
 				return {"ok": false, "error": "session step requires payload.cmd object"}
@@ -1010,50 +935,24 @@ static func session_cmd(action: String, session_id: String = "default", payload:
 			var cmd := normalize_cmd(raw_cmd as Dictionary)
 			var res := EWSim.simulate(st, cmd)
 			var next_st: EWState = res["state"]
-			var valid: bool = bool(res["valid"])
-			if valid:
-				var hist: Array = doc.get("history", [])
-				hist.append({"cmd": EWSerializer.serialize_cmd(cmd), "prev_state": doc["state"]})
+			var out := _build_sim_step_payload(st, next_st, cmd, res)
+			if bool(out["valid"]):
+				hist.append({"cmd": out["cmd"], "prev_state": doc["state"]})
 				doc["history"] = hist
 				doc["state"] = EWSerializer.to_dict(next_st, true)
 				_save_session_doc(spath, doc)
-			return {
-				"ok": valid,
-				"valid": valid,
-				"session_id": session_id,
-				"step_count": (doc.get("history", []) as Array).size(),
-				"error": String(res["error"]),
-				"error_code": String(res.get("error_code", "")),
-				"cmd": EWSerializer.serialize_cmd(cmd),
-				"chain_name": String(res["chain_name"]),
-				"major_tags": _extract_tag_list(res["major_tags"]),
-				"flux_earned": int(res["flux_earned"]),
-				"events": EWSerializer.serialize_events(res["events"]),
-				"event_texts": _extract_event_texts(res["events"]),
-				"diff": EWSerializer.compute_state_diff(st, next_st),
-				"hash": next_st.compute_hash(),
-				"ascii": EWSerializer.to_ascii(next_st),
-				"legal_actions": list_legal_actions(next_st),
-			}
-
+			out["ok"] = out["valid"]
+			out["session_id"] = session_id
+			out["step_count"] = hist.size()
+			out["ascii"] = EWSerializer.to_ascii(next_st)
+			out["legal_actions"] = list_legal_actions(next_st)
+			return out
 		"preview":
-			var doc := _load_session_doc(spath)
-			if doc.is_empty():
-				return {"ok": false, "error": "Session not found: " + session_id}
-			var raw_cmd: Dictionary = payload.get("cmd", {}) if payload.get("cmd", {}) is Dictionary else {}
+			var raw_cmd: Dictionary = payload["cmd"] if payload.get("cmd", null) is Dictionary else {}
 			return preview_action(JSON.stringify(doc["state"]), raw_cmd, "{}", bool(payload.get("ascii", true)))
-
 		"recommend":
-			var doc := _load_session_doc(spath)
-			if doc.is_empty():
-				return {"ok": false, "error": "Session not found: " + session_id}
 			return recommend_actions(JSON.stringify(doc["state"]), int(payload.get("top_k", 5)))
-
 		"undo":
-			var doc := _load_session_doc(spath)
-			if doc.is_empty():
-				return {"ok": false, "error": "Session not found: " + session_id}
-			var hist: Array = doc.get("history", [])
 			if hist.is_empty():
 				return {"ok": false, "error": "Nothing to undo in session: " + session_id}
 			var last_entry: Dictionary = hist.pop_back()
@@ -1061,44 +960,20 @@ static func session_cmd(action: String, session_id: String = "default", payload:
 			doc["history"] = hist
 			_save_session_doc(spath, doc)
 			var st: EWState = EWSerializer.from_dict(doc["state"], false)["state"]
-			return {
-				"ok": true,
-				"session_id": session_id,
-				"step_count": hist.size(),
-				"reverted_cmd": last_entry["cmd"],
-				"hash": st.compute_hash(),
-				"ascii": EWSerializer.to_ascii(st),
-				"legal_actions": list_legal_actions(st),
-			}
-
+			return _session_snapshot(session_id, st, hist.size(), {"reverted_cmd": last_entry["cmd"]})
 		"reset":
-			var doc := _load_session_doc(spath)
-			if doc.is_empty():
-				return {"ok": false, "error": "Session not found: " + session_id}
 			doc["state"] = doc["initial_state"]
 			doc["history"] = []
 			_save_session_doc(spath, doc)
 			var st: EWState = EWSerializer.from_dict(doc["state"], false)["state"]
-			return {
-				"ok": true,
-				"session_id": session_id,
-				"step_count": 0,
-				"hash": st.compute_hash(),
-				"ascii": EWSerializer.to_ascii(st),
-				"legal_actions": list_legal_actions(st),
-			}
-
-		_:
-			return {
-				"ok": false,
-				"error": "Unknown session action: " + action,
-				"supported_actions": ["start", "inspect", "step", "preview", "recommend", "undo", "reset", "list", "delete"],
-			}
+			return _session_snapshot(session_id, st, 0)
+	return {"ok": false, "error": "Unhandled session action: " + action}
 
 
 static func dispatch_rpc(req: Dictionary) -> Dictionary:
 	## Unified JSON-RPC / JSONL operation dispatcher shared by persistent REPL and automation harnesses.
 	var op := String(req.get("op", "")).strip_edges().to_lower()
+	var cfg_s := _arg_json_str(req, "config", "{}")
 	match op:
 		"ping":
 			return {"ok": true, "pong": true, "schema_version": EWSerializer.SCHEMA_VERSION}
@@ -1107,57 +982,39 @@ static func dispatch_rpc(req: Dictionary) -> Dictionary:
 		"list":
 			return list_levels()
 		"inspect":
-			return inspect_level(
-				String(req.get("level", "aqueduct_trial")),
-				JSON.stringify(req["config"]) if req.get("config", null) is Dictionary else String(req.get("config", "{}")),
-				bool(req.get("include_legal", true))
-			)
+			return inspect_level(String(req.get("level", "aqueduct_trial")), cfg_s, bool(req.get("include_legal", true)))
 		"step":
-			var lvl_or_st := JSON.stringify(req["state"]) if req.get("state", null) is Dictionary else String(req.get("level", "aqueduct_trial"))
-			var cfg_s := JSON.stringify(req["config"]) if req.get("config", null) is Dictionary else String(req.get("config", "{}"))
 			var cmd_d: Dictionary = req["cmd"] if req.get("cmd", null) is Dictionary else {}
-			return step_state(lvl_or_st, cmd_d, cfg_s, bool(req.get("ascii", false)), bool(req.get("include_legal", true)))
+			return step_state(_level_or_state_arg(req), cmd_d, cfg_s, bool(req.get("ascii", false)), bool(req.get("include_legal", true)))
 		"preview":
-			var lvl_or_st := JSON.stringify(req["state"]) if req.get("state", null) is Dictionary else String(req.get("level", "aqueduct_trial"))
-			var cfg_s := JSON.stringify(req["config"]) if req.get("config", null) is Dictionary else String(req.get("config", "{}"))
 			var cmd_d: Dictionary = req["cmd"] if req.get("cmd", null) is Dictionary else {}
-			return preview_action(lvl_or_st, cmd_d, cfg_s, bool(req.get("ascii", false)))
+			return preview_action(_level_or_state_arg(req), cmd_d, cfg_s, bool(req.get("ascii", false)))
 		"recommend":
-			var lvl_or_st := JSON.stringify(req["state"]) if req.get("state", null) is Dictionary else String(req.get("level", "aqueduct_trial"))
-			var cfg_s := JSON.stringify(req["config"]) if req.get("config", null) is Dictionary else String(req.get("config", "{}"))
-			return recommend_actions(lvl_or_st, int(req.get("top_k", 5)), cfg_s)
+			return recommend_actions(_level_or_state_arg(req), int(req.get("top_k", 5)), cfg_s)
 		"replay":
 			var cmds_arr: Array = req["commands"] if req.get("commands", null) is Array else []
-			var cfg_s := JSON.stringify(req["config"]) if req.get("config", null) is Dictionary else String(req.get("config", "{}"))
 			return replay_commands(
 				String(req.get("level", "puzzle_thunder_ice")),
-				cmds_arr,
-				cfg_s,
+				cmds_arr, cfg_s,
 				bool(req.get("include_final_state", false)),
 				bool(req.get("include_legal", false))
 			)
 		"validate":
 			if req.has("json"):
-				var j_str := JSON.stringify(req["json"]) if req["json"] is Dictionary else String(req["json"])
-				return validate_level_json(j_str, bool(req.get("run_bench", false)))
+				return validate_level_json(_arg_json_str(req, "json", ""), bool(req.get("run_bench", false)))
 			return validate_level_file(String(req.get("level", "")), bool(req.get("run_bench", false)))
 		"create":
-			var j_str := JSON.stringify(req["json"]) if req.get("json", null) is Dictionary else String(req.get("json", ""))
-			return create_level(String(req.get("id", "")), j_str, bool(req.get("dry_run", false)))
+			return create_level(String(req.get("id", "")), _arg_json_str(req, "json", ""), bool(req.get("dry_run", false)))
 		"patch":
-			var p_str := JSON.stringify(req["patch"]) if req.get("patch", null) is Dictionary else String(req.get("patch", "{}"))
-			return patch_level(String(req.get("level", "")), p_str, bool(req.get("dry_run", false)))
+			return patch_level(String(req.get("level", "")), _arg_json_str(req, "patch", "{}"), bool(req.get("dry_run", false)))
 		"delete":
 			return delete_level(String(req.get("id", "")), bool(req.get("dry_run", false)))
 		"export":
 			return export_level(String(req.get("level", "aqueduct_trial")), String(req.get("out", "")), bool(req.get("include_runtime", false)))
 		"bench":
-			var cfg_s := JSON.stringify(req["config"]) if req.get("config", null) is Dictionary else String(req.get("config", "{}"))
 			return bench_level(String(req.get("level", "aqueduct_trial")), cfg_s, int(req.get("max_rounds", 10)))
 		"campaign":
-			var cfg_s := JSON.stringify(req["config"]) if req.get("config", null) is Dictionary else String(req.get("config", "{}"))
-			var dp_s := JSON.stringify(req["draft_plan"]) if req.get("draft_plan", null) is Array else String(req.get("draft_plan", "[]"))
-			return simulate_campaign(cfg_s, dp_s, int(req.get("max_rounds", 10)), int(req.get("seed_offset", 0)))
+			return simulate_campaign(cfg_s, _arg_json_str(req, "draft_plan", "[]"), int(req.get("max_rounds", 10)), int(req.get("seed_offset", 0)))
 		"sweep":
 			return sweep_param(
 				String(req.get("level", "bridge_ambush")),
@@ -1170,11 +1027,9 @@ static func dispatch_rpc(req: Dictionary) -> Dictionary:
 		"smoke":
 			return run_smoke_check()
 		"verify_replay", "verify-replay":
-			var rep_in := JSON.stringify(req["replay"]) if req.get("replay", null) is Dictionary else String(req.get("replay", ""))
-			return verify_replay(rep_in)
+			return verify_replay(_arg_json_str(req, "replay", ""))
 		"inspect_save", "inspect-save":
-			var sv_in := JSON.stringify(req["save"]) if req.get("save", null) is Dictionary else String(req.get("save", EWStorage.ACTIVE_RUN_PATH))
-			return inspect_save(sv_in, bool(req.get("verify_replay", false)))
+			return inspect_save(_arg_json_str(req, "save", EWStorage.ACTIVE_RUN_PATH), bool(req.get("verify_replay", false)))
 		"audit_contracts", "audit-contracts":
 			return audit_contracts()
 		_:
@@ -1282,13 +1137,31 @@ static func audit_contracts() -> Dictionary:
 		if c2.mix_hash64(12345) == base_ch:
 			errors.append("EWConfig.mix_hash64() insensitive to key '%s'" % k)
 
-	# EWLocale English coverage for every machine error_code & chain_id
+	# EWLocale English coverage for every machine error_code, chain_id, skill, relic, and entity archetype
 	for ec in EWSim.ERROR_CODES:
 		if not EWLocale.ERROR_EN.has(ec):
 			errors.append("EWLocale.ERROR_EN missing error_code '%s'" % ec)
 	for cid in EWEvents.CHAIN_LABELS.keys():
 		if not EWLocale.CHAIN_EN.has(cid):
 			errors.append("EWLocale.CHAIN_EN missing chain_id '%s'" % String(cid))
+	for sid in EWTypes.SKILLS.keys():
+		if not EWLocale.SKILL_EN.has(sid):
+			errors.append("EWLocale.SKILL_EN missing skill '%s'" % String(sid))
+	for rid in EWTypes.RELICS.keys():
+		if not EWLocale.RELIC_EN.has(rid):
+			errors.append("EWLocale.RELIC_EN missing relic '%s'" % String(rid))
+	for hk in EWTypes.HEROES.keys():
+		if not EWLocale.ENTITY_EN.has(hk):
+			errors.append("EWLocale.ENTITY_EN missing hero '%s'" % String(hk))
+		for hs in (EWTypes.HEROES[hk].get("skills", []) as Array):
+			if not EWTypes.SKILLS.has(String(hs)):
+				errors.append("Hero '%s' references unknown skill '%s'" % [String(hk), String(hs)])
+	for ek_loc in EWTypes.ENEMIES.keys():
+		if not EWLocale.ENTITY_EN.has(ek_loc):
+			errors.append("EWLocale.ENTITY_EN missing enemy '%s'" % String(ek_loc))
+	for pk in EWTypes.PROPS.keys():
+		if not EWLocale.ENTITY_EN.has(pk):
+			errors.append("EWLocale.ENTITY_EN missing prop '%s'" % String(pk))
 
 	# Event catalog purity & timeline compilation on live END_TURN across all built-in scenarios
 	var events_audited := 0
@@ -1341,7 +1214,7 @@ static func run_smoke_check() -> Dictionary:
 		var lst := EWTutorial.build_lesson_state(lid)
 		var rt := EWSerializer.from_json_string(EWSerializer.to_json_string(lst, true), false)
 		var ok_t: bool = bool(rt["valid"]) and rt["state"].compute_hash() == lst.compute_hash()
-		checks.append({"scenario": "tutorial:" + lid, "roundtrip_ok": ok_t, "hash": lst.compute_hash()})
+		checks.append({"scenario": "tutorial:" + lid, "roundtrip_ok": ok_t, "hash": lst.compute_hash(), "hash_hex": lst.compute_hash_hex()})
 		if not ok_t:
 			failures.append("tutorial:" + lid)
 	return {
