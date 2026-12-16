@@ -1,27 +1,40 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
-// Full Native Forward+ PBR Japanese Tant Cotton Paper, Carved Stone, Wood & Brushed Brass Shader
-// Uses genuine Burley diffuse + Schlick-GGX + Sky IBL Reflections + SSAO/SSIL + Triplanar Albedo & Normal Maps!
+// Next-Gen Forward+ PBR Carved Stone, Timber, Brushed Brass, Velvet & Japanese Tant Cardstock Shader
+// Triplanar Albedo + Normal + Roughness PBR, per-tile deterministic tonal craft variation,
+// recessed mortar seam AO, sunlit chamfer edge wear/glint, gallery depth vignette & cloth banner sway.
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roughness_tex : hint_roughness_r, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool use_albedo_tex = false;
 uniform bool use_normal_tex = false;
+uniform bool use_roughness_tex = false;
 uniform float tex_scale : hint_range(0.05, 8.0) = 0.48;
-uniform float normal_depth : hint_range(0.0, 2.5) = 0.85;
-uniform float tex_blend : hint_range(0.0, 1.0) = 0.86;
+uniform float normal_depth : hint_range(0.0, 2.5) = 0.92;
+uniform float tex_blend : hint_range(0.0, 1.0) = 0.88;
+uniform float roughness_map_strength : hint_range(0.0, 1.0) = 0.72;
 
 uniform vec4 base_color : source_color = vec4(0.92, 0.89, 0.82, 1.0);
 uniform vec4 edge_color : source_color = vec4(0.76, 0.70, 0.60, 1.0);
-uniform float grain_strength : hint_range(0.0, 0.20) = 0.032;
-uniform float grain_scale : hint_range(2.0, 60.0) = 24.0;
+uniform float grain_strength : hint_range(0.0, 0.20) = 0.030;
+uniform float grain_scale : hint_range(2.0, 60.0) = 26.0;
 uniform float roughness_val : hint_range(0.05, 1.0) = 0.84;
 uniform float metallic_val : hint_range(0.0, 1.0) = 0.0;
-uniform float bevel_highlight : hint_range(0.0, 0.4) = 0.08;
-uniform float ao_strength : hint_range(0.0, 1.0) = 0.35;
+uniform float bevel_highlight : hint_range(0.0, 0.5) = 0.11;
+uniform float edge_wear : hint_range(0.0, 0.4) = 0.12;
+uniform float ao_strength : hint_range(0.0, 1.0) = 0.42;
+uniform float tile_variation : hint_range(0.0, 0.25) = 0.0;
+uniform float mortar_ao : hint_range(0.0, 0.75) = 0.0;
+uniform float world_vignette : hint_range(0.0, 0.95) = 0.0;
+uniform vec2 vignette_center = vec2(4.0, 4.0);
+uniform float vignette_radius : hint_range(2.0, 40.0) = 13.0;
+uniform float banner_sway : hint_range(0.0, 0.35) = 0.0;
+uniform vec2 banner_wind = vec2(1.0, 0.2);
+
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-uniform float emission_strength : hint_range(0.0, 6.0) = 0.0;
+uniform float emission_strength : hint_range(0.0, 8.0) = 0.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -53,49 +66,101 @@ vec2 triplanar_uv(vec3 wp, vec3 wn) {
 }
 
 void vertex() {
-	v_local_pos = VERTEX;
-	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 pos = VERTEX;
+	if (banner_sway > 0.001) {
+		float hang = clamp(0.5 - pos.y, 0.0, 1.0);
+		float phase = TIME * 2.4 + pos.y * 4.2 + MODEL_MATRIX[3].x * 1.3 + MODEL_MATRIX[3].z * 1.1;
+		float wave = sin(phase) * 0.72 + sin(phase * 1.85 + pos.x * 5.0) * 0.28;
+		float disp = wave * banner_sway * hang * hang;
+		pos.x += banner_wind.x * disp;
+		pos.z += banner_wind.y * disp + sin(phase * 0.9) * banner_sway * 0.35 * hang;
+	}
+	v_local_pos = pos;
+	v_world_pos = (MODEL_MATRIX * vec4(pos, 1.0)).xyz;
 	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	VERTEX = pos;
 }
 
 void fragment() {
 	vec2 wp_uv = triplanar_uv(v_world_pos, v_world_normal);
-	vec2 tuv = wp_uv * tex_scale;
-	float is_side = 1.0 - smoothstep(0.55, 0.90, abs(v_world_normal.y));
-	float is_bevel = smoothstep(0.18, 0.55, abs(v_world_normal.y)) * (1.0 - smoothstep(0.75, 0.96, abs(v_world_normal.y)));
+	vec2 tile_id = floor(v_world_pos.xz);
+	float t_h1 = hash21(tile_id + vec2(3.1, 7.7));
+	float t_h2 = hash21(tile_id + vec2(19.3, 41.9));
 
-	// Subtle procedural cotton fiber variation so even smooth brass/untextured areas feel crafted
+	// Per-tile deterministic UV offset breaks visual tiling repetition on discrete battlefield blocks
+	vec2 uv_jitter = (tile_variation > 0.001) ? vec2(t_h1 * 0.73, t_h2 * 0.61) : vec2(0.0);
+	vec2 tuv = wp_uv * tex_scale + uv_jitter;
+
+	float abs_ny = abs(v_world_normal.y);
+	float is_side = 1.0 - smoothstep(0.55, 0.90, abs_ny);
+	float is_bevel = smoothstep(0.16, 0.56, abs_ny) * (1.0 - smoothstep(0.74, 0.96, abs_ny));
+
+	// Fine tactile paper/stone fiber micro-grain + broad weathering modulation
 	float n_fine = value_noise(wp_uv * grain_scale) - 0.5;
-	float n_broad = value_noise(wp_uv * (grain_scale * 0.22)) - 0.5;
-	float micro = n_fine * 0.65 + n_broad * 0.35;
+	float n_broad = value_noise(wp_uv * (grain_scale * 0.18)) - 0.5;
+	float micro = n_fine * 0.62 + n_broad * 0.38;
 
-	vec3 col = mix(base_color.rgb, edge_color.rgb, is_side * 0.62);
+	vec3 col = mix(base_color.rgb, edge_color.rgb, is_side * 0.78);
 	if (use_albedo_tex) {
 		vec3 tex_c = texture(albedo_tex, tuv).rgb;
-		// Preserve rich tactile paper fiber detail while honoring exact biome & checker contrast!
-		vec3 blended = tex_c * mix(vec3(1.0), base_color.rgb * 1.10, 0.72);
-		col = mix(col, mix(blended, blended * 0.78, is_side * 0.68), tex_blend);
+		vec3 blended = tex_c * mix(vec3(1.0), base_color.rgb * 1.12, 0.70);
+		col = mix(col, mix(blended, blended * 0.66, is_side * 0.80), tex_blend);
 	}
 	col *= COLOR.rgb;
-	col += vec3(micro * grain_strength);
 
-	// Crisp warm sunlit chamfer edge glint on 45-degree beveled cardstock rims!
-	col += vec3(is_bevel * bevel_highlight * 0.95);
-
-	// Subtle layered paper deck lines along vertical side cuts
-	if (is_side > 0.35 && metallic_val < 0.2) {
-		float deck = sin(v_world_pos.y * 54.0) * 0.5 + 0.5;
-		col *= mix(1.0, 0.91 + deck * 0.10, is_side * 0.72);
+	// Per-tile handcrafted tonal shift (warm/cool subtle craft diversity across stone courses)
+	if (tile_variation > 0.001) {
+		float val_shift = (t_h1 - 0.5) * 2.0 * tile_variation;
+		vec3 temp_shift = mix(vec3(0.97, 0.99, 1.03), vec3(1.03, 0.99, 0.96), t_h2);
+		col = col * mix(vec3(1.0), temp_shift, tile_variation * 4.5) + vec3(val_shift * 0.72);
 	}
 
-	// Ground crevice AO darkening near chasm/floor joins
-	float ao = 1.0 - ao_strength * smoothstep(0.45, -0.55, v_world_pos.y) * is_side;
+	col += vec3(micro * grain_strength);
+
+	// Recessed mortar seam AO near tile boundaries + stone edge wear polish on 45-degree chamfers
+	float seam_ao = 1.0;
+	if (mortar_ao > 0.001) {
+		vec2 f_tile = abs(fract(v_world_pos.xz) - vec2(0.5));
+		float border_d = max(f_tile.x, f_tile.y);
+		float groove = smoothstep(0.425, 0.495, border_d);
+		seam_ao = 1.0 - groove * mortar_ao * (1.0 - is_side * 0.5);
+	}
+
+	float wear_mask = is_bevel * (0.65 + 0.35 * value_noise(wp_uv * 9.0));
+	col += mix(vec3(0.04, 0.038, 0.034), vec3(0.16, 0.14, 0.10), metallic_val) * wear_mask * (bevel_highlight * 5.2 + edge_wear * 2.2);
+
+	// Layered cardstock/ashlar horizontal course lines along vertical faces
+	if (is_side > 0.35 && metallic_val < 0.25) {
+		float deck = sin(v_world_pos.y * 46.0) * 0.5 + 0.5;
+		float course = smoothstep(0.92, 0.99, abs(sin(v_world_pos.y * 9.5)));
+		col *= mix(1.0, 0.90 + deck * 0.10, is_side * 0.65);
+		col *= mix(1.0, 0.84, course * is_side * 0.55);
+	}
+
+	// Ground crevice AO darkening near chasm/floor joins & lower sanctuary tiers
+	float base_ao = 1.0 - ao_strength * smoothstep(0.45, -0.85, v_world_pos.y) * (0.35 + is_side * 0.65);
+
+	// Optional atmospheric gallery distance vignette on studio base plinth
+	if (world_vignette > 0.001) {
+		float d_ctr = length(v_world_pos.xz - vignette_center);
+		float vig = smoothstep(vignette_radius * 0.42, vignette_radius * 1.35, d_ctr);
+		col = mix(col, col * vec3(0.38, 0.42, 0.52), vig * world_vignette);
+	}
+
+	float rough = roughness_val;
+	if (use_roughness_tex) {
+		float r_sample = texture(roughness_tex, tuv).r;
+		rough = mix(roughness_val, clamp(r_sample * 1.04, 0.08, 0.96), roughness_map_strength);
+	}
+	rough = clamp(rough + micro * 0.08 - wear_mask * (0.16 + edge_wear * 0.45), 0.06, 0.96);
 
 	ALBEDO = clamp(col, vec3(0.0), vec3(1.0));
-	AO = clamp(ao, 0.45, 1.0);
-	ROUGHNESS = clamp(roughness_val + micro * 0.08 - is_bevel * 0.12, 0.08, 0.96);
+	AO = clamp(base_ao * seam_ao, 0.36, 1.0);
+	ROUGHNESS = rough;
 	METALLIC = metallic_val;
-	SPECULAR = mix(0.42, 0.78, metallic_val);
+	SPECULAR = mix(0.46, 0.86, metallic_val) + wear_mask * 0.12;
+	RIM = (1.0 - metallic_val) * 0.14;
+	RIM_TINT = 0.55;
 	EMISSION = emission_color.rgb * emission_strength;
 
 	if (use_normal_tex) {

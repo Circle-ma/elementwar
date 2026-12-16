@@ -8,8 +8,8 @@ extends Node3D
 const SHADER_ELEMENT := preload("res://shaders/paper_element_3d.gdshader")
 const SHADER_CARDSTOCK := preload("res://shaders/paper_cardstock_3d.gdshader")
 
-const MAX_SHARDS: int = 160
-const MAX_AMBIENT: int = 24
+const MAX_SHARDS: int = 180
+const MAX_AMBIENT: int = 56
 
 var _bolts_root: Node3D = null
 var _rings_root: Node3D = null
@@ -62,10 +62,10 @@ func _setup_ambient_multimesh() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.instance_count = MAX_AMBIENT
-	# Soft glowing spherical sunlight/snow bokeh motes (zero blocky white square rectangles!)
+	# Soft glowing spherical sunlit motes / molten forge embers / crystalline frost sparkles!
 	var orb := SphereMesh.new()
-	orb.radius = 0.024
-	orb.height = 0.048
+	orb.radius = 0.028
+	orb.height = 0.056
 	orb.radial_segments = 10
 	orb.rings = 6
 	mm.mesh = orb
@@ -75,6 +75,9 @@ func _setup_ambient_multimesh() -> void:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.emission_enabled = true
+	mat.emission = Color(0.6, 0.6, 0.6)
+	mat.emission_energy_multiplier = 0.65
 	_ambient_mm.material_override = mat
 	_ambient_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ambient_mm)
@@ -332,18 +335,28 @@ func tick(delta: float, ambient_temp: int, wind: int) -> void:
 
 func _rebuild_bolt_ribbon(im: ImmediateMesh, p0: Vector3, p1: Vector3, half_w: float) -> void:
 	im.clear_surfaces()
-	var segs := 5
+	var segs := 8
 	var pts: Array[Vector3] = [p0]
+	var ctrl := (p0 + p1) * 0.5 + Vector3(0.0, 0.36, 0.0)
 	for i in range(1, segs):
 		var t := float(i) / float(segs)
+		var omt := 1.0 - t
+		var arc_p := p0 * (omt * omt) + ctrl * (2.0 * omt * t) + p1 * (t * t)
 		var jitter := Vector3(randf_range(-0.14, 0.14), randf_range(-0.10, 0.16), randf_range(-0.14, 0.14))
-		pts.append(p0.lerp(p1, t) + jitter)
+		pts.append(arc_p + jitter)
 	pts.append(p1)
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var span_d := (p1 - p0).normalized()
+	var side := Vector3(-span_d.z, 0.0, span_d.x).normalized() * half_w
 	var up := Vector3(0.0, half_w, 0.0)
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for pt: Vector3 in pts:
 		im.surface_add_vertex(pt + up)
 		im.surface_add_vertex(pt - up)
+	im.surface_end()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for pt: Vector3 in pts:
+		im.surface_add_vertex(pt + side)
+		im.surface_add_vertex(pt - side)
 	im.surface_end()
 
 
@@ -357,36 +370,41 @@ func _tick_ambient(delta: float, ambient_temp: int, wind: int) -> void:
 	while _ambient.size() < MAX_AMBIENT:
 		var is_frost := ambient_temp == EWTypes.AmbientTemp.FROST
 		var is_arid := ambient_temp == EWTypes.AmbientTemp.ARID
-		var vy := randf_range(-0.55, -0.25) if is_frost else (randf_range(0.30, 0.65) if is_arid else randf_range(-0.08, 0.14))
-		var col := Color(0.84, 0.94, 1.0, 0.42) if is_frost else (Color(1.0, 0.62, 0.24, 0.48) if is_arid else Color(1.0, 0.90, 0.62, 0.34))
+		var vy := randf_range(-0.62, -0.22) if is_frost else (randf_range(0.38, 0.92) if is_arid else randf_range(-0.08, 0.18))
+		var col := Color(0.84, 0.96, 1.0, 0.56) if is_frost else (
+			Color(1.0, randf_range(0.46, 0.78), 0.18, 0.72) if is_arid
+			else (Color(1.0, 0.86, 0.88, 0.42) if (_ambient.size() % 5 == 0) else Color(1.0, 0.90, 0.58, 0.46))
+		)
 		_ambient.append({
-			"pos": Vector3(randf_range(-0.8, _board_w + 0.8), randf_range(0.3, 3.4), randf_range(-0.8, _board_h + 0.8)),
-			"vel": Vector3(randf_range(-0.18, 0.18), vy, randf_range(-0.18, 0.18)),
+			"pos": Vector3(randf_range(-2.4, _board_w + 2.4), randf_range(-0.6, 4.2), randf_range(-2.4, _board_h + 2.4)),
+			"vel": Vector3(randf_range(-0.22, 0.22), vy, randf_range(-0.22, 0.22)),
 			"phase": randf() * TAU,
-			"scale": randf_range(0.7, 1.35),
+			"scale": randf_range(0.65, 1.45),
 			"color": col,
 		})
 	var wv := Vector2(EWTypes.dir_vec(wind))
-	var wind_3 := Vector3(wv.x, 0.0, wv.y) * 0.72
+	var wind_3 := Vector3(wv.x, 0.0, wv.y) * 0.78
 	for i in range(_ambient.size()):
 		var a: Dictionary = _ambient[i]
 		var pos: Vector3 = (a["pos"] as Vector3) + ((a["vel"] as Vector3) + wind_3) * delta
-		var ph := float(a["phase"]) + delta * 2.2
-		pos.x += sin(ph) * 0.08 * delta
-		if pos.x < -1.0:
-			pos.x = _board_w + 1.0
-		elif pos.x > _board_w + 1.0:
-			pos.x = -1.0
-		if pos.z < -1.0:
-			pos.z = _board_h + 1.0
-		elif pos.z > _board_h + 1.0:
-			pos.z = -1.0
-		if pos.y < 0.15:
-			pos.y = 3.5
-		elif pos.y > 3.6:
-			pos.y = 0.25
+		var ph := float(a["phase"]) + delta * 2.4
+		pos.x += sin(ph) * 0.12 * delta
+		pos.z += cos(ph * 0.8) * 0.09 * delta
+		if pos.x < -2.6:
+			pos.x = _board_w + 2.6
+		elif pos.x > _board_w + 2.6:
+			pos.x = -2.6
+		if pos.z < -2.6:
+			pos.z = _board_h + 2.6
+		elif pos.z > _board_h + 2.6:
+			pos.z = -2.6
+		if pos.y < -0.8:
+			pos.y = 4.2
+		elif pos.y > 4.4:
+			pos.y = -0.6
 		a["pos"] = pos
 		a["phase"] = ph
-		var rot := Basis.from_euler(Vector3(ph * 0.6, ph, ph * 0.4)).scaled(Vector3.ONE * float(a["scale"]))
+		var shimmer := 0.78 + 0.22 * sin(ph * 1.6)
+		var rot := Basis.from_euler(Vector3(ph * 0.6, ph, ph * 0.4)).scaled(Vector3.ONE * float(a["scale"]) * shimmer)
 		mm.set_instance_transform(i, Transform3D(rot, pos))
 		mm.set_instance_color(i, a["color"] as Color)
