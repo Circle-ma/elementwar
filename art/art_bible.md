@@ -54,12 +54,25 @@ To guarantee clean zero-halo matting (never eating teal cloaks or green wind rib
 
 | Asset Group | Chroma Backdrop | Target World Height (Tiles) |
 |---|---|---|
-| Blue / Gold / White / Red-Gold Units (`Kael`, `Iron Knight`, `Arsonist`, `Timber Warden`, `Oil Barrel`, `Metal Husk`) | Matte Pastel Green `#48B870` | Hero `1.00–1.08`, Heavy `1.16`, Light `0.95` |
-| Teal / Mint / Cyan / White-Silver Units (`Vela`, `Sol`, `Sniper`, `Gale Priest`, `Storm Hound`, `Boss Furnace`, `Water Tank`, `Iron Pillar`) | Matte Warm Magenta `#D84898` | Vela/Sol `1.00`, Hound `0.74`, Boss `1.88` |
+| Blue / Gold / White / Red-Gold Units (`Kael`, `Iron Knight`, `Arsonist`, `Timber Warden`, `Oil Barrel`, `Metal Husk`, `Iron Spike`) | Matte Pastel Green `#48B870` | Hero `1.04–1.12`, Heavy `1.18`, Props `0.52–0.72` |
+| Teal / Mint / Cyan / White-Silver Units (`Vela`, `Sol`, `Sniper`, `Gale Priest`, `Storm Hound`, `Boss Furnace`, `Water Tank`, `Iron Pillar`, `Conduit`, `Ice Block`) | Matte Warm Magenta `#D84898` | Vela/Sol `1.04–1.05`, Hound `0.78`, Conduit `0.94`, Ice `0.68`, Boss `1.88` |
 
 ---
 
-## 5. UI Design System — Dual Theme Contract
+## 5. Next-Gen 2K Ultra-HD Texture & Procedural PBR Pipeline
+
+- **Capture Resolution**: All hero/enemy/prop figurines and seamless PBR materials generate at native `image_size: "2K"` (`gemini-nano-banana-3`) locked to master anchor sheets.
+- **Unit Figurine Exports (`godot/assets/papercraft/units/`)**: Exported at **1024px–1280px Ultra-HD** (1024–1120px standard heroes/enemies/props; 1280px Boss Furnace phases) with four synchronized maps:
+  - Albedo (`*.png`): Shadow-safe polynomial backdrop matting, resolution-scaled edge chroma de-spill, foot-centroid bottom baseline alignment.
+  - Depth / Height (`*_d.png`, 8-bit grayscale): Smooth sculptural relief combining SDF pillow dome, vertical depth taper, bilateral-filtered fold elevation & micro-crevice depth for 2.5D parallax occlusion relief (`papercraft_unit_3d.gdshader`).
+  - Tangent-Space Normal (`*_n.png`, `compress/normal_map=1`): Multi-scale Sobel relief synthesized directly from sculptural depth + cotton paper micro-grain.
+  - Emission / Foil Mask (`*_e.png`): Clean extraction of glowing elemental vellum (aqua crystal, molten flame, electric gold-violet lightning, vitriol emerald, celestial runes) while keeping matte cotton paper dark.
+- **Seamless 1024×1024 PBR Material Suites (`godot/assets/papercraft/materials/`)**: All 10 craft surfaces (`mat.stone_temperate`, `mat.stone_arid`, `mat.stone_frost`, `mat.wood_craft`, `mat.metal_brass`, `mat.desk_atelier`, `mat.water_vellum`, plus Next-Gen `mat.stone_wall`, `mat.oil_lacquer`, `mat.velvet_cloth`) export as 100% periodic seamless `1024×1024` Albedo + wrapped Normal (`*_n.png`) + physically-calibrated Roughness (`*_r.png`, 8-bit grayscale).
+- **Godot Import Hygiene**: Every `.png.import` enforces `mipmaps/generate=true`, `compress/mode=0` (lossless), and `compress/normal_map=1` on `*_n.png`, with runtime files strictly `<= 2MB`.
+
+---
+
+## 6. UI Design System — Dual Theme Contract
 
 - **Default (`ATELIER_LIGHT` — 暖象牙精裝手帳)**：Translucent warm ivory cotton paper panels (`#F6F0E3` @ 92%), deep Prussian-slate ink (`#1E2A3A`), fine matte champagne-gold borders (`#C9A45A`), WCAG AA ≥ 4.5:1 semantic ink tokens (`EWTheme.bb()`).
 - **Sealed Artifact Relics (`relic.*`)**: Tall `2:3` **thin 3D bas-relief papercraft × embossed champagne-gold Tarot cards** — symmetric top (luminous Blessing) vs bottom (deep Prussian-indigo Curse), zero text, paired with hover tilt foil-glint shader (`foil_tarot_2d.gdshader`).

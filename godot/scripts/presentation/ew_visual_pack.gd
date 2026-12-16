@@ -13,7 +13,10 @@ extends RefCounted
 var pack_id: String = "schematic_default"
 var minimal_mode: bool = false # True = flat wireframe/blueprint headless mode (no ambient particles/shadows)
 var textures: Dictionary = {} # visual_key: String -> Texture2D
-var pack_entries: Dictionary = {} # visual_key: String -> {texture, normal, emission, back_*, foot_uv, world_height, kind}
+var depth_textures: Dictionary = {} # visual_key: String -> Texture2D (sculptural 2.5D height/depth)
+var back_depth_textures: Dictionary = {} # visual_key: String -> Texture2D (rear sculptural depth)
+var roughness_textures: Dictionary = {} # visual_key: String -> Texture2D (PBR roughness map)
+var pack_entries: Dictionary = {} # visual_key: String -> {texture, normal, emission, depth, roughness, back_*, foot_uv, world_height, kind}
 var _tex_cache: Dictionary = {} # res_path: String -> Texture2D
 
 var verb_icons: Dictionary = {
@@ -184,6 +187,15 @@ func load_pack_manifest(res_path: String = "res://assets/papercraft/pack_manifes
 		if main_tex != null:
 			textures[vk] = main_tex
 			loaded += 1
+		var depth_tex := _load_tex_cached(String(ent.get("depth", "")))
+		if depth_tex != null:
+			depth_textures[vk] = depth_tex
+		var back_depth_tex := _load_tex_cached(String(ent.get("back_depth", "")))
+		if back_depth_tex != null:
+			back_depth_textures[vk] = back_depth_tex
+		var rough_tex := _load_tex_cached(String(ent.get("roughness", "")))
+		if rough_tex != null:
+			roughness_textures[vk] = rough_tex
 	return loaded
 
 
@@ -216,6 +228,35 @@ func get_emission_texture(visual_key: String, back: bool = false) -> Texture2D:
 		if be != null:
 			return be
 	return _load_tex_cached(String(ent.get("emission", "")))
+
+
+func get_depth_texture(visual_key: String, use_back: bool = false) -> Texture2D:
+	if use_back:
+		if back_depth_textures.has(visual_key):
+			return back_depth_textures[visual_key] as Texture2D
+		var ent_b := get_entry(visual_key)
+		if ent_b.has("back_depth"):
+			var bd := _load_tex_cached(String(ent_b.get("back_depth", "")))
+			if bd != null:
+				back_depth_textures[visual_key] = bd
+				return bd
+	if depth_textures.has(visual_key):
+		return depth_textures[visual_key] as Texture2D
+	var ent := get_entry(visual_key)
+	var d := _load_tex_cached(String(ent.get("depth", "")))
+	if d != null:
+		depth_textures[visual_key] = d
+	return d
+
+
+func get_roughness_texture(visual_key: String) -> Texture2D:
+	if roughness_textures.has(visual_key):
+		return roughness_textures[visual_key] as Texture2D
+	var ent := get_entry(visual_key)
+	var r := _load_tex_cached(String(ent.get("roughness", "")))
+	if r != null:
+		roughness_textures[visual_key] = r
+	return r
 
 
 func get_world_height(visual_key: String, fallback_h: float = 1.0) -> float:
