@@ -1163,6 +1163,15 @@ static func audit_contracts() -> Dictionary:
 		if not EWLocale.ENTITY_EN.has(pk):
 			errors.append("EWLocale.ENTITY_EN missing prop '%s'" % String(pk))
 
+	# Verify EWState.remove_body() enforces hp == 0 and clears grid occupancy atomically
+	var probe_st := EWState.new()
+	probe_st.init_empty(3, 3)
+	var probe_b := EWScenarios.make_knight("probe_k", Vector2i(1, 1), 5)
+	probe_st.add_body(probe_b)
+	probe_st.remove_body("probe_k")
+	if probe_b.hp != 0 or probe_st.bodies.has("probe_k") or probe_st.cell_at(Vector2i(1, 1)).body_id != "":
+		errors.append("EWState.remove_body() failed hp=0 / grid-clear contract")
+
 	# Event catalog purity & timeline compilation on live END_TURN across all built-in scenarios
 	var events_audited := 0
 	for sc in EWScenarios.get_scenario_list():

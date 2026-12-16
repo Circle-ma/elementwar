@@ -3,7 +3,7 @@ disable:
 - class-definitions-order
 - max-returns
 max-line-length: 160
-max-file-lines: 1600
+max-file-lines: 1400
 excluded_directories: !!set
   .git: null
   .godot: null

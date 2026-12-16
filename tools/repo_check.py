@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GODOT_DIR = ROOT / "godot"
-SOFT_MAX_FILE_LINES = 1500
+SOFT_MAX_FILE_LINES = 1350
 MIN_EXPECTED_MCP_TOOLS = 20
 
 # Strict Acyclic Core DAG: (filename, class_name, tier)
@@ -156,27 +156,45 @@ STALE_TERMS = [
 ]
 
 HARDCODED_HOME_RE = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+/")
+STORAGE_BOUNDARY_IO_RE = re.compile(r"\b(?:FileAccess|DirAccess|ConfigFile)\b")
+UI_FORBIDDEN_SIM_RE = re.compile(r"\b(?:EWAI|EWTurn|EWMatter|EWKinetics|EWSimCtx)\b")
+UI_ROUND_MUTATE_RE = re.compile(r"\bstate\.round\s*(?:=|\+=|-=)")
+CROSS_PRIVATE_RE = re.compile(r"\b([a-zA-Z_][a-zA-Z0-9_]*)\.\s*(_[a-zA-Z0-9_]+)\s*\(")
+STR_PRIVATE_CALL_RE = re.compile(r"\.call(?:_deferred)?\(\s*\"(_[a-zA-Z0-9_]+)\"")
+DEBUG_PRINT_RE = re.compile(r"\b(?:print|prints|printt|printraw)\s*\(")
+GODOT_VIRTUALS = {
+    "_init", "_ready", "_process", "_physics_process", "_input",
+    "_unhandled_input", "_gui_input", "_draw", "_enter_tree", "_exit_tree", "_notification",
+}
 
 
-def strip_gd_comments(text: str) -> str:
+def strip_gd_comments(text: str, mask_strings: bool = False) -> str:
     out_lines: list[str] = []
     for line in text.splitlines():
         in_str = False
         esc = False
-        cut = len(line)
-        for idx, ch in enumerate(line):
+        buf: list[str] = []
+        for ch in line:
             if esc:
                 esc = False
+                if not mask_strings:
+                    buf.append(ch)
                 continue
             if ch == "\\" and in_str:
                 esc = True
+                if not mask_strings:
+                    buf.append(ch)
                 continue
             if ch == '"':
                 in_str = not in_str
+                buf.append(ch)
             elif ch == "#" and not in_str:
-                cut = idx
                 break
-        out_lines.append(line[:cut])
+            elif in_str and mask_strings:
+                continue
+            else:
+                buf.append(ch)
+        out_lines.append("".join(buf))
     return "\n".join(out_lines)
 
 
@@ -536,6 +554,108 @@ def check_shader_hygiene() -> list[str]:
     return errors
 
 
+def check_storage_io_boundary() -> list[str]:
+    """Ensure UI & tool scripts route disk persistence exclusively through EWStorage."""
+    errors: list[str] = []
+    for sub in ("ui", "tools"):
+        folder = GODOT_DIR / "scripts" / sub
+        if not folder.exists():
+            continue
+        for gd in sorted(folder.glob("*.gd")):
+            code = strip_gd_comments(gd.read_text(encoding="utf-8"), mask_strings=True)
+            for lineno, line in enumerate(code.splitlines(), 1):
+                m = STORAGE_BOUNDARY_IO_RE.search(line)
+                if m:
+                    errors.append(
+                        f"StorageIO: {gd.relative_to(ROOT)}:{lineno} must route '{m.group(0)}' through EWStorage"
+                    )
+    return errors
+
+
+def check_ui_sim_boundary() -> list[str]:
+    """Ensure UI scripts never bypass EWSim by calling EWAI/EWTurn/EWMatter/EWKinetics or mutating state.round."""
+    errors: list[str] = []
+    ui_dir = GODOT_DIR / "scripts" / "ui"
+    if not ui_dir.exists():
+        return errors
+    for gd in sorted(ui_dir.glob("*.gd")):
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"), mask_strings=True)
+        for lineno, line in enumerate(code.splitlines(), 1):
+            m = UI_FORBIDDEN_SIM_RE.search(line)
+            if m:
+                errors.append(
+                    f"UISimBoundary: {gd.relative_to(ROOT)}:{lineno} must call EWSim instead of internal {m.group(0)}"
+                )
+            if UI_ROUND_MUTATE_RE.search(line):
+                errors.append(
+                    f"UISimBoundary: {gd.relative_to(ROOT)}:{lineno} must not directly mutate state.round"
+                )
+    return errors
+
+
+def check_no_cross_private() -> list[str]:
+    """Forbid cross-class private _method() invocations and reflective .call(\"_...\") outside Godot virtuals."""
+    errors: list[str] = []
+    for gd in sorted((GODOT_DIR / "scripts").rglob("*.gd")):
+        raw = gd.read_text(encoding="utf-8")
+        masked = strip_gd_comments(raw, mask_strings=True)
+        unmasked = strip_gd_comments(raw, mask_strings=False)
+        for lineno, line in enumerate(masked.splitlines(), 1):
+            for m in CROSS_PRIVATE_RE.finditer(line):
+                obj, fn = m.group(1), m.group(2)
+                if obj not in ("self", "super") and fn not in GODOT_VIRTUALS:
+                    errors.append(
+                        f"CrossPrivate: {gd.relative_to(ROOT)}:{lineno} calls private '{obj}.{fn}()'"
+                    )
+        for lineno, line in enumerate(unmasked.splitlines(), 1):
+            for m in STR_PRIVATE_CALL_RE.finditer(line):
+                if m.group(1) not in GODOT_VIRTUALS:
+                    errors.append(
+                        f"CrossPrivate: {gd.relative_to(ROOT)}:{lineno} reflectively calls private '{m.group(1)}'"
+                    )
+    for gd in sorted((GODOT_DIR / "tests").rglob("*.gd")):
+        unmasked = strip_gd_comments(gd.read_text(encoding="utf-8"), mask_strings=False)
+        for lineno, line in enumerate(unmasked.splitlines(), 1):
+            for m in STR_PRIVATE_CALL_RE.finditer(line):
+                if m.group(1) not in GODOT_VIRTUALS:
+                    errors.append(
+                        f"CrossPrivate: {gd.relative_to(ROOT)}:{lineno} reflectively calls private '{m.group(1)}'"
+                    )
+    return errors
+
+
+def check_no_debug_print() -> list[str]:
+    """Forbid stray print()/prints()/printt() calls in library scripts under godot/scripts/."""
+    errors: list[str] = []
+    for gd in sorted((GODOT_DIR / "scripts").rglob("*.gd")):
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"), mask_strings=True)
+        for lineno, line in enumerate(code.splitlines(), 1):
+            if DEBUG_PRINT_RE.search(line):
+                errors.append(f"DebugPrint: {gd.relative_to(ROOT)}:{lineno} must not call raw print() in library code")
+    return errors
+
+
+def check_remove_body_hygiene() -> list[str]:
+    """Ensure EWState.remove_body() zeroes hp and no external module erases state.bodies directly."""
+    errors: list[str] = []
+    state_gd = GODOT_DIR / "scripts" / "core" / "ew_state.gd"
+    if state_gd.exists():
+        st_code = strip_gd_comments(state_gd.read_text(encoding="utf-8"))
+        m = re.search(r"func\s+remove_body\s*\([^\)]*\).*?(?=\nfunc\s|\Z)", st_code, re.DOTALL)
+        if not m or ".hp = 0" not in m.group(0):
+            errors.append("RemoveBody: ew_state.gd remove_body() must zero body.hp before erasing")
+    for gd in sorted((GODOT_DIR / "scripts").rglob("*.gd")):
+        if gd.name == "ew_state.gd":
+            continue
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"), mask_strings=True)
+        for lineno, line in enumerate(code.splitlines(), 1):
+            if ".bodies.erase(" in line:
+                errors.append(
+                    f"RemoveBody: {gd.relative_to(ROOT)}:{lineno} must call state.remove_body() instead of bodies.erase()"
+                )
+    return errors
+
+
 def main() -> int:
     as_json = "--json" in sys.argv[1:]
     checks = {
@@ -546,6 +666,11 @@ def main() -> int:
         "relic_hygiene": check_relic_hook_hygiene(),
         "services_bound": check_services_boundary(),
         "pres_isolation": check_presentation_isolation(),
+        "storage_io": check_storage_io_boundary(),
+        "ui_sim_bound": check_ui_sim_boundary(),
+        "cross_private": check_no_cross_private(),
+        "no_debug_print": check_no_debug_print(),
+        "remove_body": check_remove_body_hygiene(),
         "uid_hygiene": check_uid_hygiene(),
         "mcp_facade": check_mcp_facade(),
         "file_budgets": check_file_budgets(),
