@@ -106,13 +106,18 @@ void fragment() {
 		rough = 0.06;
 		spec = 0.96;
 	} else if (mode == 1) {
-		// Multi-faceted refractive glacial crystal ice with crisp turquoise internal planes
-		float facet_a = abs(sin((v_world_pos.x * 7.5 + v_world_pos.z * 5.2 + v_world_pos.y * 9.0)));
-		float facet_b = vnoise(v_world_pos.xz * 5.5 + v_world_pos.y * 3.0);
+		// Multi-faceted refractive glacial crystal ice with deep sapphire veins & crisp frost fractures
+		vec2 iuv = v_world_pos.xz * 0.55;
+		vec2 iwarp = vec2(fbm(iuv * 2.1), fbm(iuv * 2.1 + vec2(4.7, 2.3)));
+		float ridge = 1.0 - abs(fbm((iuv + iwarp * 0.45) * 3.4) - 0.5) * 2.0;
+		float crack_vein = pow(clamp(ridge, 0.0, 1.0), 4.5);
+		float facet_a = abs(sin(v_world_pos.x * 6.5 + v_world_pos.z * 4.8 + v_world_pos.y * 8.2));
+		float depth_m = fbm(v_world_pos.xz * 1.4 + iwarp * 0.6);
 		float edge_frost = smoothstep(0.36, 0.495, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
-		col = mix(primary_color.rgb, accent_color.rgb, fres * 0.58 + facet_a * 0.24 + facet_b * 0.16 + edge_frost * 0.36);
-		em = mix(primary_color.rgb, accent_color.rgb, 0.65) * (0.16 + fres * 0.38 + edge_frost * 0.24) * emission_strength;
-		rough = 0.05;
+		vec3 deep_ice = mix(primary_color.rgb * 0.55, primary_color.rgb, depth_m);
+		col = mix(deep_ice, accent_color.rgb, clamp(fres * 0.54 + crack_vein * 0.58 + facet_a * 0.18 + edge_frost * 0.34, 0.0, 1.0));
+		em = mix(primary_color.rgb, accent_color.rgb, 0.65) * (0.14 + fres * 0.34 + crack_vein * 0.38 + edge_frost * 0.22) * emission_strength;
+		rough = mix(0.05, 0.24, crack_vein);
 		spec = 0.98;
 	} else if (mode == 2) {
 		// Glossy obsidian-amber lacquer oil slick (organic FBM edge, vivid wet dark sheen!)
@@ -226,18 +231,27 @@ void fragment() {
 		alpha = primary_color.a * core * end_taper * (0.62 + chev * 0.38);
 		rough = 0.24;
 	} else {
-		// Mode 9: Churning Molten Forge Slag / Magma Conduit (rich basalt crust + controlled amber veins!)
-		vec2 muv = v_world_pos.xz * 0.92 - flow_dir * TIME * flow_speed * 0.12;
-		float n1 = fbm(muv * 2.8);
-		float n2 = fbm(muv * 6.0 + vec2(TIME * 0.10, -TIME * 0.07));
-		float vein = smoothstep(0.44, 0.82, n1 * 0.62 + n2 * 0.38);
-		float hot = smoothstep(0.68, 0.94, n1 * 0.55 + n2 * 0.45);
-		float flick = 0.90 + 0.10 * sin(TIME * 3.2 + n1 * 5.5);
-		vec3 crust = vec3(0.08, 0.04, 0.04);
-		col = mix(crust, mix(primary_color.rgb, accent_color.rgb, hot * 0.75), vein);
-		em = mix(primary_color.rgb, accent_color.rgb, hot * 0.70) * min(emission_strength, 1.55) * vein * flick;
+		// Mode 9: Domain-Warped Tectonic Volcanic Basalt Crust + Branching Incandescent Magma Rivers!
+		vec2 muv = v_world_pos.xz * 0.42 - flow_dir * TIME * flow_speed * 0.06;
+		vec2 warp1 = vec2(fbm(muv * 1.45 + vec2(1.7, 9.2)), fbm(muv * 1.45 + vec2(8.3, 2.8)));
+		vec2 warp2 = vec2(fbm(muv * 2.6 + warp1 * 1.15 - flow_dir * TIME * 0.04), fbm(muv * 2.6 + warp1 * 1.15 + vec2(4.1, 6.5)));
+		vec2 wuv = muv + warp1 * 0.72 + warp2 * 0.38;
+		// Ridged tectonic magma fissures separating broad cooled volcanic crust plates (ZERO polka-dot blobs!)
+		float r1 = 1.0 - abs(fbm(wuv * 1.95) - 0.5) * 2.0;
+		float r2 = 1.0 - abs(fbm(wuv * 3.85 + vec2(3.4, -2.1)) - 0.5) * 2.0;
+		float river = pow(clamp(r1, 0.0, 1.0), 3.6);
+		float branch = pow(clamp(r2, 0.0, 1.0), 4.8) * 0.72;
+		float molten = clamp(river + branch, 0.0, 1.0);
+		float hot = smoothstep(0.54, 0.92, molten);
+		float ember_glow = smoothstep(0.18, 0.65, molten);
+		float flick = 0.90 + 0.10 * sin(TIME * 2.8 + warp1.x * 6.0);
+		float crust_n = fbm(v_world_pos.xz * 3.8);
+		vec3 basalt_crust = mix(vec3(0.055, 0.038, 0.045), vec3(0.14, 0.08, 0.07), crust_n);
+		vec3 lava_col = mix(primary_color.rgb, accent_color.rgb, hot * 0.80);
+		col = mix(basalt_crust, lava_col, ember_glow);
+		em = mix(primary_color.rgb * 0.85, accent_color.rgb, hot * 0.75) * min(emission_strength, 1.55) * (ember_glow * 0.65 + hot * 0.55) * flick;
 		alpha = primary_color.a;
-		rough = mix(0.86, 0.22, vein);
+		rough = mix(0.88, 0.18, ember_glow);
 	}
 
 	ALBEDO = col;

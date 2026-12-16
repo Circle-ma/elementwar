@@ -62,9 +62,9 @@ static func get_optional_roughness(pack: EWVisualPack, vk: String) -> Texture2D:
 static func biome_palette(ambient_temp: int) -> Dictionary:
 	if ambient_temp == EWTypes.AmbientTemp.ARID:
 		return {
-			"stone": Color(0.74, 0.56, 0.40),
-			"stone_alt": Color(0.64, 0.47, 0.34),
-			"stone_edge": Color(0.40, 0.27, 0.20),
+			"stone": Color(0.71, 0.53, 0.37),
+			"stone_alt": Color(0.59, 0.42, 0.29),
+			"stone_edge": Color(0.30, 0.19, 0.14),
 			"wood": Color(0.44, 0.27, 0.16),
 			"wood_edge": Color(0.26, 0.15, 0.09),
 			"metal": Color(0.28, 0.35, 0.44),
@@ -76,9 +76,9 @@ static func biome_palette(ambient_temp: int) -> Dictionary:
 		}
 	if ambient_temp == EWTypes.AmbientTemp.FROST:
 		return {
-			"stone": Color(0.56, 0.68, 0.80),
-			"stone_alt": Color(0.44, 0.57, 0.71),
-			"stone_edge": Color(0.19, 0.29, 0.44),
+			"stone": Color(0.53, 0.65, 0.78),
+			"stone_alt": Color(0.41, 0.53, 0.68),
+			"stone_edge": Color(0.16, 0.25, 0.40),
 			"wood": Color(0.40, 0.30, 0.24),
 			"wood_edge": Color(0.24, 0.17, 0.13),
 			"metal": Color(0.34, 0.45, 0.60),
@@ -90,8 +90,8 @@ static func biome_palette(ambient_temp: int) -> Dictionary:
 		}
 	return {
 		"stone": Color(0.73, 0.68, 0.57),
-		"stone_alt": Color(0.62, 0.57, 0.47),
-		"stone_edge": Color(0.34, 0.30, 0.26),
+		"stone_alt": Color(0.61, 0.56, 0.46),
+		"stone_edge": Color(0.30, 0.27, 0.23),
 		"wood": Color(0.54, 0.35, 0.21),
 		"wood_edge": Color(0.32, 0.19, 0.11),
 		"metal": Color(0.34, 0.42, 0.52),
@@ -281,8 +281,16 @@ func _build_floor_tile(
 	var cz := float(c.y) + 0.5
 	var mat := _cardstock_mat(
 		key, base_c, edge_c, rough, metal, tex, nrm,
-		{"tex_scale": t_scale, "normal_depth": n_depth, "rough_tex": rgh, "tile_var": 0.068, "mortar": 0.26}
+		{"tex_scale": t_scale, "normal_depth": n_depth * 1.18, "rough_tex": rgh, "tile_var": 0.095, "mortar": 0.38}
 	)
+	var ashlar_mat := mat
+	if t.material == EWTypes.TerrainMaterial.STONE:
+		ashlar_mat = _cardstock_mat(
+			"fl_ash_%d_%d" % [int(mats_ctx["biome"]), int(checker)],
+			base_c.darkened(0.08), edge_c, 0.80, 0.0,
+			mats_ctx["wl_tex"] as Texture2D, mats_ctx["wl_nrm"] as Texture2D,
+			{"tex_scale": 0.54, "normal_depth": 1.15, "rough_tex": mats_ctx["wl_rgh"], "tile_var": 0.06, "mortar": 0.28}
+		)
 
 	var is_recessed_water := _has_liquid_water(state, c)
 	if is_recessed_water:
@@ -331,26 +339,31 @@ func _build_floor_tile(
 			re.position = Vector3(cx + 0.435, rim_y, cz)
 			root.add_child(re)
 	else:
-		# Multi-layered beveled stone/cardstock course: sculpted plinth + 45-deg chamfered upper crown!
+		# Hand-carved masonry tile: sculpted ashlar foundation plinth + chiseled flagstone beveled crown!
 		var lower_h := maxf(0.18, total_h - 0.155)
 		var m_low := MeshInstance3D.new()
 		m_low.mesh = _get_box(Vector3(0.986, lower_h, 0.986))
-		m_low.material_override = mat
+		m_low.material_override = ashlar_mat
 		m_low.position = Vector3(cx, bot_y + lower_h * 0.5, cz)
 		root.add_child(m_low)
 
 		var m_top := MeshInstance3D.new()
-		m_top.mesh = _get_beveled_box(Vector3(0.964, 0.155, 0.964), 0.044)
+		m_top.mesh = _get_beveled_box(Vector3(0.964, 0.155, 0.964), 0.046)
 		m_top.material_override = mat
 		m_top.position = Vector3(cx, top_y - 0.0775, cz)
 		root.add_child(m_top)
 
-	# Elevated high-ground gets gleaming beveled champagne-gold architectural dado moulding!
+	# Elevated high-ground gets stepped carved stone corbelled cornice + antique-brass dado moulding!
 	if t.elevation >= 2:
+		var corbel := MeshInstance3D.new()
+		corbel.mesh = _get_beveled_box(Vector3(0.992, 0.072, 0.992), 0.020)
+		corbel.material_override = ashlar_mat
+		corbel.position = Vector3(cx, top_y - 0.215, cz)
+		root.add_child(corbel)
 		var mid_step := MeshInstance3D.new()
-		mid_step.mesh = _get_beveled_box(Vector3(0.988, 0.056, 0.988), 0.018)
+		mid_step.mesh = _get_beveled_box(Vector3(0.988, 0.044, 0.988), 0.014)
 		mid_step.material_override = gold_mat
-		mid_step.position = Vector3(cx, top_y - 0.17, cz)
+		mid_step.position = Vector3(cx, top_y - 0.162, cz)
 		root.add_child(mid_step)
 
 	# Metal floor conductive brass inlay strips (chamfered gleaming astrolabe rails)
@@ -406,6 +419,15 @@ func _build_floor_tile(
 			bud.material_override = gold_mat
 			bud.position = base_p + Vector3(0.0, 0.045, 0.0)
 			root.add_child(bud)
+	elif not is_recessed_water and t.material == EWTypes.TerrainMaterial.STONE and (h == 5 or h == 11):
+		# Flush inlaid antique-brass corner stone studs adding bespoke handcrafted sanctuary detail
+		for sx in [-0.36, 0.36]:
+			for sz in [-0.36, 0.36]:
+				var stud := MeshInstance3D.new()
+				stud.mesh = _get_beveled_box(Vector3(0.068, 0.014, 0.068), 0.005)
+				stud.material_override = gold_mat
+				stud.position = Vector3(cx + sx, top_y + 0.004, cz + sz)
+				root.add_child(stud)
 
 
 func _build_wood_deck_tile(
@@ -1261,3 +1283,211 @@ func _get_torus(inner_r: float, outer_r: float) -> TorusMesh:
 	t.ring_segments = 10
 	_box_cache[k] = t
 	return t
+
+
+func _spawn_m(root: Node3D, m: Mesh, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	root.add_child(mi)
+
+
+func build_outer_periphery(
+	root: Node3D, fw: float, fh: float, ambient_temp: int, is_boss: bool, mats: Dictionary, has_gpu: bool
+) -> void:
+	## Dense handcrafted outer embankments, viaduct cliffs, stone lanterns, foundry gears & Nordic runestones!
+	var arch_m: Material = mats["arch"] as Material
+	var terr_m: Material = mats["terrace"] as Material
+	var brass_m: Material = mats["brass"] as Material
+	var iron_m: Material = mats["iron"] as Material
+	var is_arid := ambient_temp == EWTypes.AmbientTemp.ARID
+	var is_frost := ambient_temp == EWTypes.AmbientTemp.FROST
+
+	# 1. Outer stepped terraced cliff embankments framing the barren upper-left & upper-right margins!
+	var cliff_specs := [
+		[Vector3(-4.1, -1.55, -2.5), Vector3(3.4, 1.55, 5.2), 0.10],
+		[Vector3(-3.8, -1.72, 2.2), Vector3(2.8, 1.25, 4.4), -0.08],
+		[Vector3(1.2, -1.58, -4.3), Vector3(6.4, 1.50, 3.0), 0.04],
+		[Vector3(fw - 0.5, -1.52, -4.2), Vector3(5.6, 1.62, 3.2), -0.06],
+		[Vector3(fw + 4.1, -1.55, -1.2), Vector3(3.4, 1.58, 5.6), -0.10],
+		[Vector3(fw + 3.9, -1.68, 4.2), Vector3(3.0, 1.32, 5.4), 0.08],
+		[Vector3(fw + 3.6, -1.78, fh + 1.8), Vector3(3.2, 1.12, 3.2), 0.14],
+		[Vector3(-3.6, -1.78, fh + 1.2), Vector3(2.8, 1.10, 3.0), -0.14],
+	]
+	for cf: Array in cliff_specs:
+		var cp: Vector3 = cf[0] as Vector3
+		var csz: Vector3 = cf[1] as Vector3
+		_spawn_m(root, _get_beveled_box(csz, 0.14), terr_m, cp, Vector3(0.0, float(cf[2]), 0.0))
+		var ledge_sz := Vector3(csz.x * 0.82, 0.24, csz.z * 0.82)
+		_spawn_m(root, _get_beveled_box(ledge_sz, 0.06), arch_m, cp + Vector3(0.0, csz.y * 0.5 + 0.08, 0.0), Vector3(0.0, float(cf[2]), 0.0))
+
+	if is_arid:
+		_build_periph_arid(root, fw, fh, is_boss, terr_m, brass_m, iron_m, has_gpu)
+	elif is_frost:
+		_build_periph_frost(root, fw, fh, arch_m, terr_m, brass_m, has_gpu)
+	else:
+		_build_periph_temperate(root, fw, fh, arch_m, terr_m, brass_m, has_gpu)
+
+
+func _build_periph_temperate(
+	root: Node3D, fw: float, fh: float, arch_m: Material, terr_m: Material, brass_m: Material, has_gpu: bool
+) -> void:
+	# Japanese Stone Toro Garden Lanterns glowing along outer mossy embankments!
+	var glow_m := StandardMaterial3D.new()
+	glow_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow_m.albedo_color = Color(1.0, 0.92, 0.65)
+	glow_m.emission_enabled = true
+	glow_m.emission = Color(1.0, 0.72, 0.26)
+	glow_m.emission_energy_multiplier = 2.4
+	for tp: Vector3 in [
+		Vector3(-3.0, -0.58, -1.8), Vector3(fw + 3.0, -0.56, -0.6),
+		Vector3(fw + 2.9, -0.82, 5.2), Vector3(-2.7, -0.86, 4.2),
+	]:
+		_spawn_m(root, _get_beveled_box(Vector3(0.56, 0.16, 0.56), 0.03), terr_m, tp)
+		_spawn_m(root, _get_cyl(0.14, 0.62), arch_m, tp + Vector3(0.0, 0.38, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(0.42, 0.10, 0.42), 0.02), terr_m, tp + Vector3(0.0, 0.72, 0.0))
+		_spawn_m(root, _get_box(Vector3(0.24, 0.26, 0.24)), glow_m, tp + Vector3(0.0, 0.90, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(0.66, 0.14, 0.66), 0.04), terr_m, tp + Vector3(0.0, 1.08, 0.0))
+		_spawn_m(root, _get_cyl(0.06, 0.16), brass_m, tp + Vector3(0.0, 1.22, 0.0))
+		if has_gpu:
+			var lgt := OmniLight3D.new()
+			lgt.light_color = Color(1.0, 0.76, 0.34)
+			lgt.light_energy = 1.25
+			lgt.omni_range = 4.8
+			lgt.position = tp + Vector3(0.0, 0.95, 0.0)
+			root.add_child(lgt)
+
+	# Sculpted Spoked Brass-Rimmed Wooden Aqueduct Waterwheel beside the West waterfall sluice!
+	var wd_m := _cardstock_mat("wwheel_wd", Color(0.42, 0.26, 0.15), Color(0.22, 0.13, 0.08), 0.74, 0.0)
+	var wc := Vector3(-2.15, -0.92, 2.35)
+	_spawn_m(root, _get_torus(0.76, 0.88), wd_m, wc, Vector3(0.0, 0.0, PI * 0.5))
+	_spawn_m(root, _get_torus(0.72, 0.77), brass_m, wc, Vector3(0.0, 0.0, PI * 0.5))
+	for si in range(6):
+		var a := float(si) * PI / 6.0
+		_spawn_m(root, _get_beveled_box(Vector3(0.10, 1.62, 0.07), 0.01), wd_m, wc, Vector3(a, 0.0, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(0.32, 0.08, 0.16), 0.01), wd_m, wc + Vector3(0.0, cos(a * 2.0) * 0.82, sin(a * 2.0) * 0.82))
+
+	# Sculpted Lily-Pad Clusters & Mossy Stepping Stones in the shimmering outer moat!
+	var lily_m := _cardstock_mat("lily_pad", Color(0.22, 0.54, 0.30), Color(0.10, 0.30, 0.16), 0.66, 0.0)
+	var blos_m := _cardstock_mat("lotus_pk", Color(0.98, 0.76, 0.82), Color(0.78, 0.48, 0.56), 0.72, 0.0)
+	for lp: Vector3 in [
+		Vector3(-2.2, -1.58, 4.9), Vector3(-1.9, -1.58, 6.4), Vector3(1.8, -1.58, fh + 2.2),
+		Vector3(5.6, -1.58, fh + 2.1), Vector3(fw + 2.2, -1.58, 4.6), Vector3(fw + 2.1, -1.58, 6.2),
+	]:
+		_spawn_m(root, _get_cyl(0.34, 0.04), lily_m, lp)
+		_spawn_m(root, _get_cyl(0.22, 0.04), lily_m, lp + Vector3(0.36, 0.0, -0.22))
+		_spawn_m(root, _get_prism(Vector3(0.18, 0.14, 0.18)), blos_m, lp + Vector3(0.04, 0.08, 0.02))
+
+	# Outer Distant Origami Cedar Trees & Garden Shrine Parapet filling upper-left & upper-right skyline!
+	var pine_m := _cardstock_mat("outer_pine", Color(0.16, 0.38, 0.22), Color(0.08, 0.22, 0.12), 0.86, 0.0)
+	for op: Vector3 in [
+		Vector3(-3.8, -0.70, -3.2), Vector3(-4.1, -0.75, 0.2), Vector3(3.4, -0.72, -4.1),
+		Vector3(fw + 3.6, -0.68, -2.2), Vector3(fw + 3.8, -0.76, 3.0), Vector3(fw + 3.4, -0.88, 6.8),
+	]:
+		_spawn_m(root, _get_cyl(0.10, 0.8), wd_m, op + Vector3(0.0, 0.4, 0.0))
+		for ti in range(4):
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.05 if ti == 3 else 0.16
+			cm.bottom_radius = 0.64 - float(ti) * 0.12
+			cm.height = 0.36
+			cm.radial_segments = 6
+			_spawn_m(root, cm, pine_m, op + Vector3(0.0, 0.88 + float(ti) * 0.34, 0.0), Vector3(0.0, float(ti) * 0.5, 0.0))
+
+
+func _build_periph_arid(
+	root: Node3D, fw: float, fh: float, is_boss: bool, terr_m: Material, brass_m: Material, iron_m: Material, has_gpu: bool
+) -> void:
+	# Giant Half-Submerged Ancient Bronze Cogwheels jutting from the molten slag moat!
+	var gears := [
+		[Vector3(-2.35, -1.42, 5.8), Vector3(0.38, 0.52, 0.24), 1.05],
+		[Vector3(fw + 2.35, -1.40, 4.8), Vector3(-0.32, -0.65, 0.28), 1.15],
+		[Vector3(3.2, -1.45, fh + 2.35), Vector3(0.45, 0.20, -0.18), 0.92],
+	]
+	for gr: Array in gears:
+		var gp: Vector3 = gr[0] as Vector3
+		var grot: Vector3 = gr[1] as Vector3
+		var rad := float(gr[2])
+		var g_node := Node3D.new()
+		g_node.position = gp
+		g_node.rotation = grot
+		_spawn_m(g_node, _get_torus(rad * 0.74, rad), brass_m, Vector3.ZERO)
+		_spawn_m(g_node, _get_cyl(rad * 0.24, 0.26), iron_m, Vector3.ZERO)
+		for ti in range(10):
+			var a := float(ti) * TAU / 10.0
+			_spawn_m(g_node, _get_beveled_box(Vector3(0.24, 0.20, 0.24), 0.02), brass_m, Vector3(cos(a) * rad * 1.06, 0.0, sin(a) * rad * 1.06), Vector3(0.0, -a, 0.0))
+		for si in range(3):
+			_spawn_m(g_node, _get_beveled_box(Vector3(rad * 1.7, 0.14, 0.14), 0.02), iron_m, Vector3.ZERO, Vector3(0.0, float(si) * PI / 3.0, 0.0))
+		root.add_child(g_node)
+
+	# Tall Industrial Foundry Buttress Towers & Glowing Vent Grates framing upper-left & upper-right skyline!
+	var vent_m := _element_mat("forge_vent", 9, Color(1.0, 0.34, 0.05, 0.96), Color(1.0, 0.80, 0.28), 1.55, Vector2.UP, null, null, 0)
+	for fp: Vector3 in [
+		Vector3(-3.4, -0.75, -2.8), Vector3(-3.3, -0.90, 1.4),
+		Vector3(fw + 3.4, -0.75, -2.0), Vector3(fw + 3.4, -0.86, 3.2), Vector3(2.4, -0.78, -3.9),
+	]:
+		_spawn_m(root, _get_beveled_box(Vector3(1.12, 2.8, 1.12), 0.08), terr_m, fp + Vector3(0.0, 1.1, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(1.24, 0.18, 1.24), 0.03), iron_m, fp + Vector3(0.0, 2.45, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(0.68, 0.68, 1.16), 0.02), vent_m, fp + Vector3(0.0, 1.55, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(1.16, 0.68, 0.68), 0.02), vent_m, fp + Vector3(0.0, 1.55, 0.0))
+		_spawn_m(root, _get_torus(0.32, 0.42), brass_m, fp + Vector3(0.0, 2.60, 0.0))
+		if has_gpu and is_boss:
+			var lgt := OmniLight3D.new()
+			lgt.light_color = Color(1.0, 0.46, 0.14)
+			lgt.light_energy = 1.4
+			lgt.omni_range = 5.4
+			lgt.position = fp + Vector3(0.0, 2.7, 0.0)
+			root.add_child(lgt)
+
+
+func _build_periph_frost(
+	root: Node3D, fw: float, fh: float, arch_m: Material, terr_m: Material, brass_m: Material, has_gpu: bool
+) -> void:
+	# Carved Nordic Runestone Monoliths with Glowing Cyan Arcane Sigil Bands + Outer Glacier Crags!
+	var rune_m := StandardMaterial3D.new()
+	rune_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rune_m.albedo_color = Color(0.68, 0.96, 1.0)
+	rune_m.emission_enabled = true
+	rune_m.emission = Color(0.24, 0.86, 1.0)
+	rune_m.emission_energy_multiplier = 2.4
+	var crys_m := _element_mat("outer_crys", 1, Color(0.10, 0.46, 0.84, 0.88), Color(0.84, 0.98, 1.0), 0.78, Vector2.RIGHT, null, null, 0)
+
+	for rp: Array in [
+		[Vector3(-3.3, -0.75, -2.2), 0.25, 2.65], [Vector3(-3.2, -0.92, 2.6), -0.30, 2.20],
+		[Vector3(2.0, -0.78, -3.8), 0.12, 2.45], [Vector3(fw + 3.2, -0.75, -1.6), -0.24, 2.75],
+		[Vector3(fw + 3.3, -0.88, 3.8), 0.35, 2.30], [Vector3(fw + 2.8, -0.98, fh + 1.4), -0.40, 1.95],
+	]:
+		var pos: Vector3 = rp[0] as Vector3
+		var yaw := float(rp[1])
+		var rh := float(rp[2])
+		_spawn_m(root, _get_beveled_box(Vector3(0.68, rh, 0.38), 0.06), terr_m, pos + Vector3(0.0, rh * 0.45, 0.0), Vector3(0.0, yaw, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(0.74, 0.12, 0.44), 0.02), rune_m, pos + Vector3(0.0, rh * 0.52, 0.0), Vector3(0.0, yaw, 0.0))
+		_spawn_m(root, _get_beveled_box(Vector3(0.72, 0.08, 0.42), 0.02), brass_m, pos + Vector3(0.0, rh * 0.72, 0.0), Vector3(0.0, yaw, 0.0))
+		# Companion sapphire crystal spire flanking each runestone
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.03
+		cm.bottom_radius = 0.26
+		cm.height = rh * 0.78
+		cm.radial_segments = 6
+		_spawn_m(root, cm, crys_m, pos + Vector3(0.45, rh * 0.32, 0.22), Vector3(0.16, yaw, -0.22))
+		if has_gpu:
+			var lgt := OmniLight3D.new()
+			lgt.light_color = Color(0.32, 0.84, 1.0)
+			lgt.light_energy = 1.15
+			lgt.omni_range = 4.6
+			lgt.position = pos + Vector3(0.0, rh * 0.6, 0.0)
+			root.add_child(lgt)
+
+	# Ruined Frosted Stone Shrine Archways standing on the outer NW & East glacial shelves
+	for ap: Array in [[Vector3(-3.8, -0.78, -0.1), 0.28], [Vector3(fw + 3.6, -0.82, 1.2), -0.35]]:
+		var p: Vector3 = ap[0] as Vector3
+		var rot_y := float(ap[1])
+		var n := Node3D.new()
+		n.position = p
+		n.rotation.y = rot_y
+		_spawn_m(n, _get_beveled_box(Vector3(0.36, 2.2, 0.36), 0.04), arch_m, Vector3(-0.75, 1.1, 0.0))
+		_spawn_m(n, _get_beveled_box(Vector3(0.36, 2.2, 0.36), 0.04), arch_m, Vector3(0.75, 1.1, 0.0))
+		_spawn_m(n, _get_beveled_box(Vector3(2.2, 0.28, 0.46), 0.04), arch_m, Vector3(0.0, 2.22, 0.0))
+		_spawn_m(n, _get_beveled_box(Vector3(2.4, 0.10, 0.54), 0.02), brass_m, Vector3(0.0, 2.40, 0.0))
+		root.add_child(n)

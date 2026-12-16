@@ -557,13 +557,18 @@ func _rebuild_desk_props(w: int, h: int, ambient_temp: int, scenario_id: String 
 	]:
 		_add_cloth_banner(bp[0] as Vector3, float(bp[1]), ban_mat, brass_mat)
 
-	# 5. Bespoke Biome Living Architectural Set-Pieces!
+	# 5. Bespoke Biome Living Architectural Set-Pieces + Dense Handcrafted Outer Periphery!
 	if is_arid:
 		_build_arid_forge_setpieces(fw, fh, is_boss, arch_mat, terrace_mat, brass_mat, iron_mat, has_gpu)
 	elif is_frost:
 		_build_frost_shrine_setpieces(fw, fh, arch_mat, terrace_mat, brass_mat, has_gpu)
 	else:
 		_build_temperate_aqueduct_setpieces(fw, fh, arch_mat, terrace_mat, brass_mat, has_gpu)
+
+	terrain_builder.build_outer_periphery(
+		desk_root, fw, fh, ambient_temp, is_boss,
+		{"arch": arch_mat, "terrace": terrace_mat, "brass": brass_mat, "iron": iron_mat}, has_gpu
+	)
 
 	# 6. Slanted 3D Volumetric Sunbeam God-Ray Shafts in upper atmosphere!
 	if has_gpu:
