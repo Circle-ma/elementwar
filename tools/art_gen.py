@@ -157,11 +157,13 @@ def generate_one(
     cache: dict,
     force: bool,
     dry_run: bool,
+    size_override: str = "",
 ) -> dict:
     aid = asset["id"]
     full_prompt = compose_prompt(manifest, asset)
     aspect = str(asset.get("aspect_ratio", "1:1"))
-    img_size = str(asset.get("image_size", "1K"))
+    default_sz = str(manifest.get("default_image_size", "2K")) if asset.get("kind") in ("unit", "material") else "1K"
+    img_size = size_override or str(asset.get("image_size", default_sz))
     ref_rels = list(asset.get("anchor_refs", []))
     ref_paths: list[Path] = []
     missing_refs: list[str] = []
@@ -231,7 +233,7 @@ def generate_one(
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
+            with urllib.request.urlopen(req, timeout=180) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="replace")[:400]
@@ -306,6 +308,7 @@ def print_status(manifest: dict, as_json: bool) -> int:
             "id": a["id"],
             "group": a.get("group", ""),
             "kind": a.get("kind", ""),
+            "image_size": a.get("image_size", "1K"),
             "visual_key": vk,
             "raw": str(raw_p.relative_to(ROOT)) if raw_p else None,
             "processed": proc_ok,
@@ -316,7 +319,7 @@ def print_status(manifest: dict, as_json: bool) -> int:
         print(f"Art Manifest Status: total={counts['total']} | raw={counts['raw_ready']} | processed={counts['processed_ready']}")
         for r in rows:
             mark = "OK" if (r["processed"] or (r["kind"] == "anchor" and r["raw"])) else ("RAW" if r["raw"] else "MISS")
-            print(f"  [{mark:4s}] {r['group']:13s} {r['id']:32s} {r['visual_key']}")
+            print(f"  [{mark:4s}] {r['image_size']:3s} {r['group']:15s} {r['id']:34s} {r['visual_key']}")
     return 0
 
 
@@ -327,6 +330,7 @@ def main() -> int:
     parser.add_argument("--group", default="", help="Comma-separated manifest groups to generate")
     parser.add_argument("--id", default="", help="Comma-separated asset IDs to generate")
     parser.add_argument("--model", default="", help="Override Gemini image model")
+    parser.add_argument("--size", default="", help="Override image_size (e.g. 1K, 2K)")
     parser.add_argument("--concurrency", type=int, default=3, help="Max parallel API calls")
     parser.add_argument("--force", action="store_true", help="Regenerate even if cached")
     parser.add_argument("--dry-run", action="store_true", help="Preview prompts & refs without API calls")
@@ -364,7 +368,7 @@ def main() -> int:
     par_items = [a for a in selected if a.get("kind") != "anchor"]
 
     for a in seq_items:
-        res = generate_one(a, manifest, api_key, model, cache, args.force, args.dry_run)
+        res = generate_one(a, manifest, api_key, model, cache, args.force, args.dry_run, args.size)
         results.append(res)
         if res.get("status") == "generated":
             cache[a["id"]] = {"hash": res["hash"], "model": model, "path": res["path"]}
@@ -375,7 +379,7 @@ def main() -> int:
     if par_items:
         with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as ex:
             futs = [
-                ex.submit(generate_one, a, manifest, api_key, model, cache, args.force, args.dry_run)
+                ex.submit(generate_one, a, manifest, api_key, model, cache, args.force, args.dry_run, args.size)
                 for a in par_items
             ]
             for fut in concurrent.futures.as_completed(futs):

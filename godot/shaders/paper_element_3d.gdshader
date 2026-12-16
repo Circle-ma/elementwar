@@ -1,9 +1,13 @@
 shader_type spatial;
-render_mode cull_disabled, blend_mix, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, blend_mix, depth_draw_never, diffuse_burley, specular_schlick_ggx;
 
-// Translucent backlit Japanese Washi / vellum water, crystal ice, glossy lacquer oil,
-// curled paper flame, organic smoke clouds & razor-thin gilded tactical inlays.
-// mode: 0=Water, 1=Ice, 2=Oil, 3=Wax, 4=Blaze, 5=VellumCloud, 6=TacticalInlay
+// Next-Gen Elemental, Fluid, Volumetric Cloud, Sunbeam God-Ray, Diegetic Arc & Magma Shader
+// mode:
+//   0 = Recessed Washi-Caustic Water          5 = 3D Volumetric Billowing Cloud (Smoke/Vapor)
+//   1 = Faceted Refractive Crystal Ice        6 = Crisp Recessed Tactical Floor Sigils
+//   2 = Glossy Obsidian-Amber Lacquer Oil     7 = Volumetric Sunbeam God-Rays / Cascading Waterfall
+//   3 = Sculpted Pressed Beeswax Seal         8 = 3D Animated Enemy Intent Trajectory Arc / Rune
+//   4 = Layered Curling 3D Flame Tongues      9 = Churning Molten Forge Slag / Magma Conduit
 
 uniform int mode = 0;
 uniform sampler2D surface_tex : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -11,11 +15,12 @@ uniform sampler2D surface_normal_tex : hint_normal, filter_linear_mipmap_anisotr
 uniform bool use_surface_tex = false;
 uniform vec4 primary_color : source_color = vec4(0.14, 0.70, 0.88, 0.90);
 uniform vec4 accent_color : source_color = vec4(0.78, 0.96, 1.0, 1.0);
-uniform float emission_strength : hint_range(0.0, 6.0) = 0.45;
-uniform float flow_speed : hint_range(0.0, 6.0) = 1.1;
+uniform float emission_strength : hint_range(0.0, 8.0) = 0.45;
+uniform float flow_speed : hint_range(0.0, 8.0) = 1.1;
 uniform vec2 flow_dir = vec2(1.0, 0.0);
 
 varying vec3 v_world_pos;
+varying vec3 v_local_n;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(127.1, 311.7));
@@ -34,16 +39,38 @@ float vnoise(vec2 p) {
 	);
 }
 
-void vertex() {
-	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	if (mode == 4) {
-		float tip = clamp(1.0 - UV.y, 0.0, 1.0);
-		float w = sin(TIME * 7.2 + v_world_pos.x * 4.1 + v_world_pos.z * 3.7 + UV.y * 5.0);
-		VERTEX.x += w * 0.048 * tip;
-		VERTEX.z += cos(TIME * 6.0 + v_world_pos.z * 4.5) * 0.036 * tip;
-	} else if (mode == 5) {
-		VERTEX.y += sin(TIME * 1.6 + v_world_pos.x * 1.9 + v_world_pos.z * 2.1) * 0.028;
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.55;
+	for (int i = 0; i < 3; i++) {
+		v += a * vnoise(p);
+		p = p * 2.07 + vec2(11.3, 7.1);
+		a *= 0.48;
 	}
+	return v;
+}
+
+void vertex() {
+	v_local_n = NORMAL;
+	vec3 pos = VERTEX;
+	vec3 wp = (MODEL_MATRIX * vec4(pos, 1.0)).xyz;
+	if (mode == 0) {
+		float w = sin(TIME * 2.4 + wp.x * 4.5 + wp.z * 3.8) * 0.008;
+		pos.y += w;
+	} else if (mode == 4) {
+		float tip = clamp(1.0 - UV.y, 0.0, 1.0);
+		float w = sin(TIME * 7.8 + wp.x * 4.3 + wp.z * 3.9 + UV.y * 5.2);
+		pos.x += w * 0.056 * tip;
+		pos.z += cos(TIME * 6.4 + wp.z * 4.8 + UV.y * 4.0) * 0.042 * tip;
+	} else if (mode == 5) {
+		// Organic 3D billowing sphere displacement drifting gently with wind
+		float b = sin(TIME * 1.8 + wp.x * 2.4 + wp.y * 3.1 + wp.z * 2.2) * 0.036;
+		pos += NORMAL * b;
+		pos.x += flow_dir.x * sin(TIME * 1.1 + wp.z * 1.7) * 0.032;
+		pos.z += flow_dir.y * cos(TIME * 1.1 + wp.x * 1.7) * 0.032;
+	}
+	v_world_pos = (MODEL_MATRIX * vec4(pos, 1.0)).xyz;
+	VERTEX = pos;
 }
 
 void fragment() {
@@ -52,87 +79,165 @@ void fragment() {
 	vec3 em = vec3(0.0);
 	float rough = 0.35;
 	float met = 0.0;
-	float fres = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.5);
+	float spec = 0.5;
+	float fres = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 2.4);
 
 	if (mode == 0) {
-		// Luminous handcrafted Washi-vellum cerulean water with subtle flowing caustics & sky IBL glint
-		vec2 wuv = v_world_pos.xz * 0.62 - flow_dir * TIME * flow_speed * 0.09;
-		vec2 wuv2 = v_world_pos.xz * 1.15 + vec2(flow_dir.y, -flow_dir.x) * TIME * flow_speed * 0.05;
+		// Recessed luminous Washi-caustic cerulean water with dual-scroll caustics & sparkling sky glint
+		vec2 wuv = v_world_pos.xz * 0.65 - flow_dir * TIME * flow_speed * 0.10;
+		vec2 wuv2 = v_world_pos.xz * 1.25 + vec2(flow_dir.y, -flow_dir.x) * TIME * flow_speed * 0.06;
+		float c1 = fbm(wuv * 3.4);
+		float c2 = fbm(wuv2 * 3.8 + vec2(3.1, 1.9));
+		float caustic = smoothstep(0.56, 0.86, abs(c1 - c2) * 2.4 + c1 * 0.55);
 		if (use_surface_tex) {
 			vec3 wt = texture(surface_tex, wuv).rgb;
 			vec3 wt2 = texture(surface_tex, wuv2).rgb;
-			col = mix(primary_color.rgb, mix(wt, wt2, 0.32), 0.78);
+			vec3 tex_mix = mix(wt, wt2, 0.36);
+			col = mix(primary_color.rgb, tex_mix * mix(vec3(0.75, 0.92, 1.0), primary_color.rgb * 1.5, 0.45), 0.72);
 			NORMAL_MAP = texture(surface_normal_tex, wuv).rgb;
-			NORMAL_MAP_DEPTH = 0.75;
+			NORMAL_MAP_DEPTH = 0.85;
 		} else {
-			float wave = sin(wuv.x * 9.0 + sin(wuv.y * 7.0)) * 0.5 + 0.5;
-			col = mix(primary_color.rgb, accent_color.rgb, smoothstep(0.68, 0.94, wave) * 0.50);
+			col = mix(primary_color.rgb, accent_color.rgb, caustic * 0.48);
 		}
-		float rim_foam = smoothstep(0.41, 0.49, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
-		col = mix(col, accent_color.rgb, fres * 0.28 + rim_foam * 0.38);
-		em = accent_color.rgb * (rim_foam * 0.14 + emission_strength * 0.14);
-		rough = 0.10;
-		SPECULAR = 0.85;
+		float edge_d = max(abs(UV.x - 0.5), abs(UV.y - 0.5));
+		float rim_foam = smoothstep(0.42, 0.495, edge_d);
+		col = mix(col, accent_color.rgb, caustic * 0.36 + fres * 0.36 + rim_foam * 0.44);
+		em = accent_color.rgb * (caustic * 0.24 + rim_foam * 0.16 + emission_strength * 0.16);
+		rough = 0.06;
+		spec = 0.96;
 	} else if (mode == 1) {
-		// Faceted translucent crystalline ice slab with sharp specular frost glints
-		float facet = abs(sin(UV.x * 11.0 + UV.y * 7.5)) * 0.5 + 0.5;
-		float edge_frost = smoothstep(0.38, 0.49, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
-		col = mix(primary_color.rgb, accent_color.rgb, fres * 0.52 + facet * 0.22 + edge_frost * 0.42);
-		em = mix(primary_color.rgb, accent_color.rgb, 0.6) * (0.14 + fres * 0.32 + edge_frost * 0.24) * emission_strength;
-		rough = 0.08;
-		SPECULAR = 0.92;
+		// Multi-faceted refractive glacial crystal ice with crisp turquoise internal planes
+		float facet_a = abs(sin((v_world_pos.x * 7.5 + v_world_pos.z * 5.2 + v_world_pos.y * 9.0)));
+		float facet_b = vnoise(v_world_pos.xz * 5.5 + v_world_pos.y * 3.0);
+		float edge_frost = smoothstep(0.36, 0.495, max(abs(UV.x - 0.5), abs(UV.y - 0.5)));
+		col = mix(primary_color.rgb, accent_color.rgb, fres * 0.58 + facet_a * 0.24 + facet_b * 0.16 + edge_frost * 0.36);
+		em = mix(primary_color.rgb, accent_color.rgb, 0.65) * (0.16 + fres * 0.38 + edge_frost * 0.24) * emission_strength;
+		rough = 0.05;
+		spec = 0.98;
 	} else if (mode == 2) {
-		// Glossy dark petroleum amber-obsidian lacquer oil slick (subtle warm iridescent gleam)
-		float swirl = vnoise(v_world_pos.xz * 3.0 + vec2(TIME * 0.20, -TIME * 0.15));
-		vec3 irid = mix(vec3(0.26, 0.15, 0.07), vec3(0.12, 0.24, 0.28), swirl);
-		col = mix(primary_color.rgb, irid, fres * 0.45 + 0.12);
-		rough = 0.16;
-		met = 0.08;
-		SPECULAR = 0.88;
-	} else if (mode == 3) {
-		// Sculpted thick matte beeswax seal with pressed rim
-		float ring = smoothstep(0.30, 0.48, length(UV - vec2(0.5)));
-		col = mix(primary_color.rgb, accent_color.rgb, ring * 0.32);
-		rough = 0.72;
-	} else if (mode == 4) {
-		// Crisp backlit curled paper flame (vivid warm core, clean glow without white blowout)
-		float grad = clamp(UV.y, 0.0, 1.0);
-		float flick = 0.84 + 0.16 * sin(TIME * 11.0 + v_world_pos.x * 5.0);
-		col = mix(accent_color.rgb, primary_color.rgb, smoothstep(0.15, 0.85, 1.0 - grad));
-		em = col * emission_strength * flick * (0.75 + 0.45 * grad);
-		rough = 0.50;
-	} else if (mode == 5) {
-		// Billowing organic multi-octave FBM vellum cloud (soft irregular puffs, zero ugly flat circles!)
+		// Glossy obsidian-amber lacquer oil slick (organic FBM edge, vivid wet dark sheen!)
+		vec2 ouv = v_world_pos.xz * 0.85 + vec2(TIME * 0.04, -TIME * 0.03);
+		float swirl = fbm(ouv * 3.2);
 		vec2 q = (UV - vec2(0.5)) * 2.0;
-		float rad = length(q);
-		float n1 = vnoise(UV * 4.5 + v_world_pos.xz * 0.7 + vec2(TIME * 0.25, -TIME * 0.16));
-		float n2 = vnoise(UV * 9.0 - vec2(TIME * 0.18, TIME * 0.22));
-		float puff = n1 * 0.65 + n2 * 0.35;
-		float mask = smoothstep(0.95, 0.32, rad + (puff - 0.5) * 0.48);
-		col = mix(primary_color.rgb, accent_color.rgb, smoothstep(0.35, 0.85, puff) * 0.42 + fres * 0.22);
-		em = accent_color.rgb * emission_strength * (0.14 + puff * 0.22);
-		alpha = primary_color.a * mask;
-		rough = 0.90;
-	} else {
-		// Mode 6: Razor-crisp artisan filigree perimeter frame & corner brackets (ZERO neon bloom haze!)
-		float pulse = 0.88 + 0.12 * sin(TIME * 3.8 + dot(UV, flow_dir) * 6.0);
+		float rad = length(q) + (swirl - 0.5) * 0.30;
+		float pool_mask = smoothstep(1.05, 0.66, rad);
+		if (pool_mask < 0.02) {
+			discard;
+		}
+		if (use_surface_tex) {
+			vec3 ot = texture(surface_tex, ouv).rgb;
+			col = mix(primary_color.rgb, ot * 0.42, 0.58);
+			NORMAL_MAP = texture(surface_normal_tex, ouv).rgb;
+			NORMAL_MAP_DEPTH = 0.95;
+		} else {
+			vec3 irid = mix(vec3(0.14, 0.08, 0.03), vec3(0.06, 0.18, 0.24), swirl);
+			col = mix(primary_color.rgb, irid, fres * 0.65 + swirl * 0.14);
+		}
+		// Keep pitch-obsidian lacquer truly dark so wet sky IBL specular highlights pop!
+		em = accent_color.rgb * fres * 0.10;
+		alpha = primary_color.a * pool_mask;
+		rough = 0.04;
+		met = 0.30;
+		spec = 1.0;
+	} else if (mode == 3) {
+		// Sculpted thick amber beeswax crystalline seal
+		float n_wax = fbm(v_world_pos.xz * 4.5);
+		float ring = smoothstep(0.28, 0.48, length(UV - vec2(0.5)) + (n_wax - 0.5) * 0.14);
+		col = mix(primary_color.rgb, accent_color.rgb, ring * 0.38 + fres * 0.20);
+		em = primary_color.rgb * 0.08;
+		rough = 0.58;
+	} else if (mode == 4) {
+		// Layered curling 3D flame tongues (luminous golden-white core -> vivid vermilion curl)
+		float grad = clamp(UV.y, 0.0, 1.0);
+		float flick = 0.82 + 0.18 * sin(TIME * 12.5 + v_world_pos.x * 5.8 + v_world_pos.z * 4.2);
+		float tongue = fbm(vec2(UV.x * 4.0, UV.y * 3.0 - TIME * 2.8));
+		float flame_mask = smoothstep(0.05, 0.35, 1.0 - abs(UV.x - 0.5) * 2.0 - (1.0 - grad) * 0.55 + (tongue - 0.5) * 0.32);
+		col = mix(accent_color.rgb, primary_color.rgb, smoothstep(0.12, 0.86, 1.0 - grad));
+		em = col * emission_strength * flick * (0.85 + 0.55 * grad);
+		alpha = primary_color.a * clamp(flame_mask * 1.35, 0.0, 1.0);
+		rough = 0.45;
+	} else if (mode == 5) {
+		// Sculpted 3D billowing multi-sphere volumetric cloud (smoke / vapor)
+		float w_puff = fbm(v_world_pos.xz * 1.8 + vec2(v_world_pos.y * 1.2) - flow_dir * TIME * 0.24);
+		float top_lit = clamp(v_local_n.y * 0.5 + 0.5, 0.0, 1.0);
+		col = mix(primary_color.rgb * 0.72, mix(primary_color.rgb, accent_color.rgb, 0.48), top_lit * 0.65 + w_puff * 0.35);
+		em = accent_color.rgb * emission_strength * (0.12 + fres * 0.34 + w_puff * 0.18);
+		// Soft volumetric density falloff at silhouette grazing angles so spheres merge organically!
+		float core_a = clamp(1.0 - fres * 0.78, 0.12, 1.0);
+		alpha = primary_color.a * core_a * (0.68 + 0.32 * w_puff);
+		rough = 0.94;
+	} else if (mode == 6) {
+		// Razor-crisp recessed artisan filigree floor sigil & corner chevrons (ZERO neon bloom!)
+		float pulse = 0.88 + 0.12 * sin(TIME * 3.6 + dot(UV, flow_dir) * 5.0);
 		vec2 d2 = abs(UV - vec2(0.5));
 		float edge_d = max(d2.x, d2.y);
 		float min_d = min(d2.x, d2.y);
-		float thin_line = smoothstep(0.435, 0.462, edge_d) * (1.0 - smoothstep(0.485, 0.498, edge_d));
-		float corner_bracket = smoothstep(0.395, 0.445, edge_d) * smoothstep(0.24, 0.30, min_d);
-		float frame_k = clamp(thin_line * 0.88 + corner_bracket * 0.95, 0.0, 1.0);
-		float subtle_fill = 0.085 * (1.0 - smoothstep(0.36, 0.48, edge_d));
-		col = mix(primary_color.rgb, accent_color.rgb, corner_bracket * 0.55);
-		// Keep emission below glow_hdr_threshold so tile frames stay razor sharp without blurring!
-		em = col * min(emission_strength, 0.95) * pulse * (frame_k * 0.82 + subtle_fill * 0.35);
-		alpha = clamp(primary_color.a * (subtle_fill + frame_k * 0.88) * pulse, 0.0, 0.92);
-		rough = 0.32;
+		float outer_hair = smoothstep(0.445, 0.466, edge_d) * (1.0 - smoothstep(0.484, 0.496, edge_d));
+		float inner_hair = smoothstep(0.395, 0.408, edge_d) * (1.0 - smoothstep(0.418, 0.428, edge_d)) * 0.42;
+		float corner_chev = smoothstep(0.385, 0.455, edge_d) * smoothstep(0.26, 0.32, min_d);
+		float frame_k = clamp(outer_hair * 0.92 + inner_hair + corner_chev * 0.96, 0.0, 1.0);
+		float subtle_fill = 0.065 * (1.0 - smoothstep(0.35, 0.47, edge_d));
+		col = mix(primary_color.rgb, accent_color.rgb, corner_chev * 0.62);
+		em = col * min(emission_strength, 0.92) * pulse * (frame_k * 0.86 + subtle_fill * 0.30);
+		alpha = clamp(primary_color.a * (subtle_fill + frame_k * 0.86) * pulse, 0.0, 0.88);
+		rough = 0.28;
+	} else if (mode == 7) {
+		// Volumetric Sunbeam God-Ray Shafts (flow_speed <= 2.0) OR Cascading 3D Waterfall Sheet (flow_speed > 2.0)
+		if (flow_speed > 2.0) {
+			// Cascading animated 3D waterfall with foam streaks & sparkling mist!
+			vec2 wf_uv = vec2(UV.x * 3.2, UV.y * 2.2 - TIME * flow_speed * 0.58);
+			float streaks = fbm(wf_uv * vec2(2.6, 1.1));
+			float foam = smoothstep(0.52, 0.86, streaks);
+			float top_foam = smoothstep(0.22, 0.0, UV.y) * 0.65;
+			float bot_mist = smoothstep(0.76, 1.0, UV.y) * 0.72;
+			float side_fade = smoothstep(0.0, 0.14, UV.x) * smoothstep(1.0, 0.86, UV.x);
+			col = mix(primary_color.rgb, accent_color.rgb, clamp(foam * 0.68 + top_foam + bot_mist + fres * 0.25, 0.0, 1.0));
+			em = accent_color.rgb * (foam * 0.28 + bot_mist * 0.35 + emission_strength * 0.18);
+			alpha = primary_color.a * side_fade * (0.62 + foam * 0.38);
+			rough = 0.12;
+			spec = 0.92;
+		} else {
+			// Slanted cinema volumetric god-ray light shaft with drifting sunlit dust ribbons
+			float side_soft = pow(sin(clamp(UV.x, 0.0, 1.0) * 3.14159265), 1.85);
+			float vert_fade = smoothstep(0.0, 0.22, UV.y) * smoothstep(1.0, 0.12, UV.y);
+			float ray_bands = 0.62 + 0.38 * sin(UV.x * 16.0 + TIME * 0.45 + v_world_pos.x * 0.9);
+			float dust = fbm(vec2(UV.x * 5.0 + TIME * 0.06, UV.y * 3.5 - TIME * 0.08));
+			float angle_fade = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))) * 1.45, 0.0, 1.0);
+			float beam = side_soft * vert_fade * ray_bands * (0.72 + 0.28 * dust) * angle_fade;
+			col = mix(primary_color.rgb, accent_color.rgb, 0.45 + dust * 0.35);
+			em = col * emission_strength * (0.85 + 0.35 * dust);
+			alpha = primary_color.a * beam;
+			rough = 0.95;
+		}
+	} else if (mode == 8) {
+		// 3D Diegetic Enemy Intent Parabolic Trajectory Arc with animated pulse chevrons!
+		float across = abs(UV.y - 0.5) * 2.0;
+		float end_taper = smoothstep(0.0, 0.08, UV.x) * smoothstep(1.0, 0.90, UV.x);
+		float core = smoothstep(1.0, 0.18, across);
+		float chev_phase = fract(UV.x * 4.5 - TIME * flow_speed * 0.95 - across * 0.35);
+		float chev = smoothstep(0.55, 0.85, chev_phase) * smoothstep(1.0, 0.90, chev_phase);
+		float pulse = 0.82 + 0.18 * sin(TIME * 4.5 + UV.x * 8.0);
+		col = mix(primary_color.rgb, accent_color.rgb, clamp(chev * 0.78 + (1.0 - across) * 0.32, 0.0, 1.0));
+		em = col * emission_strength * (0.62 + chev * 0.72) * pulse;
+		alpha = primary_color.a * core * end_taper * (0.58 + chev * 0.42);
+		rough = 0.25;
+	} else {
+		// Mode 9: Churning Molten Forge Slag / Magma Conduit
+		vec2 muv = v_world_pos.xz * 0.95 - flow_dir * TIME * flow_speed * 0.14;
+		float n1 = fbm(muv * 3.0);
+		float n2 = fbm(muv * 6.2 + vec2(TIME * 0.12, -TIME * 0.08));
+		float vein = smoothstep(0.32, 0.74, n1 * 0.65 + n2 * 0.35);
+		float flick = 0.88 + 0.12 * sin(TIME * 3.6 + n1 * 6.0);
+		col = mix(vec3(0.16, 0.06, 0.04), mix(primary_color.rgb, accent_color.rgb, vein), vein);
+		em = mix(primary_color.rgb, accent_color.rgb, smoothstep(0.45, 0.92, vein)) * emission_strength * vein * flick;
+		alpha = primary_color.a;
+		rough = mix(0.75, 0.18, vein);
 	}
 
 	ALBEDO = col;
-	ALPHA = alpha;
+	ALPHA = clamp(alpha, 0.0, 1.0);
 	ROUGHNESS = rough;
 	METALLIC = met;
+	SPECULAR = spec;
 	EMISSION = em;
 }

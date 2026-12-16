@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "default_model": "gemini-nano-banana-3",
   "style_prefix": "Studio macro photograph of a luxury handcrafted smooth-flowing 3D Japanese papercraft miniature sculpture (pepakura and layered Tant dyed cotton paper art) with micro-embossed matte paper fiber grain, curved pleated paper layers, and delicate laser-cut matte champagne-gold foil filigree. Refined sunlit Japanese high-fantasy aesthetic (Frieren: Beyond Journey's End meets Fantasian handmade dioramas). ZERO ink outlines, ZERO black comic lines, ZERO white die-cut sticker border, ZERO Western comic anatomy, ZERO chibi/moe anime clichés, ZERO dark gothic gloom, ZERO text, ZERO letters, ZERO numbers, ZERO UI.",
   "unit_studio_suffix": "Single isolated full-body 3D papercraft figurine standing cleanly on its feet with NO pedestal and NO base plinth, crisp 38-degree elevated isometric three-quarter studio camera, soft warm golden-white studio sunlight from upper-left 45 degrees with clean subtle sky-blue fill on right, sharp full-frame macro focus, centered with generous clean margin on a completely uniform flat seamless matte {chroma_name} ({chroma_hex}) chroma backdrop with zero props, zero floor seams, zero gradients, and zero background clutter.",
@@ -24,7 +24,9 @@
       "output_rel": "art/anchors/anchor_enemies.jpg",
       "aspect_ratio": "16:9",
       "image_size": "2K",
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
       "prompt": "Matching the exact 3D Japanese papercraft craft, Tant cotton paper fiber, gold-foil inlays, warm sunlit lighting, and refined Japanese high-fantasy proportions of the reference heroes lineup (zero dark gothic horror, zero black ink outlines, zero white sticker edges), a clean studio macro-photography master lineup of four regal mythical enemy 3D papercraft figurines standing side-by-side on a sunlit warm-ivory stage with NO pedestals: (1) Heavy ruby-crimson, brushed slate-silver, and champagne-gold folded-paper horned-crest Shield Knight with towering kite shield and broadsword; (2) Agile saffron-amber and warm-ochre hooded Oil Alchemist Arsonist carrying twin glowing translucent tangerine-amber glass oil flasks; (3) Sleek pearl-ivory and champagne-gold articulated 3D folded-paper Clockwork Lightning Hound automaton with glowing gold-violet vellum spark arcs along its back; (4) Towering pearl-ivory, deep sapphire-slate, and champagne-gold multi-layered interlocking papercraft Ancient Magnet-Furnace Warden Boss Colossus with hollow filigree armor plates, blazing backlit tangerine-orange furnace core inside its chest arch, twin brass smokestacks puffing layered white-vellum steam, and glowing sky-cyan magnetic halo rings orbiting its colossal gold-and-sapphire warhammer."
     },
     {
@@ -34,7 +36,9 @@
       "output_rel": "art/anchors/anchor_relic_tarot.jpg",
       "aspect_ratio": "16:9",
       "image_size": "2K",
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
       "prompt": "Clean flat-lay studio photograph on warm sage-linen paper showing two tall graceful 2:3 heirloom Tarot bookmark cards side by side, matching the refined Japanese fantasy palette and 3D sculpted papercraft artistry of the reference image (NO thick clunky box frames, NO black comic outlines, NO text or letters anywhere): each card has a crisp warm ivory cold-press cotton outer border with fine embossed champagne-gold celestial filigree framing a thin multi-layered 3D sculpted dyed-paper bas-relief illustration inside. LEFT CARD: royal cobalt-and-gold sculpted lightning cuirass relief crowned by bright glowing translucent yellow-gold and violet lightning ribbons above (blessing), bound below by crisp overlapping silver-paper magnetic chains over deep Prussian-indigo cotton paper (curse). RIGHT CARD: luminous faceted translucent aqua-cyan 3D origami crystal boot gliding over a sunlit layered champagne-gold frost wave above (blessing), above crisp layered shattering ice-crystal fragments over deep midnight-indigo paper below (curse)."
     },
     {
@@ -44,7 +48,10 @@
       "output_rel": "art/anchors/anchor_biome_frost.jpg",
       "aspect_ratio": "16:9",
       "image_size": "1K",
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg", "art/anchors/anchor_enemies.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg",
+        "art/anchors/anchor_enemies.jpg"
+      ],
       "prompt": "Macro studio photograph of an isometric 3D Japanese papercraft tactical RPG battle diorama for the Frost biome ('Wind-Howl Altar'), matching the exact 3D sculpted papercraft heroes and craft quality of the reference images (zero flat 2D standees, zero ink outlines, zero dark gothic gloom): bathed in crisp radiant clear morning winter sunlight casting soft translucent glacial iris-blue shadows across snow-white and pale frost-slate layered cardstock temple terraces inlaid with cool champagne-gold filigree, shimmering translucent bright aqua-cyan folded eternal ice tiles, frosted cedar wood bridge, tall gothic-free ancient paper-cut wind arches with fluttering mint-teal paper pennants, glowing aqua crystal altar obelisk, vibrant swirling cut-paper orange flame melting a corner tile into curling white-aqua vellum vapor, and our exact three 3D papercraft heroes (Kael, Vela, Sol) facing a floating ivory-and-teal Wind Priest and perched Mist Sniper figurine. Gentle tilt-shift depth of field and drifting tiny white paper snowflakes. ZERO UI, ZERO text."
     },
     {
@@ -56,12 +63,16 @@
       "chroma_name": "pastel green",
       "chroma_hex": "#48B870",
       "matting_mode": "hybrid",
-      "target_height_px": 512,
+      "target_height_px": 1120,
       "world_height": 1.12,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "Reproduce KAEL (the royal cobalt-sapphire, pearl-white, and champagne-gold crested lightning knight on the LEFT of the reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-right in a poised heroic battle stance, holding his ONE complete ornate antique-gold and azure astrolabe rail-lance crackling with vivid translucent yellow-gold and soft violet vellum lightning ribbons, left armored gauntlet balanced cleanly."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "Reproduce KAEL (the royal cobalt-sapphire, pearl-white, and champagne-gold crested lightning knight on the LEFT of the reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-right in a poised heroic battle stance, holding his ONE complete ornate antique-gold and azure astrolabe rail-lance crackling with vivid translucent yellow-gold and soft violet vellum lightning ribbons, left armored gauntlet balanced cleanly.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "hero_frost_alchemist_front",
@@ -72,12 +83,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 492,
+      "target_height_px": 1088,
       "world_height": 1.04,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "Reproduce VELA (the hooded peacock-teal, pearl-ivory, and sage-mint frost alchemist mage in the CENTER of the reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-right in a poised graceful casting stance, draped multi-layered origami cloak with fine gold hem filigree, sculpted silvery-white folded paper hair under hood, calm serene minimalist porcelain-paper face, glowing emerald glass vials at waist, conjuring radiant translucent aqua-cyan 3D origami ice crystals above her extended palm."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "Reproduce VELA (the hooded peacock-teal, pearl-ivory, and sage-mint frost alchemist mage in the CENTER of the reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-right in a poised graceful casting stance, draped multi-layered origami cloak with fine gold hem filigree, sculpted silvery-white folded paper hair under hood, calm serene minimalist porcelain-paper face, glowing emerald glass vials at waist, conjuring radiant translucent aqua-cyan 3D origami ice crystals above her extended palm.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "hero_pyro_gale_front",
@@ -88,12 +103,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 496,
+      "target_height_px": 1088,
       "world_height": 1.05,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "Reproduce SOL (the vermilion-scarlet, warm-ivory, and espresso high-collared wind-and-fire traveler on the RIGHT of the reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-right in a sleek dynamic stance, tousled chestnut folded-paper hair, antique-brass goggles on forehead, curled cream-and-gold paper scarf wrapped neatly across his chin, holding his ornate hollow gold-foil oil lantern blazing with vibrant tangerine-orange curled paper flames and a sweeping translucent mint-teal curled paper wind ribbon."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "Reproduce SOL (the vermilion-scarlet, warm-ivory, and espresso high-collared wind-and-fire traveler on the RIGHT of the reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-right in a sleek dynamic stance, tousled chestnut folded-paper hair, antique-brass goggles on forehead, curled cream-and-gold paper scarf wrapped neatly across his chin, holding his ornate hollow gold-foil oil lantern blazing with vibrant tangerine-orange curled paper flames and a sweeping translucent mint-teal curled paper wind ribbon.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_iron_knight_front",
@@ -104,12 +123,16 @@
       "chroma_name": "pastel green",
       "chroma_hex": "#48B870",
       "matting_mode": "hybrid",
-      "target_height_px": 524,
+      "target_height_px": 1120,
       "world_height": 1.18,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "Reproduce the Heavy Ruby-Crimson, Brushed Silver-Slate, and Champagne-Gold Shield Knight (leftmost in the enemy reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-left in a formidable charging stance, horned crested helmet with glowing amber visor slit, raised multifaceted crimson-and-ivory layered kite shield in front and sculpted silver broadsword ready."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "Reproduce the Heavy Ruby-Crimson, Brushed Silver-Slate, and Champagne-Gold Shield Knight (leftmost in the enemy reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-left in a formidable charging stance, horned crested helmet with glowing amber visor slit, raised multifaceted crimson-and-ivory layered kite shield in front and sculpted silver broadsword ready.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_arsonist_front",
@@ -120,12 +143,16 @@
       "chroma_name": "pastel green",
       "chroma_hex": "#48B870",
       "matting_mode": "hybrid",
-      "target_height_px": 476,
+      "target_height_px": 1024,
       "world_height": 0.98,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "Reproduce the Saffron-Amber and Warm-Ochre Hooded Oil Alchemist Arsonist (second from left in the enemy reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-left in a nimble hunched alchemist pose, multi-layered folded amber hood and cloak with brass trim, holding twin glowing translucent tangerine-orange fire-oil flasks."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "Reproduce the Saffron-Amber and Warm-Ochre Hooded Oil Alchemist Arsonist (second from left in the enemy reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-left in a nimble hunched alchemist pose, multi-layered folded amber hood and cloak with brass trim, holding twin glowing translucent tangerine-orange fire-oil flasks.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_sniper_front",
@@ -136,12 +163,17 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 476,
+      "target_height_px": 1024,
       "world_height": 0.98,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg", "art/anchors/anchor_biome_frost.jpg"],
-      "prompt": "A single standalone 3D papercraft figurine matching the exact craft quality of the reference images: Mist-Veiled Marksman Sniper angled 3/4 facing front-left in a poised aiming stance, sleek misty slate-blue, pearl-white, and antique-brass layered hooded cloak with half-mask and brass monocle scope, aiming a long intricately folded antique-brass and walnut arcane long-crossbow with a tiny glowing aqua sight crystal."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg",
+        "art/anchors/anchor_biome_frost.jpg"
+      ],
+      "prompt": "A single standalone 3D papercraft figurine matching the exact craft quality of the reference images: Mist-Veiled Marksman Sniper angled 3/4 facing front-left in a poised aiming stance, sleek misty slate-blue, pearl-white, and antique-brass layered hooded cloak with half-mask and brass monocle scope, aiming a long intricately folded antique-brass and walnut arcane long-crossbow with a tiny glowing aqua sight crystal.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_storm_hound_front",
@@ -152,12 +184,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 390,
+      "target_height_px": 1024,
       "world_height": 0.78,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "Reproduce the Pearl-Ivory and Champagne-Gold Clockwork Lightning Hound automaton (third from left in the enemy reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-left in an alert crouched pouncing stance, articulated folded ceramic-white paper plates, exposed brass gear joints, glowing electric-cyan eyes, and vivid translucent yellow-gold and soft violet cut-paper lightning arcs crackling along its dorsal brass coils."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "Reproduce the Pearl-Ivory and Champagne-Gold Clockwork Lightning Hound automaton (third from left in the enemy reference image) faithfully as a single standalone 3D papercraft figurine angled 3/4 facing front-left in an alert crouched pouncing stance, articulated folded ceramic-white paper plates, exposed brass gear joints, glowing electric-cyan eyes, and vivid translucent yellow-gold and soft violet cut-paper lightning arcs crackling along its dorsal brass coils.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "prop_oil_barrel",
@@ -168,12 +204,16 @@
       "chroma_name": "pastel green",
       "chroma_hex": "#48B870",
       "matting_mode": "hybrid",
-      "target_height_px": 320,
+      "target_height_px": 1024,
       "world_height": 0.66,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "A single standalone 3D handcrafted Japanese papercraft alchemical Oil Cask Barrel (matching the reference style): warm carved walnut-brown folded wood-stave barrel bound with brushed champagne-gold brass hoops, a glowing translucent tangerine-amber alchemical flame emblem wax-sealed on the front, and a tiny drip of glossy iridescent amber oil at the top cork."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "A single standalone 3D handcrafted Japanese papercraft alchemical Oil Cask Barrel (matching the reference style): warm carved walnut-brown folded wood-stave barrel bound with brushed champagne-gold brass hoops, a glowing translucent tangerine-amber alchemical flame emblem wax-sealed on the front, and a tiny drip of glossy iridescent amber oil at the top cork.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "prop_water_tank",
@@ -184,12 +224,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 340,
-      "world_height": 0.70,
+      "target_height_px": 1024,
+      "world_height": 0.7,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "A single standalone 3D handcrafted Japanese papercraft alchemical Water Reservoir Amphora Tank (matching the reference style): sculpted pearl-ivory ceramic paper and antique-brass ribbed open-top vessel filled to the brim with shimmering translucent cerulean-turquoise layered paper water waves and a delicate brass water-wave relief band."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "A single standalone 3D handcrafted Japanese papercraft alchemical Water Reservoir Amphora Tank (matching the reference style): sculpted pearl-ivory ceramic paper and antique-brass ribbed open-top vessel filled to the brim with shimmering translucent cerulean-turquoise layered paper water waves and a delicate brass water-wave relief band.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_gale_priest_front",
@@ -200,12 +244,17 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 500,
+      "target_height_px": 1056,
       "world_height": 1.06,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg", "art/anchors/anchor_biome_frost.jpg"],
-      "prompt": "A single standalone 3D papercraft figurine matching the exact craft quality of the reference images: Gale-Caller Priest angled 3/4 facing front-left in a serene levitating ceremonial pose, layered pearl-ivory, sky-teal, and champagne-gold pleated priestly vestments, golden filigree halo crest behind his hooded head, holding a delicate brass wind-chime staff surrounded by swirling translucent mint-aqua curled paper wind ribbons."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg",
+        "art/anchors/anchor_biome_frost.jpg"
+      ],
+      "prompt": "A single standalone 3D papercraft figurine matching the exact craft quality of the reference images: Gale-Caller Priest angled 3/4 facing front-left in a serene levitating ceremonial pose, layered pearl-ivory, sky-teal, and champagne-gold pleated priestly vestments, golden filigree halo crest behind his hooded head, holding a delicate brass wind-chime staff surrounded by swirling translucent mint-aqua curled paper wind ribbons.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_timber_warden_front",
@@ -216,12 +265,16 @@
       "chroma_name": "pastel green",
       "chroma_hex": "#48B870",
       "matting_mode": "hybrid",
-      "target_height_px": 524,
+      "target_height_px": 1120,
       "world_height": 1.18,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "A single standalone 3D papercraft figurine matching the exact craft quality of the reference images: Heavy Timber-Wall Automaton Warden angled 3/4 facing front-left, sturdy mythical construct crafted from interlocking laser-carved warm walnut, cedar-wood paper plates, brushed champagne-brass hinges, soft emerald moss accents, glowing warm amber eye-slot, carrying a massive slotted wooden fortress shield-beam on one arm and a carved timber mallet in the other."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "A single standalone 3D papercraft figurine matching the exact craft quality of the reference images: Heavy Timber-Wall Automaton Warden angled 3/4 facing front-left, sturdy mythical construct crafted from interlocking laser-carved warm walnut, cedar-wood paper plates, brushed champagne-brass hinges, soft emerald moss accents, glowing warm amber eye-slot, carrying a massive slotted wooden fortress shield-beam on one arm and a carved timber mallet in the other.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_boss_furnace_front",
@@ -232,12 +285,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 680,
+      "target_height_px": 1280,
       "world_height": 1.88,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "Reproduce the towering Ancient Magnet-Furnace Warden Boss Colossus (rightmost in the enemy reference image) faithfully as a single standalone epic 3D papercraft sculpture angled 3/4 facing front-left in its Magnet-Slam phase: dozens of interlocking pearl-ivory, deep sapphire-slate, and champagne-gold hollow filigree cardstock armor plates, blazing backlit solar-orange furnace core inside its chest grate, twin brass smokestacks puffing layered white-vellum steam, and radiant translucent sky-cyan magnetic halo rings orbiting its colossal sapphire-and-gold warhammer."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "Reproduce the towering Ancient Magnet-Furnace Warden Boss Colossus (rightmost in the enemy reference image) faithfully as a single standalone epic 3D papercraft sculpture angled 3/4 facing front-left in its Magnet-Slam phase: dozens of interlocking pearl-ivory, deep sapphire-slate, and champagne-gold hollow filigree cardstock armor plates, blazing backlit solar-orange furnace core inside its chest grate, twin brass smokestacks puffing layered white-vellum steam, and radiant translucent sky-cyan magnetic halo rings orbiting its colossal sapphire-and-gold warhammer.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "enemy_boss_furnace_vent_front",
@@ -248,12 +305,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 680,
+      "target_height_px": 1280,
       "world_height": 1.88,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "Reproduce the exact same towering pearl-ivory, sapphire-slate, and champagne-gold Ancient Magnet-Furnace Warden Boss Colossus from the reference image, now in its Vent-Eruption open-furnace phase angled 3/4 facing front-left: its ornate laser-cut chest grate flung wide open radiating a blazing sunlit tangerine-orange and yellow layered paper-flame eruption, brass shoulder vents glowing hot orange and exhaling dramatic curling white-and-amber vellum steam plumes, warhammer planted firmly as amber oil pressure valves glow along its gauntlets."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "Reproduce the exact same towering pearl-ivory, sapphire-slate, and champagne-gold Ancient Magnet-Furnace Warden Boss Colossus from the reference image, now in its Vent-Eruption open-furnace phase angled 3/4 facing front-left: its ornate laser-cut chest grate flung wide open radiating a blazing sunlit tangerine-orange and yellow layered paper-flame eruption, brass shoulder vents glowing hot orange and exhaling dramatic curling white-and-amber vellum steam plumes, warhammer planted firmly as amber oil pressure valves glow along its gauntlets.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "prop_iron_pillar",
@@ -264,12 +325,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 430,
+      "target_height_px": 1024,
       "world_height": 0.96,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "A single standalone 3D handcrafted Japanese papercraft Conductive Brass-and-Iron Lightning Obelisk Pillar (matching the reference style): octagonal folded slate-iron and antique champagne-brass filigree column crowned with delicate astrolabe lightning-rod rings and subtle translucent golden spark tips."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "A single standalone 3D handcrafted Japanese papercraft Conductive Brass-and-Iron Lightning Obelisk Pillar (matching the reference style): octagonal folded slate-iron and antique champagne-brass filigree column crowned with delicate astrolabe lightning-rod rings and subtle translucent golden spark tips.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "prop_metal_husk",
@@ -280,12 +345,16 @@
       "chroma_name": "pastel green",
       "chroma_hex": "#48B870",
       "matting_mode": "hybrid",
-      "target_height_px": 270,
+      "target_height_px": 1024,
       "world_height": 0.52,
       "gen_normal": true,
       "gen_emission": false,
-      "anchor_refs": ["art/anchors/anchor_enemies.jpg"],
-      "prompt": "A single standalone 3D handcrafted Japanese papercraft Metallic Knight Armor Husk Wreckage (matching the reference style): a neat artistic pile of folded cracked brushed-silver, slate-iron, and champagne-gold paper armor plates and a fractured half-shield resting cleanly."
+      "anchor_refs": [
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "A single standalone 3D handcrafted Japanese papercraft Metallic Knight Armor Husk Wreckage (matching the reference style): a neat artistic pile of folded cracked brushed-silver, slate-iron, and champagne-gold paper armor plates and a fractured half-shield resting cleanly.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "hero_storm_forger_back",
@@ -296,12 +365,16 @@
       "chroma_name": "pastel green",
       "chroma_hex": "#48B870",
       "matting_mode": "hybrid",
-      "target_height_px": 512,
+      "target_height_px": 1088,
       "world_height": 1.12,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "Reproduce KAEL (leftmost knight in the reference image) faithfully from a 3/4 rear-right view (facing away up-right): showing his dramatic sweeping multi-layered royal cobalt-sapphire and pearl-white folded paper cloak with intricate gold geometric back embroidery, winged knight helmet crest from behind, and his ONE ornate golden astrolabe rail-lance crackling with yellow-violet lightning angled forward."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "Reproduce KAEL (leftmost knight in the reference image) faithfully from a 3/4 rear-right view (facing away up-right): showing his dramatic sweeping multi-layered royal cobalt-sapphire and pearl-white folded paper cloak with intricate gold geometric back embroidery, winged knight helmet crest from behind, and his ONE ornate golden astrolabe rail-lance crackling with yellow-violet lightning angled forward.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "hero_frost_alchemist_back",
@@ -312,12 +385,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 492,
+      "target_height_px": 1056,
       "world_height": 1.04,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "Reproduce VELA (center frost mage in the reference image) faithfully from a 3/4 rear-right view (facing away up-right): showing her graceful layered peacock-teal, pearl-ivory, and sage-mint pleated origami hood and sweeping cape embroidered with gold botanical filigree, glowing emerald glass vials clipped at her back waist belt, and glowing translucent aqua origami ice crystals floating beside her hand."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "Reproduce VELA (center frost mage in the reference image) faithfully from a 3/4 rear-right view (facing away up-right): showing her graceful layered peacock-teal, pearl-ivory, and sage-mint pleated origami hood and sweeping cape embroidered with gold botanical filigree, glowing emerald glass vials clipped at her back waist belt, and glowing translucent aqua origami ice crystals floating beside her hand.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "hero_pyro_gale_back",
@@ -328,12 +405,16 @@
       "chroma_name": "warm magenta-rose",
       "chroma_hex": "#D84898",
       "matting_mode": "hybrid",
-      "target_height_px": 496,
+      "target_height_px": 1056,
       "world_height": 1.05,
       "gen_normal": true,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
-      "prompt": "Reproduce SOL (rightmost crimson traveler in the reference image) faithfully from a 3/4 rear-right view (facing away up-right): showing his flaring split vermilion-scarlet high-collar tailored coattails, tousled chestnut folded-paper hair, trailing cream-and-gold curled paper scarf tails, glowing brass lantern held out to his side, and swirling translucent mint-teal wind ribbon."
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
+      "prompt": "Reproduce SOL (rightmost crimson traveler in the reference image) faithfully from a 3/4 rear-right view (facing away up-right): showing his flaring split vermilion-scarlet high-collar tailored coattails, tousled chestnut folded-paper hair, trailing cream-and-gold curled paper scarf tails, glowing brass lantern held out to his side, and swirling translucent mint-teal wind ribbon.",
+      "image_size": "2K",
+      "gen_depth": true
     },
     {
       "id": "relic_lightning_plate",
@@ -343,7 +424,9 @@
       "aspect_ratio": "2:3",
       "target_height_px": 600,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_relic_tarot.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_relic_tarot.jpg"
+      ],
       "prompt": "Matching the exact heirloom 2:3 thin 3D papercraft bas-relief Tarot card design of the reference image: Sealed Artifact 'Lightning Plate' — upper sunlit half features an ornate royal cobalt-slate and champagne-gold crested iron cuirass absorbing bright golden and periwinkle lightning ribbons into a glowing radiant core; lower Prussian-indigo half shows heavy taut sculpted silver-iron magnetic chains binding the bottom rim of the armor."
     },
     {
@@ -354,7 +437,9 @@
       "aspect_ratio": "2:3",
       "target_height_px": 600,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_relic_tarot.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_relic_tarot.jpg"
+      ],
       "prompt": "Matching the exact heirloom 2:3 thin 3D papercraft bas-relief Tarot card design of the reference image: Sealed Artifact 'Resin Mantle' — upper sunlit half features a sleek folded translucent amber-wax and ivory cloak repelling sparkling electric lightning, emerald acid droplets, and cerulean water splashes cleanly off its smooth shoulders; lower deep indigo half shows the hem of the cloak igniting into vivid tangerine-orange curled paper flames."
     },
     {
@@ -365,7 +450,9 @@
       "aspect_ratio": "2:3",
       "target_height_px": 600,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_relic_tarot.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_relic_tarot.jpg"
+      ],
       "prompt": "Matching the exact heirloom 2:3 thin 3D papercraft bas-relief Tarot card design of the reference image: Sealed Artifact 'Glacier Greaves' — upper sunlit half features a sleek faceted translucent aqua-cyan 3D origami crystal armored boot gliding effortlessly over a curling champagne-gold frost wave; lower deep Prussian-indigo half shows delicate radiant shattering glass-ice fracture cracks bursting into floating crystalline diamond shards."
     },
     {
@@ -376,7 +463,9 @@
       "aspect_ratio": "2:3",
       "target_height_px": 600,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_relic_tarot.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_relic_tarot.jpg"
+      ],
       "prompt": "Matching the exact heirloom 2:3 thin 3D papercraft bas-relief Tarot card design of the reference image: Sealed Artifact 'Galvanic Chalice' — upper sunlit half features an ornate sculpted antique-brass and oxidized-teal alchemical chalice overflowing with luminous emerald acid mist and crackling bright golden lightning sparks; lower deep indigo half shows clear blue raindrops falling onto the corroded chalice base causing tiny glowing emerald rust cracks."
     },
     {
@@ -387,7 +476,9 @@
       "aspect_ratio": "2:3",
       "target_height_px": 600,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_relic_tarot.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_relic_tarot.jpg"
+      ],
       "prompt": "Matching the exact heirloom 2:3 thin 3D papercraft bas-relief Tarot card design of the reference image: Sealed Artifact 'Contra Wind-Chime' — upper sunlit half features an exquisite sculpted champagne-gold celestial wind-chime bell turning opposite swirling mint-teal and pearlescent curled paper wind currents; lower deep indigo half shows weightless detached ivory paper feathers swept fiercely sideways by a gust."
     },
     {
@@ -398,7 +489,9 @@
       "aspect_ratio": "2:3",
       "target_height_px": 600,
       "gen_emission": true,
-      "anchor_refs": ["art/anchors/anchor_relic_tarot.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_relic_tarot.jpg"
+      ],
       "prompt": "Matching the exact heirloom 2:3 thin 3D papercraft bas-relief Tarot card design of the reference image: Sealed Artifact 'Cinder Wick' — upper sunlit half features an ornate sculpted brass lamp-wick burning with a bright serene tangerine-gold curled paper flame trailing artistic silver-charcoal vellum smoke clouds; lower deep indigo half shows glossy dark amber oil drops coating a frost-entangled coiled wick."
     },
     {
@@ -408,7 +501,9 @@
       "kind": "portrait",
       "aspect_ratio": "1:1",
       "target_height_px": 256,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
       "prompt": "Close-up 3/4 portrait of KAEL (leftmost royal cobalt, pearl-white, and champagne-gold winged-crest lightning knight from the reference image) with his glowing cyan visor slit and golden astrolabe lance tip softly visible behind his shoulder."
     },
     {
@@ -418,7 +513,9 @@
       "kind": "portrait",
       "aspect_ratio": "1:1",
       "target_height_px": 256,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
       "prompt": "Close-up 3/4 portrait of VELA (center hooded peacock-teal and ivory frost alchemist mage from the reference image) showing her calm composed Japanese porcelain-paper expression, sculpted silver-white folded hair curls under her gold-trimmed hood, and a delicate glowing aqua ice crystal near her collar."
     },
     {
@@ -428,7 +525,9 @@
       "kind": "portrait",
       "aspect_ratio": "1:1",
       "target_height_px": 256,
-      "anchor_refs": ["art/anchors/anchor_heroes.jpg"],
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg"
+      ],
       "prompt": "Close-up 3/4 portrait of SOL (rightmost vermilion-scarlet high-collar wind-and-fire traveler from the reference image) showing his tousled chestnut folded-paper hair, brass goggles on forehead, curled cream-and-gold paper scarf over his chin, calm sharp gaze, and warm golden lantern light catching his collar."
     },
     {
@@ -527,10 +626,13 @@
       "visual_key": "mat.stone_temperate",
       "kind": "material",
       "aspect_ratio": "1:1",
-      "target_height_px": 512,
+      "target_height_px": 1024,
       "gen_normal": true,
       "gen_emission": false,
-      "prompt": "Handcrafted warm sunlit ivory-limestone Japanese Tant dyed cotton paper craft board surface: delicate cold-press cotton fibers, soft creamy travertine stone warmth (#E4DBC8), subtle embossed natural paper pores and faint hairline warm sandstone mineral veining, artisan architectural miniature feel."
+      "prompt": "Handcrafted warm sunlit ivory-limestone Japanese Tant dyed cotton paper craft board surface: delicate cold-press cotton fibers, soft creamy travertine stone warmth (#E4DBC8), subtle embossed natural paper pores and faint hairline warm sandstone mineral veining, artisan architectural miniature feel.",
+      "image_size": "2K",
+      "gen_roughness": true,
+      "material_class": "stone_matte"
     },
     {
       "id": "mat_stone_arid",
@@ -538,10 +640,13 @@
       "visual_key": "mat.stone_arid",
       "kind": "material",
       "aspect_ratio": "1:1",
-      "target_height_px": 512,
+      "target_height_px": 1024,
       "gen_normal": true,
       "gen_emission": false,
-      "prompt": "Sun-baked Mediterranean terracotta and warm golden-ochre sandstone Japanese Tant cotton paper craft surface (#D49C72): rich handmade fibrous paper grain, subtle warm burnt-sienna mineral flecks and finely pressed sandstone strata, luminous sunlit desert craft aesthetic."
+      "prompt": "Sun-baked Mediterranean terracotta and warm golden-ochre sandstone Japanese Tant cotton paper craft surface (#D49C72): rich handmade fibrous paper grain, subtle warm burnt-sienna mineral flecks and finely pressed sandstone strata, luminous sunlit desert craft aesthetic.",
+      "image_size": "2K",
+      "gen_roughness": true,
+      "material_class": "stone_arid"
     },
     {
       "id": "mat_stone_frost",
@@ -549,10 +654,13 @@
       "visual_key": "mat.stone_frost",
       "kind": "material",
       "aspect_ratio": "1:1",
-      "target_height_px": 512,
+      "target_height_px": 1024,
       "gen_normal": true,
       "gen_emission": false,
-      "prompt": "Alpine glacial silver-ivory and pale celadon-blue Japanese Washi cotton paper craft stone surface (#D2E2EE): delicate translucent frosted paper fibers, faint crystalline silver-blue ice mineral veins, serene sunlit Frieren winter sanctuary aesthetic."
+      "prompt": "Alpine glacial silver-ivory and pale celadon-blue Japanese Washi cotton paper craft stone surface (#D2E2EE): delicate translucent frosted paper fibers, faint crystalline silver-blue ice mineral veins, serene sunlit Frieren winter sanctuary aesthetic.",
+      "image_size": "2K",
+      "gen_roughness": true,
+      "material_class": "stone_frost"
     },
     {
       "id": "mat_wood_craft",
@@ -560,10 +668,13 @@
       "visual_key": "mat.wood_craft",
       "kind": "material",
       "aspect_ratio": "1:1",
-      "target_height_px": 512,
+      "target_height_px": 1024,
       "gen_normal": true,
       "gen_emission": false,
-      "prompt": "Handcrafted warm honey-cedar and satin walnut wood-grain Japanese craft cardstock surface (#A8764C): fine parallel carved wood fibers, warm golden amber wood pores, subtle craftsman plank seam joinery, refined miniature architectural model feel."
+      "prompt": "Handcrafted warm honey-cedar and satin walnut wood-grain Japanese craft cardstock surface (#A8764C): fine parallel carved wood fibers, warm golden amber wood pores, subtle craftsman plank seam joinery, refined miniature architectural model feel.",
+      "image_size": "2K",
+      "gen_roughness": true,
+      "material_class": "wood_satin"
     },
     {
       "id": "mat_metal_brass",
@@ -571,10 +682,13 @@
       "visual_key": "mat.metal_brass",
       "kind": "material",
       "aspect_ratio": "1:1",
-      "target_height_px": 512,
+      "target_height_px": 1024,
       "gen_normal": true,
       "gen_emission": false,
-      "prompt": "Engraved brushed Prussian-slate steel and inlaid antique champagne-gold filigree astrolabe conductor plate (#586C80 with fine #D6B46A geometric brass lines): fine satin brushed metallic sheen, delicate recessed geometric celestial grid lines, luxury miniature diorama metalwork."
+      "prompt": "Engraved brushed Prussian-slate steel and inlaid antique champagne-gold filigree astrolabe conductor plate (#586C80 with fine #D6B46A geometric brass lines): fine satin brushed metallic sheen, delicate recessed geometric celestial grid lines, luxury miniature diorama metalwork.",
+      "image_size": "2K",
+      "gen_roughness": true,
+      "material_class": "metal_brass"
     },
     {
       "id": "mat_desk_atelier",
@@ -582,10 +696,13 @@
       "visual_key": "mat.desk_atelier",
       "kind": "material",
       "aspect_ratio": "1:1",
-      "target_height_px": 512,
+      "target_height_px": 1024,
       "gen_normal": true,
       "gen_emission": false,
-      "prompt": "Sunlit European-Japanese artisan cartographer workshop table crafted from warm satin honey-oak wood (#C4A47C): smooth fine natural oak wood grain with delicate subtle golden-tan wood rings and warm natural craftsman oil polish, clean serene unobstructed desk background."
+      "prompt": "Sunlit European-Japanese artisan cartographer workshop table crafted from warm satin honey-oak wood (#C4A47C): smooth fine natural oak wood grain with delicate subtle golden-tan wood rings and warm natural craftsman oil polish, clean serene unobstructed desk background.",
+      "image_size": "2K",
+      "gen_roughness": true,
+      "material_class": "wood_oak"
     },
     {
       "id": "mat_water_vellum",
@@ -593,10 +710,119 @@
       "visual_key": "mat.water_vellum",
       "kind": "material",
       "aspect_ratio": "1:1",
-      "target_height_px": 512,
+      "target_height_px": 1024,
       "gen_normal": true,
       "gen_emission": false,
-      "prompt": "Handcrafted layered translucent Japanese cerulean-turquoise dyed Washi paper water texture (#2488B8 to #68D4EA): graceful soft flowing concentric ripple currents, delicate pale aqua sunlit caustic highlights and subtle handmade paper fiber translucency."
+      "prompt": "Handcrafted layered translucent Japanese cerulean-turquoise dyed Washi paper water texture (#2488B8 to #68D4EA): graceful soft flowing concentric ripple currents, delicate pale aqua sunlit caustic highlights and subtle handmade paper fiber translucency.",
+      "image_size": "2K",
+      "gen_roughness": true,
+      "material_class": "water_gloss"
+    },
+    {
+      "id": "prop_conduit",
+      "group": "phase3_nextgen",
+      "visual_key": "prop.conduit",
+      "facing": "front",
+      "kind": "unit",
+      "image_size": "2K",
+      "chroma_name": "warm magenta-rose",
+      "chroma_hex": "#D84898",
+      "matting_mode": "hybrid",
+      "target_height_px": 1056,
+      "world_height": 0.94,
+      "gen_normal": true,
+      "gen_depth": true,
+      "gen_emission": true,
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg",
+        "art/anchors/anchor_biome_frost.jpg"
+      ],
+      "prompt": "A single standalone museum-macro 3D handcrafted Japanese papercraft sanctuary relic figurine matching the exact Tant cotton paper & gilded filigree craft of the reference images: Ornate Floating Glowing Aqua-Crystal Sanctuary Astrolabe Obelisk — a radiant multifaceted translucent turquoise-aqua origami crystal spire hovering gracefully inside multi-layered concentric laser-cut brushed champagne-gold celestial astrolabe filigree rings with tiny compass pointers, rising cleanly above a sculpted octagonal pearl-ivory carved stone lantern collar rimmed with gold trim (NO flat pedestal, NO slab plinth, NO base plate, NO ground shadow sheet)."
+    },
+    {
+      "id": "prop_ice_block",
+      "group": "phase3_nextgen",
+      "visual_key": "prop.ice_block",
+      "facing": "front",
+      "kind": "unit",
+      "image_size": "2K",
+      "chroma_name": "warm magenta-rose",
+      "chroma_hex": "#D84898",
+      "matting_mode": "hybrid",
+      "target_height_px": 1024,
+      "world_height": 0.68,
+      "gen_normal": true,
+      "gen_depth": true,
+      "gen_emission": true,
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg",
+        "art/anchors/anchor_biome_frost.jpg"
+      ],
+      "prompt": "A single standalone museum-macro 3D handcrafted Japanese papercraft crystalline terrain figurine matching the exact delicate folded-paper craft of the reference images: Sculpted Multifaceted Translucent Origami Glacial Crystal Spire Cluster — three interlocking razor-crisp geometric faceted frosted-vellum and aqua-cyan translucent origami ice crystal spires catching radiant sunlit turquoise internal refraction, delicate pale-gold fold-ridge catchlights, frosted snow-white cotton paper base facets resting cleanly on their own crystal points (NO pedestal, NO slab base)."
+    },
+    {
+      "id": "prop_iron_spike",
+      "group": "phase3_nextgen",
+      "visual_key": "prop.iron_spike",
+      "facing": "front",
+      "kind": "unit",
+      "image_size": "2K",
+      "chroma_name": "pastel green",
+      "chroma_hex": "#48B870",
+      "matting_mode": "hybrid",
+      "target_height_px": 1024,
+      "world_height": 0.72,
+      "gen_normal": true,
+      "gen_depth": true,
+      "gen_emission": true,
+      "anchor_refs": [
+        "art/anchors/anchor_heroes.jpg",
+        "art/anchors/anchor_enemies.jpg"
+      ],
+      "prompt": "A single standalone museum-macro 3D handcrafted Japanese papercraft tactical construct figurine matching the exact layered folded-paper metalwork craft of the reference images: Forged Dark Prussian-Steel and Brushed Champagne-Gold Heavy Octagonal Tactical Anchor Obelisk-Wedge — stout tapering chamfered dark steel armor-paper plates riveted with matte gold filigree bands, crisp glowing cyan-gold etched celestial alignment runes recessed down its central spine, and four sturdy splayed steel anchor claws gripping downward cleanly (NO flat pedestal, NO base disc)."
+    },
+    {
+      "id": "mat_stone_wall",
+      "group": "materials_hd",
+      "visual_key": "mat.stone_wall",
+      "kind": "material",
+      "image_size": "2K",
+      "aspect_ratio": "1:1",
+      "target_height_px": 1024,
+      "gen_normal": true,
+      "gen_roughness": true,
+      "gen_emission": false,
+      "material_class": "stone_wall",
+      "prompt": "Handcrafted layered Japanese carved ashlar fortress stone masonry crafted from thick textured warm ivory-slate Tant dyed cotton paper blocks (#C8C0B2 to #9C9488): clean staggered interlocking dressed architectural stone courses with deep recessed dark mortar crevices, crisp hand-chamfered stone bevels, fine paper-stone mineral grain, and delicate sparse accents of weathered antique gold-lichen and muted sage moss tucked gently into mortar seams."
+    },
+    {
+      "id": "mat_oil_lacquer",
+      "group": "materials_hd",
+      "visual_key": "mat.oil_lacquer",
+      "kind": "material",
+      "image_size": "2K",
+      "aspect_ratio": "1:1",
+      "target_height_px": 1024,
+      "gen_normal": true,
+      "gen_roughness": true,
+      "gen_emission": false,
+      "material_class": "oil_lacquer",
+      "prompt": "Rich glossy dark-obsidian and warm molten-amber Japanese urushi lacquer swirl surface (#181210 to #7A441A with luminous #C97A2B amber currents): smooth organic flowing marbled alchemical oil ripples, subtle iridescent warm petroleum-bronze and indigo oil-slick micro-sheen, handcrafted glossy lacquered mineral resin depth."
+    },
+    {
+      "id": "mat_velvet_cloth",
+      "group": "materials_hd",
+      "visual_key": "mat.velvet_cloth",
+      "kind": "material",
+      "image_size": "2K",
+      "aspect_ratio": "1:1",
+      "target_height_px": 1024,
+      "gen_normal": true,
+      "gen_roughness": true,
+      "gen_emission": false,
+      "material_class": "velvet_cloth",
+      "prompt": "Deep artisan woven indigo-slate Japanese bookcloth and fine velvet linen weave surface (#232F44 to #2F3E58): ultra-crisp uniform micro-woven cross-hatch linen warp and weft threads with soft matte brushed velvet nap texture and subtle heirloom cartographer presentation mat tactile weave, completely even flat lighting."
     }
-  ]
+  ],
+  "default_image_size": "2K"
 }

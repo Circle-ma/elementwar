@@ -1,10 +1,10 @@
 class_name EWDioramaOverlay2D
 extends RefCounted
 
-## ELEMENT WARS v5 - Crisp Unprojected 2D Tactical Overlay for the 3D Papercraft Diorama
-## Draws razor-sharp UI typography & tactical telemetry projected cleanly from 3D world space:
-## HP/armor capsules, status pips, #1..#N enemy execution badges, Beat 3 pulse preview arrows,
-## live hover preview delta pills, tutorial focus beacons, drag-to-aim arrow & combat floaters.
+## ELEMENT WARS v5 - Next-Gen AAA Diegetic 2D Tactical Overlay for the 3D Papercraft Diorama
+## Strictly read-only presentation helper. Anchors micro brass-rimmed segmented HP & Armor
+## footplates cleanly at the plinth baseline (never occluding faces), renders compact obsidian-gold
+## heraldic shoulder badges, and draws delicate translucent curved intent arcs that intensify on hover.
 
 
 static func draw_overlay(
@@ -20,35 +20,36 @@ static func draw_overlay(
 		return
 
 	var prev_st: EWState = frame.preview_state if (frame.preview_valid and frame.preview_cmd_type != "END_TURN") else null
+	var placed_rects: Array[Rect2] = []
 
-	# 1. Overwatch Rune Labels & Spawn Portal Countdown Tags
-	_draw_tile_markers(canvas, skin, st, font)
+	# 1. Ground-Anchored Overwatch Runes & Spawn Portal Micro-Seals
+	_draw_tile_markers(canvas, skin, st, font, placed_rects)
 
-	# 2. Enemy Intent Lanes (3D-projected vector arrows for snipe/charge/boss magnet!)
-	_draw_intent_arrows(canvas, skin, frame, prev_st, font)
+	# 2. Delicate Translucent Curved Enemy Intent Arcs (intensify cleanly on hover/preview)
+	_draw_intent_arcs(canvas, skin, frame, prev_st, font, placed_rects)
 
-	# 3. Unit Compact Status Pills (HP, Armor, Coatings, Marks, Acted)
+	# 3. Unit Plinth Footplates (Beveled Segmented HP/Armor) & Crown Status Micro-Tags
 	var preview_next := frame.preview_state if frame.preview_valid else null
-	_draw_unit_pills(canvas, skin, st, frame, preview_next, font)
+	_draw_unit_plates(canvas, skin, st, frame, preview_next, font, placed_rects)
 
-	# 4. Enemy #1..#N Execution Badges & Cancel Checks
-	_draw_intent_badges(canvas, skin, frame, prev_st, font)
+	# 4. Compact Heraldic Shoulder Enemy Intent Diamonds (#1..#N)
+	_draw_intent_badges(canvas, skin, frame, prev_st, font, placed_rects)
 
-	# 5. Beat 3 World Pulse Preview Arrows ([P] Toggle)
+	# 5. Beat 3 World Pulse Preview Curved Arcs ([P] Toggle)
 	if frame.show_pulse_preview and frame.pulse_preview_valid:
-		_draw_pulse_arrows(canvas, skin, frame, font)
+		_draw_pulse_arrows(canvas, skin, frame, font, placed_rects)
 
-	# 6. Live Hover Preview Displacement Arcs & Delta Badges + Dual-Layer Beat 3 Peek
+	# 6. Live Hover Preview Displacement Arcs & Delta Seals
 	if frame.preview_valid and frame.preview_state != null:
-		_draw_live_preview_deltas(canvas, skin, frame, font)
+		_draw_live_preview_deltas(canvas, skin, frame, font, placed_rects)
 
 	# 7. Drag-to-Aim Arrow & Sandbox Brush Tag
-	_draw_cursor_tools(canvas, skin, frame, font)
+	_draw_cursor_tools(canvas, skin, frame, font, placed_rects)
 
-	# 8. Tutorial Focus Rings & Guidance Arrow
-	_draw_tutorial_guides(canvas, skin, frame, font)
+	# 8. Tutorial Focus Beacons & Guidance Arc
+	_draw_tutorial_guides(canvas, skin, frame, font, placed_rects)
 
-	# 9. Coordinate-Anchored Combat Floaters (Zero Drift on Camera Parallax!)
+	# 9. Coordinate-Anchored Combat Floaters (Zero Drift on Camera Orbit/Zoom!)
 	_draw_projected_floaters(canvas, skin, st, fx, font)
 
 
@@ -57,30 +58,117 @@ static func _proj_tile(skin: EWDioramaSkin, st: EWState, c: Vector2i, y_extra: f
 	return skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(c, ty + y_extra))
 
 
-static func _draw_pill(canvas: CanvasItem, center: Vector2, text: String, bg: Color, border: Color, txt_col: Color, font: Font, fsz: int = 11) -> void:
+static func _chamfer_poly(rect: Rect2, cut: float) -> PackedVector2Array:
+	var c := minf(cut, minf(rect.size.x * 0.35, rect.size.y * 0.35))
+	var x0 := rect.position.x
+	var y0 := rect.position.y
+	var x1 := rect.end.x
+	var y1 := rect.end.y
+	return PackedVector2Array([
+		Vector2(x0 + c, y0), Vector2(x1 - c, y0),
+		Vector2(x1, y0 + c), Vector2(x1, y1 - c),
+		Vector2(x1 - c, y1), Vector2(x0 + c, y1),
+		Vector2(x0, y1 - c), Vector2(x0, y0 + c),
+	])
+
+
+static func _draw_outlined_text(
+	canvas: CanvasItem, font: Font, pos: Vector2, text: String, fsz: int,
+	col: Color, outline_col: Color = Color(0.06, 0.08, 0.12, 0.92), outline_w: int = 3
+) -> void:
+	canvas.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, outline_w, outline_col)
+	canvas.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)
+
+
+static func _resolve_non_overlapping_rect(desired: Rect2, placed_rects: Array[Rect2]) -> Rect2:
+	var r := desired
+	for _attempt in range(5):
+		var hit := false
+		for other: Rect2 in placed_rects:
+			if r.intersects(other.grow(2.0)):
+				r.position.y = other.position.y - r.size.y - 3.0
+				hit = true
+				break
+		if not hit:
+			break
+	placed_rects.append(r)
+	return r
+
+
+static func _draw_chamfer_badge(
+	canvas: CanvasItem, center: Vector2, text: String, bg: Color, border: Color,
+	txt_col: Color, font: Font, fsz: int = 10, pad: Vector2 = Vector2(6.0, 2.5),
+	placed_rects: Array[Rect2] = []
+) -> void:
 	var t_sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
-	var w := t_sz.x + 12.0
-	var h := float(fsz) + 6.0
+	var w := t_sz.x + pad.x * 2.0
+	var h := float(fsz) + pad.y * 2.0 + 1.0
 	var r := Rect2(center - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
-	canvas.draw_rect(r, bg, true)
-	canvas.draw_rect(r, border, false, 1.4)
-	canvas.draw_string(font, Vector2(r.position.x + 6.0, r.position.y + float(fsz) + 1.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, txt_col)
+	if placed_rects != null:
+		r = _resolve_non_overlapping_rect(r, placed_rects)
+	var cut := minf(4.0, h * 0.28)
+
+	# Soft grounded drop shadow
+	var sh_poly := _chamfer_poly(Rect2(r.position + Vector2(0.0, 1.8), r.size), cut)
+	canvas.draw_colored_polygon(sh_poly, Color(0.04, 0.05, 0.08, bg.a * 0.42))
+
+	# Chamfered enamel body + fine gold/accent filigree border
+	var poly := _chamfer_poly(r, cut)
+	canvas.draw_colored_polygon(poly, bg)
+	var closed := PackedVector2Array(poly)
+	closed.append(poly[0])
+	canvas.draw_polyline(closed, border, 1.25, true)
+
+	var baseline_y := r.position.y + pad.y + float(fsz) - 1.0
+	_draw_outlined_text(canvas, font, Vector2(r.position.x + pad.x, baseline_y), text, fsz, txt_col, Color(0.05, 0.06, 0.09, 0.78), 2)
 
 
-static func _draw_arrow(canvas: CanvasItem, p0: Vector2, p1: Vector2, col: Color, width: float = 3.0) -> void:
+static func _draw_curved_arc(
+	canvas: CanvasItem, p0: Vector2, p1: Vector2, col: Color,
+	width: float = 1.6, arc_lift: float = 26.0, draw_reticle: bool = false
+) -> void:
 	var diff := p1 - p0
-	if diff.length_squared() < 9.0:
+	var dist := diff.length()
+	if dist < 10.0:
 		return
-	var dir := diff.normalized()
+	var lift := clampf(arc_lift + dist * 0.12, 16.0, 56.0)
+	var ctrl := p0.lerp(p1, 0.5) - Vector2(0.0, lift)
+	var steps := 14
+	var pts := PackedVector2Array()
+	pts.resize(steps + 1)
+	for s in range(steps + 1):
+		var t := float(s) / float(steps)
+		var omt := 1.0 - t
+		pts[s] = omt * omt * p0 + 2.0 * omt * t * ctrl + t * t * p1
+
+	# Whisper shadow underlay + translucent silk curve
+	canvas.draw_polyline(pts, Color(0.08, 0.09, 0.14, col.a * 0.40), width + 1.8, true)
+	canvas.draw_polyline(pts, col, width, true)
+
+	# Tapered chevron arrowhead aligned with final tangent
+	var tip := pts[steps]
+	var prev := pts[steps - 1]
+	var dir := (tip - prev).normalized()
 	var perp := Vector2(-dir.y, dir.x)
-	var head := clampf(width * 3.0, 8.0, 14.0)
-	canvas.draw_line(p0, p1 - dir * (head * 0.6), Color(0.12, 0.14, 0.20, col.a * 0.55), width + 2.4, true)
-	canvas.draw_line(p0, p1 - dir * (head * 0.6), col, width, true)
-	var tri := PackedVector2Array([p1, p1 - dir * head + perp * (head * 0.58), p1 - dir * head - perp * (head * 0.58)])
+	var head := clampf(width * 3.8, 6.5, 11.5)
+	var tri := PackedVector2Array([
+		tip,
+		tip - dir * head + perp * (head * 0.48),
+		tip - dir * (head * 0.72),
+		tip - dir * head - perp * (head * 0.48),
+	])
 	canvas.draw_colored_polygon(tri, col)
 
+	if draw_reticle:
+		var dr := 5.0
+		var dia := PackedVector2Array([
+			p1 + Vector2(0, -dr), p1 + Vector2(dr, 0),
+			p1 + Vector2(0, dr), p1 + Vector2(-dr, 0), p1 + Vector2(0, -dr),
+		])
+		canvas.draw_polyline(dia, Color(col.r, col.g, col.b, minf(1.0, col.a + 0.12)), 1.5, true)
 
-static func _draw_tile_markers(canvas: CanvasItem, skin: EWDioramaSkin, st: EWState, font: Font) -> void:
+
+static func _draw_tile_markers(canvas: CanvasItem, skin: EWDioramaSkin, st: EWState, font: Font, placed_rects: Array[Rect2]) -> void:
 	for raw_p in st.overwatch_traps.keys():
 		if not (raw_p is Vector2i):
 			continue
@@ -89,22 +177,40 @@ static func _draw_tile_markers(canvas: CanvasItem, skin: EWDioramaSkin, st: EWSt
 			continue
 		var trap: Dictionary = st.overwatch_traps[p]
 		var verb_s := String(EWTypes.VERB_NAMES.get(int(trap.get("verb", 0)), "符"))
-		var sc := _proj_tile(skin, st, p, 0.14)
-		_draw_pill(
-			canvas, sc, "符:%s %d" % [verb_s, int(trap.get("ttl", 1))],
-			Color(0.97, 0.94, 0.86, 0.92), Color(0.84, 0.64, 0.16), Color(0.55, 0.34, 0.02), font, 10
+		var sc := _proj_tile(skin, st, p, 0.08) + Vector2(0.0, 8.0)
+		_draw_chamfer_badge(
+			canvas, sc, "符·%s%d" % [verb_s, int(trap.get("ttl", 1))],
+			Color(0.96, 0.92, 0.82, 0.90), Color(0.82, 0.62, 0.18), Color(0.32, 0.20, 0.02), font, 9, Vector2(5.0, 2.0), placed_rects
 		)
 
 	for sp: EWState.SpawnTelegraph in st.pending_spawns:
 		if not st.in_bounds(sp.pos):
 			continue
-		var sc := _proj_tile(skin, st, sp.pos, 0.34)
+		# Anchored cleanly above the back rim of the rift tile so units in front never collide with it!
+		var sc := _proj_tile(skin, st, sp.pos, 0.06) + Vector2(-12.0, -14.0)
 		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
 		var code := String(edef.get("short_code", "援"))
-		_draw_pill(canvas, sc, "裂隙:%s %d輪" % [code, sp.rounds_until], Color(0.96, 0.18, 0.40, 0.92), Color(1.0, 0.85, 0.90), Color.WHITE, font, 10)
+		_draw_chamfer_badge(
+			canvas, sc, "◈%s·%d" % [code, sp.rounds_until],
+			Color(0.16, 0.11, 0.16, 0.88), Color(0.88, 0.66, 0.42, 0.95), Color(0.99, 0.90, 0.76), font, 9, Vector2(5.0, 2.0), placed_rects
+		)
 
 
-static func _draw_intent_arrows(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, _prev_st: EWState, font: Font) -> void:
+static func _is_intent_focused(frame: EWPresentationFrame, eb: EWState.BodyEntity, now_d: Dictionary, canceled: bool) -> bool:
+	if canceled or frame.active_enemy_id == eb.id:
+		return true
+	var ht := frame.hovered_tile
+	if ht == eb.pos:
+		return true
+	for t_raw in now_d.get("tiles", []):
+		if t_raw is Vector2i and t_raw == ht:
+			return true
+	return false
+
+
+static func _draw_intent_arcs(
+	canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, _prev_st: EWState, font: Font, placed_rects: Array[Rect2]
+) -> void:
 	var st := frame.state
 	var count := mini(st.intents.size(), frame.intent_now.size())
 	for i in range(count):
@@ -112,83 +218,141 @@ static func _draw_intent_arrows(canvas: CanvasItem, skin: EWDioramaSkin, frame: 
 		var now_d: Dictionary = frame.intent_now[i]
 		if not bool(now_d.get("active", false)):
 			continue
-		var aft_d: Dictionary = frame.intent_after[i] if i < frame.intent_after.size() else {}
-		var canceled := not aft_d.is_empty() and not bool(aft_d.get("active", true))
-		var col := Color(0.18, 0.78, 0.42, 0.90) if canceled else Color(0.95, 0.18, 0.40, 0.92)
 		if not st.bodies.has(it.enemy_id):
 			continue
 		var eb: EWState.BodyEntity = st.bodies[it.enemy_id]
+		var aft_d: Dictionary = frame.intent_after[i] if i < frame.intent_after.size() else {}
+		var canceled := not aft_d.is_empty() and not bool(aft_d.get("active", true))
+		var focused := _is_intent_focused(frame, eb, now_d, canceled)
+
+		# Delicate warm vermilion-crimson silk arc (zero harsh hot-pink laser lines!)
+		var arc_col := Color(0.16, 0.74, 0.42, 0.88) if canceled else (
+			Color(0.88, 0.28, 0.16, 0.84) if focused else Color(0.76, 0.24, 0.16, 0.34)
+		)
+		var arc_w := 2.3 if focused else 1.25
 		var tiles: Array = now_d.get("tiles", [])
 		if not tiles.is_empty():
 			var last_t: Vector2i = tiles[tiles.size() - 1]
 			if st.in_bounds(last_t) and last_t != eb.pos:
-				_draw_arrow(canvas, _proj_tile(skin, st, eb.pos, 0.40), _proj_tile(skin, st, last_t, 0.25), col, 3.0)
+				_draw_curved_arc(
+					canvas, _proj_tile(skin, st, eb.pos, 0.36), _proj_tile(skin, st, last_t, 0.14),
+					arc_col, arc_w, 26.0 if focused else 22.0, focused
+				)
+
 		for pull_raw in now_d.get("pull_targets", []):
 			if pull_raw is Dictionary and pull_raw.has("from") and pull_raw.has("to"):
 				var pf: Vector2i = pull_raw["from"]
 				var pt: Vector2i = pull_raw["to"]
 				if st.in_bounds(pf) and st.in_bounds(pt):
-					var p0 := _proj_tile(skin, st, pf, 0.42)
-					var p1 := _proj_tile(skin, st, pt, 0.42)
-					_draw_arrow(canvas, p0, p1, Color(0.20, 0.78, 0.98, 0.95), 3.0)
-					_draw_pill(
-						canvas, p0.lerp(p1, 0.5) + Vector2(0, -12), "磁吸!",
-						Color(0.10, 0.46, 0.68, 0.92), Color(0.60, 0.94, 1.0), Color.WHITE, font, 10
-					)
+					var p0 := _proj_tile(skin, st, pf, 0.36)
+					var p1 := _proj_tile(skin, st, pt, 0.36)
+					_draw_curved_arc(canvas, p0, p1, Color(0.18, 0.72, 0.92, 0.78 if focused else 0.48), 2.0 if focused else 1.35, 22.0, focused)
+					if focused:
+						_draw_chamfer_badge(
+							canvas, p0.lerp(p1, 0.5) + Vector2(0, -18), "磁吸",
+							Color(0.08, 0.24, 0.36, 0.90), Color(0.56, 0.90, 0.98), Color(0.92, 0.98, 1.0), font, 9, Vector2(5.0, 2.0), placed_rects
+						)
 
 
-static func _draw_unit_pills(
+static func _draw_unit_plates(
 	canvas: CanvasItem, skin: EWDioramaSkin, st: EWState, frame: EWPresentationFrame,
-	preview_next: EWState, font: Font
+	preview_next: EWState, font: Font, placed_rects: Array[Rect2]
 ) -> void:
 	for raw_id in st.bodies.keys():
 		var b: EWState.BodyEntity = st.bodies[raw_id]
 		if b == null or b.hp <= 0 or not st.in_bounds(b.pos):
 			continue
 		var stand_y := EWDioramaTerrainBuilder.unit_stand_y(st.cell_at(b.pos))
-		var base_px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(b.pos, stand_y + 0.05))
-		var head_h := 1.88 if b.archetype == "BOSS_FURNACE" else (0.76 if b.faction == EWTypes.Faction.PROP else 1.12)
+		var base_px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(b.pos, stand_y + 0.02))
+		var head_h := 1.92 if b.archetype == "BOSS_FURNACE" else (0.82 if b.faction == EWTypes.Faction.PROP else 1.24)
 		var head_px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(b.pos, stand_y + head_h))
 
-		# Compact HP + Armor bar nestled right at the front of the brass plinth
-		var bar_w := 56.0 if b.archetype == "BOSS_FURNACE" else 42.0
-		var bar_h := 6.0
-		var bar_pos := base_px + Vector2(-bar_w * 0.5, 8.0)
-		canvas.draw_rect(Rect2(bar_pos - Vector2(1.5, 1.5), Vector2(bar_w + 3.0, bar_h + 3.0)), Color(0.14, 0.17, 0.24, 0.88), true)
-		var hp_col := Color(0.18, 0.78, 0.46) if b.faction == EWTypes.Faction.HERO else (
-			Color(0.18, 0.76, 0.94) if b.is_objective else (
-				Color(0.92, 0.24, 0.34) if b.faction == EWTypes.Faction.ENEMY else Color(0.68, 0.62, 0.52)
+		# Single unified micro brass-rimmed segmented HP footplate nestled flush at the plinth baseline!
+		var is_boss := b.archetype == "BOSS_FURNACE"
+		var is_sel := b.id == frame.selected_hero_id
+		var bar_w := 68.0 if is_boss else clampf(float(b.max_hp) * 5.2 + 8.0, 32.0, 50.0)
+		var bar_h := 6.0 if is_boss else 5.0
+		var plate_y := base_px.y + 5.0
+		var bar_pos := Vector2(base_px.x - bar_w * 0.5 - (6.0 if b.armor > 0 else 2.0), plate_y)
+
+		# Subtle shadow + obsidian housing + fine brass rim
+		var housing := Rect2(bar_pos - Vector2(2.0, 2.0), Vector2(bar_w + 4.0, bar_h + 4.0))
+		canvas.draw_rect(Rect2(housing.position + Vector2(0.0, 1.5), housing.size), Color(0.04, 0.05, 0.08, 0.45), true)
+		canvas.draw_rect(housing, Color(0.09, 0.11, 0.16, 0.88), true)
+		var rim_col := Color(0.96, 0.80, 0.36, 0.98) if is_sel else (
+			Color(0.56, 0.86, 0.96, 0.90) if b.is_objective else Color(0.74, 0.62, 0.38, 0.82)
+		)
+		canvas.draw_rect(housing, rim_col, false, 1.35 if is_sel else 1.0)
+
+		var hp_col := Color(0.16, 0.74, 0.42) if b.faction == EWTypes.Faction.HERO else (
+			Color(0.16, 0.74, 0.92) if b.is_objective else (
+				Color(0.84, 0.24, 0.18) if b.faction == EWTypes.Faction.ENEMY else Color(0.72, 0.62, 0.44)
 			)
 		)
-		var ratio := clampf(float(b.hp) / float(maxi(1, b.max_hp)), 0.0, 1.0)
-		canvas.draw_rect(Rect2(bar_pos, Vector2(bar_w * ratio, bar_h)), hp_col, true)
-
-		# Preview damage red blinking segment on HP bar!
+		var max_hp := maxi(1, b.max_hp)
+		var next_hp := b.hp
 		if preview_next != null:
 			var pb: EWState.BodyEntity = preview_next.bodies.get(b.id, null) as EWState.BodyEntity
-			var next_hp := pb.hp if pb != null else 0
+			next_hp = pb.hp if pb != null else 0
+		var blink := 0.50 + 0.50 * sin(frame.anim_time * 10.0)
+
+		if max_hp <= 12:
+			var gap := 1.0
+			var pip_w := maxf(2.0, (bar_w - gap * float(max_hp - 1)) / float(max_hp))
+			for pi in range(max_hp):
+				var px_i := bar_pos.x + float(pi) * (pip_w + gap)
+				if pi < b.hp:
+					var pcol := hp_col
+					if next_hp < b.hp and pi >= next_hp:
+						pcol = Color(1.0, 0.88, 0.30, blink)
+					canvas.draw_rect(Rect2(Vector2(px_i, bar_pos.y), Vector2(pip_w, bar_h)), pcol, true)
+				else:
+					canvas.draw_rect(Rect2(Vector2(px_i, bar_pos.y), Vector2(pip_w, bar_h)), Color(0.22, 0.25, 0.32, 0.45), true)
+		else:
+			var ratio := clampf(float(b.hp) / float(max_hp), 0.0, 1.0)
+			canvas.draw_rect(Rect2(bar_pos, Vector2(bar_w * ratio, bar_h)), hp_col, true)
 			if next_hp < b.hp:
-				var r_next := clampf(float(next_hp) / float(maxi(1, b.max_hp)), 0.0, 1.0)
-				var blink := 0.55 + 0.45 * sin(frame.anim_time * 10.0)
+				var r_next := clampf(float(next_hp) / float(max_hp), 0.0, 1.0)
 				canvas.draw_rect(
 					Rect2(bar_pos + Vector2(bar_w * r_next, 0.0), Vector2(bar_w * (ratio - r_next), bar_h)),
-					Color(1.0, 0.94, 0.36, blink), true
+					Color(1.0, 0.88, 0.30, blink), true
 				)
+			var step_n := 5
+			while step_n < max_hp:
+				var tx := bar_pos.x + bar_w * (float(step_n) / float(max_hp))
+				canvas.draw_line(Vector2(tx, bar_pos.y), Vector2(tx, bar_pos.y + bar_h), Color(0.08, 0.10, 0.14, 0.72), 1.0)
+				step_n += 5
 
-		# Crisp numeric HP + Armor badge beside bar
-		var stat_txt := "%d" % b.hp
-		if b.armor > 0:
-			stat_txt += "🛡%d" % b.armor
+		# Left inline ready-to-act golden diamond pip (Heroes only)
 		if b.faction == EWTypes.Faction.HERO and not b.acted_this_turn:
-			stat_txt = "✦" + stat_txt
-		_draw_pill(
-			canvas, base_px + Vector2(0.0, 22.0), stat_txt,
-			Color(0.97, 0.94, 0.88, 0.92),
-			Color(0.80, 0.65, 0.34) if b.id == frame.selected_hero_id else Color(0.24, 0.30, 0.40, 0.70),
-			Color(0.12, 0.16, 0.24), font, 10
-		)
+			var dc := Vector2(housing.position.x - 5.5, plate_y + bar_h * 0.5)
+			var dr := 3.8
+			var dia := PackedVector2Array([
+				dc + Vector2(0, -dr), dc + Vector2(dr, 0),
+				dc + Vector2(0, dr), dc + Vector2(-dr, 0),
+			])
+			canvas.draw_colored_polygon(dia, Color(0.98, 0.84, 0.34, 0.96))
 
-		# Compact status glyphs floating lightly above figurine head
+		# Right inline crisp outlined numeric HP + optional compact steel-blue Armor shield pip
+		var num_x := housing.end.x + 3.5
+		var num_y := plate_y + bar_h + 1.5
+		_draw_outlined_text(canvas, font, Vector2(num_x, num_y), "%d" % b.hp, 10, Color(0.99, 0.97, 0.92), Color(0.06, 0.08, 0.12, 0.92), 3)
+		if b.armor > 0:
+			var hp_w := font.get_string_size("%d" % b.hp, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			var sh_c := Vector2(num_x + hp_w + 8.5, plate_y + bar_h * 0.5)
+			var sr := 5.8
+			var hex_p := PackedVector2Array([
+				sh_c + Vector2(0.0, -sr), sh_c + Vector2(sr * 0.85, -sr * 0.45),
+				sh_c + Vector2(sr * 0.85, sr * 0.45), sh_c + Vector2(0.0, sr),
+				sh_c + Vector2(-sr * 0.85, sr * 0.45), sh_c + Vector2(-sr * 0.85, -sr * 0.45),
+			])
+			canvas.draw_colored_polygon(hex_p, Color(0.16, 0.42, 0.66, 0.94))
+			var hex_b := PackedVector2Array(hex_p)
+			hex_b.append(hex_p[0])
+			canvas.draw_polyline(hex_b, Color(0.84, 0.94, 1.0, 0.92), 1.0, true)
+			_draw_outlined_text(canvas, font, sh_c + Vector2(-2.8, 3.2), "%d" % b.armor, 9, Color.WHITE, Color(0.05, 0.12, 0.22, 0.90), 2)
+
+		# Compact status micro-pills floating lightly above crown (never blocking face!)
 		var tags: PackedStringArray = []
 		var coat := EWState.get_effective_coating(b)
 		if coat == EWTypes.Coating.WET:
@@ -210,19 +374,25 @@ static func _draw_unit_pills(
 		if b.blight > 0:
 			tags.append("蝕%d" % b.blight)
 		if b.staggered:
-			tags.append("踉蹌")
+			tags.append("踉")
 		if b.brittle_rounds > 0:
 			tags.append("脆")
 		if b.temp_metallic_rounds > 0:
 			tags.append("鍍金")
 		if not tags.is_empty():
-			_draw_pill(
-				canvas, head_px + Vector2(0.0, -10.0), " ".join(tags),
-				Color(0.12, 0.16, 0.24, 0.84), Color(0.84, 0.72, 0.44, 0.85), Color(0.98, 0.96, 0.90), font, 10
+			# Offset gently to upper-left crown so enemy upper-right heraldic badges never collide!
+			var x_shift := -18.0 if b.faction == EWTypes.Faction.ENEMY else 0.0
+			_draw_chamfer_badge(
+				canvas, head_px + Vector2(x_shift, -12.0), " ".join(tags),
+				Color(0.10, 0.13, 0.20, 0.84), Color(0.84, 0.70, 0.38, 0.86), Color(0.98, 0.96, 0.90), font, 9, Vector2(5.0, 2.0), placed_rects
 			)
 
 
-static func _draw_intent_badges(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, _prev_st: EWState, font: Font) -> void:
+static func _draw_intent_badges(
+	canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, _prev_st: EWState, font: Font, placed_rects: Array[Rect2]
+) -> void:
+	## Sculpted obsidian-crimson & champagne-gold heraldic shoulder badges (#1 · 3),
+	## anchored cleanly off the upper-right shoulder so unit faces remain 100% unobstructed.
 	var st := frame.state
 	var count := mini(st.intents.size(), frame.intent_now.size())
 	for i in range(count):
@@ -232,23 +402,35 @@ static func _draw_intent_badges(canvas: CanvasItem, skin: EWDioramaSkin, frame: 
 			continue
 		var eb: EWState.BodyEntity = st.bodies[it.enemy_id]
 		var stand_y := EWDioramaTerrainBuilder.unit_stand_y(st.cell_at(eb.pos))
-		var h_off := 2.25 if eb.archetype == "BOSS_FURNACE" else 1.48
-		var px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(eb.pos, stand_y + h_off)) + Vector2(26.0, -4.0)
+		var h_off := 2.15 if eb.archetype == "BOSS_FURNACE" else 1.38
+		var x_off := 36.0 if eb.archetype == "BOSS_FURNACE" else 26.0
+		var px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(eb.pos, stand_y + h_off)) + Vector2(x_off, -6.0)
 
 		if not bool(now_d.get("active", false)):
-			var partial_b := bool(now_d.get("partial_pull", false)) or bool(now_d.get("partial_vent", false))
-			_draw_pill(canvas, px, "#%d ✓破招" % (i + 1) if partial_b else "#%d ✓" % (i + 1), Color(0.14, 0.64, 0.34, 0.94), Color(0.84, 1.0, 0.88), Color.WHITE, font, 10)
+			_draw_chamfer_badge(
+				canvas, px, "#%d ✓" % (i + 1),
+				Color(0.08, 0.32, 0.20, 0.90), Color(0.68, 0.92, 0.76), Color(0.92, 1.0, 0.94), font, 9, Vector2(5.0, 2.0), placed_rects
+			)
 			continue
 
 		var aft_d: Dictionary = frame.intent_after[i] if i < frame.intent_after.size() else {}
 		var canceled := not aft_d.is_empty() and not bool(aft_d.get("active", true))
+		if canceled:
+			_draw_chamfer_badge(
+				canvas, px, "#%d ✓破" % (i + 1),
+				Color(0.08, 0.38, 0.22, 0.94), Color(0.86, 0.98, 0.72), Color(0.95, 1.0, 0.94), font, 9, Vector2(5.5, 2.0), placed_rects
+			)
+			continue
+
 		var dmg := it.damage
-		var label := "#%d ✓破招" % (i + 1) if canceled else ("#%d ⚔%d" % [i + 1, dmg] if dmg > 0 else "#%d 技" % (i + 1))
-		var bg := Color(0.14, 0.64, 0.34, 0.94) if canceled else Color(0.88, 0.16, 0.34, 0.94)
-		_draw_pill(canvas, px, label, bg, Color(1.0, 0.94, 0.88), Color.WHITE, font, 10)
+		var label := "#%d · %d" % [i + 1, dmg] if dmg > 0 else "#%d · 技" % (i + 1)
+		_draw_chamfer_badge(
+			canvas, px, label,
+			Color(0.18, 0.09, 0.10, 0.88), Color(0.88, 0.68, 0.34, 0.96), Color(1.0, 0.93, 0.82), font, 9, Vector2(5.5, 2.0), placed_rects
+		)
 
 
-static func _draw_pulse_arrows(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font) -> void:
+static func _draw_pulse_arrows(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font, placed_rects: Array[Rect2]) -> void:
 	var st := frame.state
 	for raw_ev in frame.pulse_preview_events:
 		if not (raw_ev is Dictionary):
@@ -259,17 +441,20 @@ static func _draw_pulse_arrows(canvas: CanvasItem, skin: EWDioramaSkin, frame: E
 			var fp: Vector2i = ev.get("from", Vector2i(-1, -1))
 			var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
 			if st.in_bounds(fp) and st.in_bounds(tp):
-				var col := Color(1.0, 0.44, 0.14, 0.95) if et == "FIRE_SPREAD" else (
-					Color(0.20, 0.72, 0.98, 0.95) if et == "FLOW" else Color(0.45, 0.92, 0.82, 0.95)
+				var col := Color(0.96, 0.44, 0.14, 0.90) if et == "FIRE_SPREAD" else (
+					Color(0.18, 0.72, 0.96, 0.90) if et == "FLOW" else Color(0.42, 0.88, 0.78, 0.88)
 				)
-				_draw_arrow(canvas, _proj_tile(skin, st, fp, 0.32), _proj_tile(skin, st, tp, 0.32), col, 3.0)
+				_draw_curved_arc(canvas, _proj_tile(skin, st, fp, 0.26), _proj_tile(skin, st, tp, 0.26), col, 2.2, 18.0, true)
 		elif et == "PHASE_SHIFT":
 			var p: Vector2i = ev.get("pos", Vector2i(-1, -1))
 			if st.in_bounds(p):
-				_draw_pill(canvas, _proj_tile(skin, st, p, 0.35), "脈搏相變", Color(0.14, 0.48, 0.68, 0.90), Color(0.70, 0.96, 1.0), Color.WHITE, font, 10)
+				_draw_chamfer_badge(
+					canvas, _proj_tile(skin, st, p, 0.32), "相變",
+					Color(0.10, 0.34, 0.48, 0.90), Color(0.66, 0.92, 0.98), Color(0.94, 0.99, 1.0), font, 9, Vector2(5.0, 2.0), placed_rects
+				)
 
 
-static func _draw_live_preview_deltas(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font) -> void:
+static func _draw_live_preview_deltas(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font, placed_rects: Array[Rect2]) -> void:
 	var st := frame.state
 	var pst := frame.preview_state
 	for raw_id in st.bodies.keys():
@@ -278,16 +463,22 @@ static func _draw_live_preview_deltas(canvas: CanvasItem, skin: EWDioramaSkin, f
 		if ob == null or ob.hp <= 0:
 			continue
 		var pb: EWState.BodyEntity = pst.bodies.get(bid, null) as EWState.BodyEntity
-		var o_px := _proj_tile(skin, st, ob.pos, 0.85)
+		var o_px := _proj_tile(skin, st, ob.pos, 0.95)
 		if pb == null or pb.hp <= 0:
-			_draw_pill(canvas, o_px + Vector2(0, -18), "💀 擊殺!", Color(0.84, 0.14, 0.28, 0.96), Color(1.0, 0.88, 0.40), Color.WHITE, font, 11)
+			_draw_chamfer_badge(
+				canvas, o_px + Vector2(0, -18), "💀 擊殺",
+				Color(0.24, 0.08, 0.10, 0.94), Color(0.98, 0.82, 0.34), Color(1.0, 0.92, 0.78), font, 10, Vector2(6.0, 2.5), placed_rects
+			)
 		else:
 			if pb.pos != ob.pos and st.in_bounds(pb.pos):
-				_draw_arrow(canvas, _proj_tile(skin, st, ob.pos, 0.48), _proj_tile(skin, pst, pb.pos, 0.48), Color(1.0, 0.86, 0.28, 0.95), 3.2)
+				_draw_curved_arc(
+					canvas, _proj_tile(skin, st, ob.pos, 0.44), _proj_tile(skin, pst, pb.pos, 0.44),
+					Color(0.98, 0.82, 0.26, 0.92), 2.4, 24.0, true
+				)
 			var d_hp := ob.hp - pb.hp
 			var bits: PackedStringArray = []
 			if d_hp > 0:
-				bits.append("-%d HP" % d_hp)
+				bits.append("-%d" % d_hp)
 			if pb.frozen and not ob.frozen:
 				bits.append("❄凍")
 			if pb.stunned and not ob.stunned:
@@ -295,44 +486,47 @@ static func _draw_live_preview_deltas(canvas: CanvasItem, skin: EWDioramaSkin, f
 			if pb.rooted and not ob.rooted:
 				bits.append("定身")
 			if not bits.is_empty():
-				var t_px := _proj_tile(skin, pst, pb.pos, 1.15)
-				_draw_pill(canvas, t_px + Vector2(0, -14), " ".join(bits), Color(0.16, 0.20, 0.30, 0.94), Color(1.0, 0.86, 0.34), Color(1.0, 0.94, 0.56), font, 11)
+				var t_px := _proj_tile(skin, pst, pb.pos, 1.25)
+				_draw_chamfer_badge(
+					canvas, t_px + Vector2(0, -12), " ".join(bits),
+					Color(0.11, 0.15, 0.24, 0.92), Color(0.96, 0.82, 0.34), Color(1.0, 0.94, 0.62), font, 10, Vector2(6.0, 2.5), placed_rects
+				)
 
 
-static func _draw_cursor_tools(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font) -> void:
+static func _draw_cursor_tools(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font, placed_rects: Array[Rect2]) -> void:
 	var st := frame.state
 	if frame.sandbox_edit_mode and frame.sandbox_brush_label != "" and st.in_bounds(frame.hovered_tile):
 		var px := _proj_tile(skin, st, frame.hovered_tile, 0.45)
-		_draw_pill(
+		_draw_chamfer_badge(
 			canvas, px + Vector2(0, -24), "✎ " + frame.sandbox_brush_label,
-			Color(0.10, 0.24, 0.34, 0.94), Color(0.45, 0.94, 1.0), Color(0.88, 0.99, 1.0), font, 10
+			Color(0.08, 0.20, 0.30, 0.92), Color(0.45, 0.90, 0.98), Color(0.90, 0.99, 1.0), font, 10, Vector2(6.0, 2.5), placed_rects
 		)
 
 	if frame.drag_origin != Vector2i(-1, -1) and frame.drag_aimed_dir != EWTypes.Dir.NONE:
 		var dest := frame.drag_origin + EWTypes.dir_vec(frame.drag_aimed_dir)
-		var p0 := _proj_tile(skin, st, frame.drag_origin, 0.45)
-		var o_y := EWDioramaTerrainBuilder.tile_top_y(st.cell_at(frame.drag_origin)) + 0.45
+		var p0 := _proj_tile(skin, st, frame.drag_origin, 0.42)
+		var o_y := EWDioramaTerrainBuilder.tile_top_y(st.cell_at(frame.drag_origin)) + 0.42
 		var p1 := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(dest, o_y))
-		_draw_arrow(canvas, p0, p1, Color(1.0, 0.88, 0.26, 0.98), 4.0)
+		_draw_curved_arc(canvas, p0, p1, Color(1.0, 0.86, 0.26, 0.96), 3.0, 14.0, true)
 
 
-static func _draw_tutorial_guides(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font) -> void:
+static func _draw_tutorial_guides(canvas: CanvasItem, skin: EWDioramaSkin, frame: EWPresentationFrame, font: Font, placed_rects: Array[Rect2]) -> void:
 	var st := frame.state
 	var pulse := 0.55 + 0.45 * sin(frame.anim_time * 6.0)
 	for fp: Vector2i in frame.tutorial_focus_tiles:
 		if not st.in_bounds(fp):
 			continue
 		var px := _proj_tile(skin, st, fp, 0.25)
-		canvas.draw_arc(px, 24.0 + pulse * 6.0, 0.0, TAU, 28, Color(1.0, 0.84, 0.24, 0.95), 3.0)
+		canvas.draw_arc(px, 22.0 + pulse * 5.0, 0.0, TAU, 28, Color(0.98, 0.82, 0.24, 0.92), 2.5)
 		if frame.tutorial_focus_label != "":
-			_draw_pill(
-				canvas, px + Vector2(0, -34), frame.tutorial_focus_label,
-				Color(0.98, 0.94, 0.82, 0.96), Color(0.86, 0.62, 0.12), Color(0.24, 0.16, 0.04), font, 11
+			_draw_chamfer_badge(
+				canvas, px + Vector2(0, -32), frame.tutorial_focus_label,
+				Color(0.98, 0.94, 0.84, 0.95), Color(0.84, 0.60, 0.14), Color(0.22, 0.14, 0.03), font, 10, Vector2(6.0, 2.5), placed_rects
 			)
 	if st.in_bounds(frame.tutorial_arrow_from) and st.in_bounds(frame.tutorial_arrow_to):
 		var a0 := _proj_tile(skin, st, frame.tutorial_arrow_from, 0.45)
 		var a1 := _proj_tile(skin, st, frame.tutorial_arrow_to, 0.45)
-		_draw_arrow(canvas, a0, a1, Color(1.0, 0.86, 0.26, 0.95), 4.0)
+		_draw_curved_arc(canvas, a0, a1, Color(1.0, 0.86, 0.26, 0.94), 3.2, 26.0, true)
 
 
 static func _draw_projected_floaters(canvas: CanvasItem, skin: EWDioramaSkin, st: EWState, fx: EWBoardFX, font: Font) -> void:
@@ -350,13 +544,13 @@ static func _draw_projected_floaters(canvas: CanvasItem, skin: EWDioramaSkin, st
 		var base_px: Vector2
 		if st.in_bounds(coord):
 			var slot := int(fl.get("slot", 0))
-			var rise := (1.0 - k) * 34.0 + float(slot) * 20.0
-			base_px = _proj_tile(skin, st, coord, 1.15) - Vector2(0.0, rise)
+			var rise := (1.0 - k) * 34.0 + float(slot) * 18.0
+			base_px = _proj_tile(skin, st, coord, 1.25) - Vector2(0.0, rise)
 		else:
 			base_px = fl["pos_px"] as Vector2
-		_draw_pill(
+		_draw_chamfer_badge(
 			canvas, base_px, txt,
-			Color(0.12, 0.15, 0.22, alpha * 0.88),
-			Color(col.r, col.g, col.b, alpha * 0.9),
-			col, font, 12
+			Color(0.10, 0.13, 0.20, alpha * 0.86),
+			Color(col.r, col.g, col.b, alpha * 0.88),
+			col, font, 11, Vector2(6.0, 2.5)
 		)
