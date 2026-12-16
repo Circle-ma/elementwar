@@ -74,7 +74,7 @@ func _run_all() -> void:
 	ew_set.anim_speed = 3.5
 	ew_set.screen_shake = false
 	ew_set.stretch_aspect = "keep"
-	main.call("_on_settings_changed")
+	main.call("on_settings_changed")
 	_assert(not (main.get("board_view") as BoardView).shake_enabled, "Settings: Screen shake toggle propagates to BoardView")
 	_assert(ew_set.get_beat_delay_sec() < 0.25, "Settings: Animation speed scales beat delay")
 	ew_set.reset_defaults()
@@ -83,10 +83,10 @@ func _run_all() -> void:
 	_assert(not ew_set.is_modal_visible(), "Settings: Modal closes cleanly")
 
 	# 1. Hover Preview Test
-	main.call("_set_mode", "SKILL", "ARC_LANCE")
+	main.call("set_mode", "SKILL", "ARC_LANCE")
 	var bv: BoardView = main.get("board_view") as BoardView
 	bv.hovered_tile = Vector2i(2, 4)
-	main.call("_on_tile_hovered", Vector2i(2, 4))
+	main.call("on_tile_hovered", Vector2i(2, 4))
 	_assert(not bv.preview_result.is_empty() and bool(bv.preview_result.get("valid", false)), "UI: Live hover preview computes valid result")
 
 	# 2. Pulse Preview Toggle [P]
@@ -98,10 +98,10 @@ func _run_all() -> void:
 
 	# 3. Execute Skill + Undo (Note: in v5, Hound at (3,3) is live-charged so ARC_LANCE on (2,4) triggers Reverse-Arc Overload!)
 	var h_hp0: int = main.state.bodies["e_hound"].hp
-	main.call("_on_tile_clicked", Vector2i(2, 4), MOUSE_BUTTON_LEFT)
+	main.call("on_tile_clicked", Vector2i(2, 4), MOUSE_BUTTON_LEFT)
 	_assert(main.state.bodies["hero_kael"].acted_this_turn and main.state.bodies["e_hound"].hp < h_hp0,
 		"UI: Click committed ARC_LANCE & triggered Reverse-Arc Overload on charging Hound")
-	main.call("_on_undo")
+	main.call("on_undo")
 	_assert(not main.state.bodies["hero_kael"].acted_this_turn and main.state.bodies["e_hound"].hp == h_hp0,
 		"UI: [Z] Undo cleanly reverted board state")
 
@@ -111,37 +111,37 @@ func _run_all() -> void:
 	_assert(main.campaign.active and main.state.sequence_rank == 9, "Expedition: Started Stage 1 at Sequence 9")
 	main.state.sequence_rank = 6
 	main.state.flux = 2
-	main.call("_set_mode", "OVERWATCH")
+	main.call("set_mode", "OVERWATCH")
 	_assert(not bv.valid_targets.is_empty(), "UI: Sequence 7 Overwatch highlights valid trap tiles")
-	main.call("_on_tile_clicked", bv.valid_targets[0], MOUSE_BUTTON_LEFT)
+	main.call("on_tile_clicked", bv.valid_targets[0], MOUSE_BUTTON_LEFT)
 	_assert(not main.state.overwatch_traps.is_empty(), "UI: Click placed Overwatch trap")
 
-	main.call("_set_mode", "REWRITE_LAW")
+	main.call("set_mode", "REWRITE_LAW")
 	_assert(not bv.valid_targets.is_empty(), "UI: Sequence 6 Law Rewrite highlights valid targets")
 	main.state.bodies["hero_kael"].relic_ids.append_array(["CONTRA_CHIME", "LIGHTNING_PLATE", "CINDER_WICK"])
-	main.call("_refresh_ui")
+	main.call("refresh_ui")
 	await process_frame
 	_assert_layout_fits(main, "seq6_3relics_chime", float(vw), float(vh))
-	main.call("_on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
+	main.call("on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
 	_assert(main.state.law_rewrite_used, "UI: Law Rewrite executed cleanly")
 
 	# Verify dynamic direction UX: un-empowered RIME_SNAP hides drag-aim; empowered VITRIOL_VIAL enables it!
 	main.state.bodies["hero_vela"].acted_this_turn = false
 	main.state.flux = 2
 	main.selected_hero_id = "hero_vela"
-	main.call("_set_mode", "SKILL", "RIME_SNAP")
+	main.call("set_mode", "SKILL", "RIME_SNAP")
 	_assert(not bv.drag_aim_enabled, "UI: Un-empowered 1-tile RIME_SNAP disables fake Drag-to-Aim")
-	main.call("_set_mode", "SKILL", "VITRIOL_VIAL")
+	main.call("set_mode", "SKILL", "VITRIOL_VIAL")
 	main.set("empower_on", true)
 	main.board_view.drag_aim_enabled = EWQueries.skill_needs_dir("VITRIOL_VIAL", true)
 	_assert(bv.drag_aim_enabled, "UI: Empowered VITRIOL_VIAL enables directional splash Drag-to-Aim")
 	main.set("empower_on", false)
 
 	# Test Drag-to-Aim signal flow + hover SURFACE preview on 1-Flux Quick Catalyst Water Flask
-	main.call("_set_mode", "SKILL", "WATER_FLASK")
+	main.call("set_mode", "SKILL", "WATER_FLASK")
 	_assert(bv.drag_aim_enabled, "UI: Drag-to-Aim enabled for directional skill")
 	bv.hovered_tile = Vector2i(2, 5)
-	main.call("_on_tile_hovered", Vector2i(2, 5))
+	main.call("on_tile_hovered", Vector2i(2, 5))
 	var has_wf_surface := false
 	for ev: Dictionary in bv.preview_result.get("events", []):
 		if String(ev.get("type", "")) == "SURFACE":
@@ -160,26 +160,26 @@ func _run_all() -> void:
 	# Test End Turn Button Hover Preview (Combined Beat 3 + Beat 4)
 	main.set("end_turn_hovered", true)
 	bv.hovered_tile = Vector2i(-1, -1)
-	main.call("_update_hover_preview")
+	main.call("update_hover_preview")
 	await process_frame
 	_assert(main.lbl_preview_info.text.contains("結束回合預演") and not bv.preview_result.is_empty(),
 		"UI: Hovering End Turn previews Beat 3 World Pulse + Beat 4 Enemy Exec")
 	_assert_layout_fits(main, "end_turn_preview", float(vw), float(vh))
 	main.set("end_turn_hovered", false)
-	main.call("_update_hover_preview")
+	main.call("update_hover_preview")
 
 	# Simulate Stage 1 Victory -> Relic Draft Modal -> Stage 2 (verify relic ACTUALLY equipped!)
 	main.state.game_status = "VICTORY"
-	main.call("_refresh_ui")
+	main.call("refresh_ui")
 	await process_frame
 	var camp_ov: PanelContainer = main.get("campaign_overlay") as PanelContainer
-	_assert(camp_ov.visible and bool(main.call("_has_blocking_modal")),
+	_assert(camp_ov.visible and bool(main.call("has_blocking_modal")),
 		"Expedition: Inter-stage Relic Draft modal opened & blocks background hotkeys")
 	var lbl_cs: Label = main.get("lbl_camp_sub") as Label
 	_assert(lbl_cs.text.contains("下關情報") and lbl_cs.text.contains("燥熱"),
 		"Expedition: Relic Draft previews next stage biome & objective intel")
 	var drafted_id: String = String(main.get("selected_draft_relic"))
-	main.call("_on_confirm_campaign_draft")
+	main.call("confirm_campaign_draft")
 	await process_frame
 	_assert(main.state.scenario_id == "oil_bridge_ambush" and main.state.sequence_rank == 8,
 		"Expedition: Advanced to Stage 2 oil_bridge_ambush at Sequence 8")
@@ -189,9 +189,9 @@ func _run_all() -> void:
 	# Simulate Stage 2 Victory -> Rest & Reforge -> Stage 3 (+3 HP & +1 Starting Flux!)
 	main.state.bodies["hero_sol"].hp = 2
 	main.state.game_status = "VICTORY"
-	main.call("_refresh_ui")
+	main.call("refresh_ui")
 	await process_frame
-	main.call("_on_campaign_rest")
+	main.call("rest_campaign_stage")
 	await process_frame
 	_assert(main.state.scenario_id == "gale_altar" and main.state.bodies["hero_sol"].hp == 5 and main.state.flux == 3,
 		"Expedition: Rest & Reforge healed Sol (2->5) & boosted Stage 3 Starting Flux to 3!")
@@ -234,17 +234,17 @@ func _run_all() -> void:
 	await process_frame
 	_assert(bool(main.get("tutorial_active")) and tut_ui.coach_panel.visible, "Tutorial UI: Lesson 1 coach panel active")
 	_assert(bv.tutorial_focus_tiles.has(Vector2i(2, 2)), "Tutorial UI: Board spotlight beacons focus (2,2)")
-	main.call("_set_mode", "MOVE")
-	main.call("_on_tile_clicked", Vector2i(2, 2), MOUSE_BUTTON_LEFT)
+	main.call("set_mode", "MOVE")
+	main.call("on_tile_clicked", Vector2i(2, 2), MOUSE_BUTTON_LEFT)
 	_assert(int(main.get("tutorial_step_idx")) == 1 and bv.tutorial_focus_tiles.has(Vector2i(3, 2)),
 		"Tutorial UI: Step advanced to 2 and spotlight moved to (3,2)")
-	main.call("_set_mode", "SKILL", "SHOVE")
-	main.call("_on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
+	main.call("set_mode", "SKILL", "SHOVE")
+	main.call("on_tile_clicked", Vector2i(3, 2), MOUSE_BUTTON_LEFT)
 	main.selected_hero_id = "hero_sol"
-	main.call("_set_mode", "MOVE")
-	main.call("_on_tile_clicked", Vector2i(1, 1), MOUSE_BUTTON_LEFT)
-	main.call("_set_mode", "SKILL", "SHOVE")
-	main.call("_on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
+	main.call("set_mode", "MOVE")
+	main.call("on_tile_clicked", Vector2i(1, 1), MOUSE_BUTTON_LEFT)
+	main.call("set_mode", "SKILL", "SHOVE")
+	main.call("on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
 	await process_frame
 	_assert(tut_ui.is_complete_visible(), "Tutorial UI: Lesson 1 completion modal displayed!")
 	tut_ui.hide_complete()
@@ -256,42 +256,42 @@ func _run_all() -> void:
 	_assert_layout_fits(main, "tutorial_06", float(vw), float(vh))
 	_assert(int(main.get("tutorial_step_idx")) == 0 and bv.tutorial_focus_tiles.has(Vector2i(2, 1)),
 		"Tutorial 6 UI: Step 0 spotlights wall (2,1)")
-	main.call("_set_mode", "REWRITE_LAW")
-	main.call("_on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
+	main.call("set_mode", "REWRITE_LAW")
+	main.call("on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
 	_assert(int(main.get("tutorial_step_idx")) == 1, "Tutorial 6 UI: Advanced to Empower Arc step")
-	main.call("_set_mode", "SKILL", "ARC_LANCE")
+	main.call("set_mode", "SKILL", "ARC_LANCE")
 	main.set("empower_on", true)
-	main.call("_on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
+	main.call("on_tile_clicked", Vector2i(2, 1), MOUSE_BUTTON_LEFT)
 	_assert(int(main.get("tutorial_step_idx")) == 2 and not main.state.bodies.has("e_hound"),
 		"Tutorial 6 UI: Empowered Arc pierced conductive wall and killed hound")
 	main.selected_hero_id = "hero_vela"
-	main.call("_set_mode", "OVERWATCH")
-	main.call("_on_tile_clicked", Vector2i(2, 3), MOUSE_BUTTON_LEFT)
-	main.call("_set_mode", "FLUX_SHIFT")
-	main.call("_on_tile_clicked", Vector2i(1, 4), MOUSE_BUTTON_LEFT)
+	main.call("set_mode", "OVERWATCH")
+	main.call("on_tile_clicked", Vector2i(2, 3), MOUSE_BUTTON_LEFT)
+	main.call("set_mode", "FLUX_SHIFT")
+	main.call("on_tile_clicked", Vector2i(1, 4), MOUSE_BUTTON_LEFT)
 	_assert(int(main.get("tutorial_step_idx")) == 4, "Tutorial 6 UI: Advanced to End-Turn watch step")
-	main.call("_on_end_turn")
+	main.call("on_end_turn")
 	await create_timer(1.3).timeout
 	_assert(tut_ui.is_complete_visible() and main.state.bodies["hero_vela"].hp == main.state.bodies["hero_vela"].max_hp,
 		"Tutorial 6 UI: Overwatch halted charging knight & Graduation modal appeared!")
 	tut_ui.hide_complete()
 
 	# 7. Scenario Switch, Puzzle Hidden Hint & Epoch Guard
-	main.call("_exit_tutorial_mode")
-	main.call("_load_scenario", 4) # puzzle_thunder_ice
+	main.call("exit_tutorial_mode")
+	main.call("load_scenario", 4) # puzzle_thunder_ice
 	await process_frame
 	_assert(main.btn_hint_toggle.visible and not main.lbl_hint.visible,
 		"UI: Puzzle hides spoiler solution hint behind toggle button by default")
 	var prev_epoch: int = int(main.get("session_epoch"))
-	main.call("_on_end_turn")
+	main.call("on_end_turn")
 	await create_timer(0.1).timeout
-	main.call("_load_scenario", 0)
+	main.call("load_scenario", 0)
 	await create_timer(1.2).timeout
 	_assert(int(main.get("session_epoch")) > prev_epoch and not bool(main.get("is_animating")),
 		"UI: Mid-turn switch cleanly cancelled stale Beat 3/4 await coroutine")
 
 	# 7b. Shift-Empower Guard on Catalyst & Undo Transient FX Cleanup
-	main.call("_set_mode", "SKILL", "WATER_FLASK")
+	main.call("set_mode", "SKILL", "WATER_FLASK")
 	var ev_shift := InputEventKey.new()
 	ev_shift.keycode = KEY_SHIFT
 	ev_shift.pressed = true
@@ -299,28 +299,28 @@ func _run_all() -> void:
 	_assert(not bool(main.get("empower_on")),
 		"UI: Pressing Shift while aiming non-empowerable catalyst leaves empower_on false")
 	main.selected_hero_id = "hero_kael"
-	main.call("_set_mode", "MOVE")
+	main.call("set_mode", "MOVE")
 	var k_reach: Array = EWQueries.get_reachable_tiles(main.state, "hero_kael").keys()
-	main.call("_on_tile_clicked", k_reach[0], MOUSE_BUTTON_LEFT)
+	main.call("on_tile_clicked", k_reach[0], MOUSE_BUTTON_LEFT)
 	bv.spawn_event_fx([{"type": "OVERLOAD", "pos": k_reach[0]}])
 	_assert(not bv.fx_rings.is_empty(), "UI: Overload event populated transient fx_rings")
-	main.call("_on_undo")
+	main.call("on_undo")
 	_assert(bv.fx_rings.is_empty() and bv.floaters.is_empty(), "UI: Undo clears transient BoardView FX arrays")
 
 	# 7b2. Frictionless Controls: Smart direct-click move in IDLE + Right-click ALWAYS cancels + Tab rotates direction
-	main.call("_set_mode", "SKILL", "WATER_FLASK")
+	main.call("set_mode", "SKILL", "WATER_FLASK")
 	var d_before: int = int(main.get("chosen_dir"))
-	main.call("_on_aim_cycle_requested", 1)
+	main.call("on_aim_cycle_requested", 1)
 	_assert(int(main.get("chosen_dir")) != d_before, "UI: Mouse-wheel/Tab cycles directional aim")
-	main.call("_on_tile_clicked", Vector2i(2, 5), MOUSE_BUTTON_RIGHT)
+	main.call("on_tile_clicked", Vector2i(2, 5), MOUSE_BUTTON_RIGHT)
 	_assert(String(main.get("active_mode")) == "IDLE", "UI: Right-click always cancels back to IDLE even on directional skill")
 	main.selected_hero_id = "hero_kael"
-	main.call("_set_mode", "IDLE")
+	main.call("set_mode", "IDLE")
 	var smart_keys: Array = bv.smart_reachable_tiles.keys()
 	_assert(not smart_keys.is_empty(), "UI: IDLE mode exposes subtle smart_reachable_tiles for direct-click move")
-	main.call("_on_tile_clicked", smart_keys[0], MOUSE_BUTTON_LEFT)
+	main.call("on_tile_clicked", smart_keys[0], MOUSE_BUTTON_LEFT)
 	_assert(main.state.bodies["hero_kael"].moved_this_turn, "UI: Direct-click in IDLE moved hero without pressing [M]")
-	main.call("_on_undo")
+	main.call("on_undo")
 
 	# 7c. Team-Wide [L] Law Rewrite works from any living hero & Expedition Defeat offers Restart Expedition!
 	main.call("start_expedition")
@@ -328,17 +328,17 @@ func _run_all() -> void:
 	main.state.sequence_rank = 6
 	main.state.flux = 2
 	main.selected_hero_id = "hero_vela" # Vela at (1,6); wall (5,5) is 5 tiles from Vela, 3 tiles from Sol (3,6)!
-	main.call("_set_mode", "REWRITE_LAW")
+	main.call("set_mode", "REWRITE_LAW")
 	_assert(bv.valid_targets.has(Vector2i(5, 5)),
 		"UI: Team-wide [L] Law Rewrite highlights wall (5,5) within 4 tiles of Sol even while Vela is selected!")
 	main.state.game_status = "DEFEAT"
 	main.state.status_reason = "測試戰敗"
-	main.call("_refresh_ui")
+	main.call("refresh_ui")
 	await process_frame
 	var sec_btn: Button = main.get("btn_result_secondary") as Button
 	_assert(sec_btn != null and sec_btn.text.contains("重新開始遠征"),
 		"UI: Expedition Defeat modal offers Restart Expedition button cleanly")
-	main.call("_load_scenario", 0)
+	main.call("load_scenario", 0)
 	await process_frame
 
 	# 8. Compact Viewport / High UI-Scale Responsive Check (1280x720 effective viewport)
@@ -389,7 +389,7 @@ func _run_all() -> void:
 	# 11. Locale Switching, Compact 1280x720 EN + ContinueRun Layout, Auto-Save/Resume & Replay Parity
 	ew_set.locale = "en"
 	main.btn_continue_run.visible = true
-	main.call("_on_settings_changed")
+	main.call("on_settings_changed")
 	main.btn_continue_run.visible = true
 	await process_frame
 	_assert(EWLocale.current_locale == "en" and main.btn_end_turn.text.contains("End Turn"),
@@ -404,14 +404,14 @@ func _run_all() -> void:
 	var smoke_rep := "user://_ui_smoke_replay.json"
 	main.call("start_expedition")
 	await process_frame
-	main.call("_commit_command", {"type": "MOVE", "body_id": "hero_kael", "target": Vector2i(2, 4)})
+	main.call("commit_command", {"type": "MOVE", "body_id": "hero_kael", "target": Vector2i(2, 4)})
 	await process_frame
 	var saved_hash_hex: String = main.state.compute_hash_hex()
 	var sv_ok: Dictionary = main.app_flow.auto_save_expedition(main.campaign, main.state, smoke_save, true)
 	var rep_ok: Dictionary = main.call("export_current_replay", smoke_rep)
 	_assert(bool(sv_ok.get("ok", false)) and bool(rep_ok.get("ok", false)),
 		"RunFlowUI: Expedition auto-save and replay export succeed")
-	main.call("_load_scenario", 4)
+	main.call("load_scenario", 4)
 	await process_frame
 	var resumed: bool = bool(main.call("resume_expedition", smoke_save, true))
 	_assert(resumed and main.campaign.active and main.state.compute_hash_hex() == saved_hash_hex,
@@ -438,7 +438,7 @@ func _run_all() -> void:
 		_assert(sh != null, "Diorama: Shader loads cleanly (%s)" % sp_path)
 
 	ew_set.board_skin = "diorama_3d"
-	main.call("_on_settings_changed")
+	main.call("on_settings_changed")
 	await process_frame
 	var h_pre_dio: int = main.state.compute_hash()
 	_assert(
@@ -508,14 +508,14 @@ func _run_all() -> void:
 	if dio_skin != null:
 		var safe_before_hover: Rect2 = bv.safe_rect
 		bv.hovered_tile = Vector2i(3, 3)
-		main.call("_on_tile_hovered", Vector2i(3, 3))
+		main.call("on_tile_hovered", Vector2i(3, 3))
 		await process_frame
 		_assert(
 			bv.safe_rect == safe_before_hover,
 			"NextGenCamera: Hovering tile & blooming RightSidebar NEVER shifts BoardView.safe_rect"
 		)
 		bv.hovered_tile = Vector2i(-1, -1)
-		main.call("_on_tile_hovered", Vector2i(-1, -1))
+		main.call("on_tile_hovered", Vector2i(-1, -1))
 		dio_skin.set_camera_orbit(18.0, 0.88)
 		dio_skin.adjust_camera_pitch(6.0)
 		dio_skin.pan_camera_screen(Vector2(24.0, -12.0))
@@ -606,7 +606,7 @@ func _run_all() -> void:
 	main.call("start_expedition")
 	await process_frame
 	main.state.game_status = "VICTORY"
-	main.call("_refresh_ui")
+	main.call("refresh_ui")
 	await process_frame
 	var draft_ui: CampaignDraftUI = main.get("campaign_draft_ui") as CampaignDraftUI
 	_assert(

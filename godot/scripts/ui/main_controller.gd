@@ -1,3 +1,4 @@
+class_name MainController
 extends Control
 
 ## ELEMENT WARS v5 - Main Tactical Game Controller
@@ -171,12 +172,20 @@ func _ready() -> void:
 	_build_ui()
 	resized.connect(func() -> void: EWMainHUD.sync_bottom_dock_width(self))
 	settings.build_modal(self)
-	settings.settings_changed.connect(_on_settings_changed)
-	_on_settings_changed()
+	settings.settings_changed.connect(on_settings_changed)
+	on_settings_changed()
 	_disable_plain_button_focus(self)
-	_load_scenario(0)
+	load_scenario(0)
 	app_flow.set_screen(EWAppFlow.Screen.WELCOME)
 	tutorial_ui.show_welcome()
+
+
+func is_syncing_chrome() -> bool:
+	return _syncing_chrome
+
+
+func lock_manual_dir(locked: bool) -> void:
+	_manual_dir_locked = locked
 
 
 func _setup_theme() -> void:
@@ -185,7 +194,7 @@ func _setup_theme() -> void:
 	theme = EWTheme.build_theme(ui_font, init_mode)
 
 
-func _on_settings_changed() -> void:
+func on_settings_changed() -> void:
 	settings.apply_to_runtime(self, audio, board_view)
 	_apply_skin_setting(settings.board_skin)
 	_syncing_chrome = true
@@ -195,7 +204,7 @@ func _on_settings_changed() -> void:
 	_apply_locale_chrome()
 	_syncing_chrome = false
 	if state != null:
-		_refresh_ui()
+		refresh_ui()
 
 
 func _apply_skin_setting(skin_id: String) -> void:
@@ -213,24 +222,18 @@ func _apply_skin_setting(skin_id: String) -> void:
 	if _active_skin_id == target and board_view.skin != null and board_view.skin.get_skin_id() == target:
 		return
 	_active_skin_id = target
-	if target == "diorama_3d":
-		visual_pack = EWVisualPack.create_papercraft()
-		board_view.set_visual_pack(visual_pack)
-		board_view.set_skin(diorama_skin)
-	else:
-		visual_pack = EWVisualPack.create_schematic()
-		board_view.set_visual_pack(visual_pack)
-		board_view.set_skin(schematic_skin)
+	visual_pack = EWVisualPack.create_papercraft() if target == "diorama_3d" else EWVisualPack.create_schematic()
+	board_view.set_visual_pack(visual_pack)
+	board_view.set_skin(diorama_skin if target == "diorama_3d" else schematic_skin)
 	if _board_holder_ref != null:
-		_sync_board_safe_rect(_board_holder_ref)
+		sync_board_safe_rect(_board_holder_ref)
 
 
-func _sync_board_safe_rect(holder: Control) -> void:
+func sync_board_safe_rect(holder: Control) -> void:
 	_board_holder_ref = holder
 	if board_view != null and holder != null and is_instance_valid(holder):
 		var local_pos := holder.global_position - board_view.global_position
 		var r := Rect2(local_pos, holder.size)
-		# Keep a rock-steady balanced safe rect independent of transient right inspector popups!
 		if _active_skin_id == "diorama_3d" and not sandbox_open and board_view.size.x > 600.0:
 			var pad_l := minf(16.0, board_view.size.x * 0.012)
 			var right_guard := minf(98.0, board_view.size.x * 0.062)
@@ -242,27 +245,21 @@ func _sync_board_safe_rect(holder: Control) -> void:
 func toggle_visual_skin() -> void:
 	settings.board_skin = "schematic_2d" if settings.board_skin == "diorama_3d" else "diorama_3d"
 	settings.save_to_disk()
-	_on_settings_changed()
+	on_settings_changed()
 
 
 func _apply_locale_chrome() -> void:
-	if btn_tutorial != null:
-		btn_tutorial.text = EWLocale.t("btn_tutorial")
-	if btn_expedition != null:
-		btn_expedition.text = EWLocale.t("btn_expedition")
-	if btn_continue_run != null:
-		btn_continue_run.text = EWLocale.t("btn_continue_run")
-		btn_continue_run.visible = EWStorage.has_active_run()
-	if btn_pulse_preview != null:
-		btn_pulse_preview.text = EWLocale.t("btn_pulse_preview")
-	if btn_codex != null:
-		btn_codex.text = EWLocale.t("btn_codex")
-	if btn_undo != null:
-		btn_undo.text = EWLocale.t("btn_undo")
-	if btn_reset_turn != null:
-		btn_reset_turn.text = EWLocale.t("btn_reset_turn")
-	if btn_end_turn != null:
-		btn_end_turn.text = EWLocale.t("btn_end_turn")
+	var btn_keys: Array[Array] = [
+		[btn_tutorial, "btn_tutorial"], [btn_expedition, "btn_expedition"],
+		[btn_continue_run, "btn_continue_run"], [btn_pulse_preview, "btn_pulse_preview"],
+		[btn_codex, "btn_codex"], [btn_undo, "btn_undo"],
+		[btn_reset_turn, "btn_reset_turn"], [btn_end_turn, "btn_end_turn"],
+	]
+	for pair in btn_keys:
+		var b: Button = pair[0] as Button
+		if b != null:
+			b.text = EWLocale.t(String(pair[1]))
+	_sync_continue_run_btn()
 
 
 func _set_result_visible(vis: bool) -> void:
@@ -289,7 +286,7 @@ func set_visual_pack(new_pack: EWVisualPack) -> void:
 	if board_view != null:
 		board_view.set_visual_pack(visual_pack)
 	if state != null:
-		_refresh_action_bar()
+		refresh_action_bar()
 
 
 func set_board_skin(new_skin: EWBoardSkin) -> void:
@@ -303,14 +300,14 @@ func get_agent_ui_snapshot() -> Dictionary:
 
 
 func load_level_for_agent(level: String, config_json: String = "{}") -> bool:
-	_exit_tutorial_mode()
+	exit_tutorial_mode()
 	tutorial_ui.hide_welcome()
 	campaign.active = false
 	var loaded := EWAgentTools.load_level(level, config_json)
 	if not bool(loaded.get("ok", false)):
 		return false
 	var new_st: EWState = loaded["state"] as EWState
-	_apply_loaded_state(new_st)
+	apply_loaded_state(new_st)
 	for i in range(scenario_entries.size()):
 		var ent: Dictionary = scenario_entries[i]
 		if String(ent.get("id", "")) == new_st.scenario_id or String(ent.get("path", "")).ends_with(new_st.scenario_id + ".json"):
@@ -325,11 +322,11 @@ func _wire_tutorial_ui(coach_slot: VBoxContainer) -> void:
 	tutorial_ui.start_lesson_requested.connect(start_tutorial_lesson)
 	tutorial_ui.start_expedition_requested.connect(start_expedition)
 	tutorial_ui.open_puzzles_requested.connect(func() -> void:
-		_exit_tutorial_mode()
+		exit_tutorial_mode()
 		campaign.active = false
 		if scenario_entries.size() > 4:
 			scenario_opt.select(4)
-			_load_scenario(4)
+			load_scenario(4)
 	)
 	tutorial_ui.restart_lesson_requested.connect(func() -> void:
 		if tutorial_lesson_id != "":
@@ -340,28 +337,43 @@ func _wire_tutorial_ui(coach_slot: VBoxContainer) -> void:
 		if nxt != "":
 			start_tutorial_lesson(nxt)
 		else:
-			_exit_tutorial_mode()
+			exit_tutorial_mode()
 			start_expedition()
 	)
 	tutorial_ui.exit_tutorial_requested.connect(func() -> void:
-		_exit_tutorial_mode()
-		_load_scenario(current_scenario_idx)
+		exit_tutorial_mode()
+		load_scenario(current_scenario_idx)
 	)
 	tutorial_ui.freeplay_requested.connect(func() -> void:
-		_exit_tutorial_mode()
-		_refresh_ui()
+		exit_tutorial_mode()
+		refresh_ui()
 	)
 
 
 func start_expedition() -> void:
-	_exit_tutorial_mode()
+	exit_tutorial_mode()
 	tutorial_ui.hide_welcome()
 	var st := campaign.start_new(EWStorage.next_campaign_run_counter())
 	scenario_opt.select(0)
-	_apply_loaded_state(st)
+	apply_loaded_state(st)
 	app_flow.auto_save_expedition(campaign, state)
 	_sync_continue_run_btn()
-	_append_log(EWTheme.bb("gold", "⚔ 開啟四關遠征戰役！小隊生命恢復＋雙刃封印物構築啟動！"))
+	append_log(EWTheme.bb("gold", "⚔ 開啟四關遠征戰役！小隊生命恢復＋雙刃封印物構築啟動！"))
+
+
+func _reset_stage_chrome(new_st: EWState) -> void:
+	session_epoch += 1
+	is_animating = false
+	_end_modal_presented = false
+	_end_modal_pending = false
+	state = new_st
+	puzzle_hint_revealed = false
+	_set_result_visible(false)
+	_set_campaign_visible(false)
+	chain_banner.visible = false
+	board_view.active_enemy_id = ""
+	board_view.visual_offsets.clear()
+	log_box.clear()
 
 
 func resume_expedition(path: String = EWStorage.ACTIVE_RUN_PATH, allow_headless: bool = false) -> bool:
@@ -369,27 +381,15 @@ func resume_expedition(path: String = EWStorage.ACTIVE_RUN_PATH, allow_headless:
 	if not bool(loaded.get("valid", false)):
 		_sync_continue_run_btn()
 		return false
-	_exit_tutorial_mode()
+	exit_tutorial_mode()
 	tutorial_ui.hide_welcome()
 	campaign = loaded["campaign"] as EWCampaign
-	var restored_st: EWState = loaded["state"] as EWState
-	session_epoch += 1
-	is_animating = false
-	_end_modal_presented = false
-	_end_modal_pending = false
-	state = restored_st
-	puzzle_hint_revealed = false
+	_reset_stage_chrome(loaded["state"] as EWState)
 	scenario_opt.select(clampi(campaign.stage_index, 0, maxi(0, scenario_opt.item_count - 1)))
-	_set_result_visible(false)
-	_set_campaign_visible(false)
-	chain_banner.visible = false
-	board_view.active_enemy_id = ""
-	board_view.visual_offsets.clear()
-	log_box.clear()
-	_append_log(EWTheme.bb("cyan", EWLocale.t("save_resumed")))
+	append_log(EWTheme.bb("cyan", EWLocale.t("save_resumed")))
 	input_fsm.reset_for_state(state)
-	_set_mode("IDLE")
-	_refresh_ui()
+	set_mode("IDLE")
+	refresh_ui()
 	return true
 
 
@@ -399,7 +399,7 @@ func export_current_replay(path: String) -> Dictionary:
 	var env := app_flow.build_replay_envelope(state, {"campaign_active": campaign.active})
 	var saved := EWStorage.save_replay(env, path)
 	if bool(saved.get("ok", false)):
-		_append_log(EWTheme.bb("success", "%s%s" % [EWLocale.t("replay_saved"), path]))
+		append_log(EWTheme.bb("success", "%s%s" % [EWLocale.t("replay_saved"), path]))
 	return saved
 
 
@@ -425,8 +425,7 @@ func start_tutorial_lesson(lesson_id: String) -> void:
 	tutorial_ui.hide_lesson_picker()
 	tutorial_ui.hide_complete()
 	tutorial_ui.coach_panel.visible = true
-	var st := EWTutorial.build_lesson_state(lesson_id)
-	_apply_loaded_state(st)
+	apply_loaded_state(EWTutorial.build_lesson_state(lesson_id))
 
 
 func _clear_tutorial_board_hints() -> void:
@@ -437,7 +436,7 @@ func _clear_tutorial_board_hints() -> void:
 		board_view.tutorial_arrow_to = Vector2i(-1, -1)
 
 
-func _exit_tutorial_mode() -> void:
+func exit_tutorial_mode() -> void:
 	tutorial_active = false
 	tutorial_completed_notified = false
 	tutorial_stuck_now = false
@@ -465,16 +464,14 @@ func _apply_tut_btn_glow(btn: Button, active: bool) -> void:
 		btn.theme_type_variation = &""
 
 
-func _get_active_tutorial_step() -> Dictionary:
+func get_active_tutorial_step() -> Dictionary:
 	if not tutorial_active:
 		return {}
 	var steps := EWTutorial.get_lesson_steps(tutorial_lesson_id)
-	if tutorial_step_idx >= 0 and tutorial_step_idx < steps.size():
-		return steps[tutorial_step_idx]
-	return {}
+	return steps[tutorial_step_idx] if (tutorial_step_idx >= 0 and tutorial_step_idx < steps.size()) else {}
 
 
-func _sync_tutorial_guidance() -> void:
+func sync_tutorial_guidance() -> void:
 	if not tutorial_active or state == null:
 		return
 	var steps := EWTutorial.get_lesson_steps(tutorial_lesson_id)
@@ -501,14 +498,13 @@ func _sync_tutorial_guidance() -> void:
 			_set_result_visible(false)
 			tutorial_ui.show_complete(tutorial_lesson_id)
 		return
-
 	_sync_tutorial_board_and_controls()
 
 
 func _sync_tutorial_board_and_controls() -> void:
 	if not tutorial_active:
 		return
-	var step := _get_active_tutorial_step()
+	var step := get_active_tutorial_step()
 	if step.is_empty():
 		return
 	var act: String = String(step.get("hint_action", ""))
@@ -536,31 +532,29 @@ func _open_campaign_draft() -> void:
 	selected_draft_relic = campaign_draft_ui.selected_relic_id
 
 
-func _on_confirm_campaign_draft() -> void:
-	var rid := selected_draft_relic if selected_draft_relic != "" else campaign_draft_ui.selected_relic_id
-	var hid := campaign_draft_ui.get_selected_hero_id()
+func _advance_campaign(rid: String, hid: String) -> void:
 	var next_st := campaign.advance_after_victory(state, rid, hid)
 	_set_campaign_visible(false)
 	scenario_opt.select(campaign.stage_index)
-	_apply_loaded_state(next_st)
+	apply_loaded_state(next_st)
 	app_flow.auto_save_expedition(campaign, state)
 	_sync_continue_run_btn()
 
 
-func _on_campaign_rest() -> void:
-	var next_st := campaign.advance_after_victory(state, "", "")
-	_set_campaign_visible(false)
-	scenario_opt.select(campaign.stage_index)
-	_apply_loaded_state(next_st)
-	app_flow.auto_save_expedition(campaign, state)
-	_sync_continue_run_btn()
+func confirm_campaign_draft() -> void:
+	var rid := selected_draft_relic if selected_draft_relic != "" else campaign_draft_ui.selected_relic_id
+	_advance_campaign(rid, campaign_draft_ui.get_selected_hero_id())
+
+
+func rest_campaign_stage() -> void:
+	_advance_campaign("", "")
 
 
 # ==============================================================================
 # SCENARIO LIFECYCLE & STATE REFRESH
 # ==============================================================================
 
-func _rebuild_scenario_dropdown() -> void:
+func rebuild_scenario_dropdown() -> void:
 	scenario_entries.clear()
 	scenario_opt.clear()
 	for sc in EWScenarios.get_scenario_list():
@@ -571,7 +565,7 @@ func _rebuild_scenario_dropdown() -> void:
 		scenario_opt.add_item("[自訂] %s" % cl["title"])
 
 
-func _load_scenario(idx: int) -> void:
+func load_scenario(idx: int) -> void:
 	if idx < 0 or idx >= scenario_entries.size():
 		return
 	current_scenario_idx = idx
@@ -584,55 +578,43 @@ func _load_scenario(idx: int) -> void:
 		if res["valid"]:
 			loaded_st = res["state"]
 		else:
-			_append_log(EWTheme.bb("danger", "載入自訂關卡失敗：%s" % "; ".join(res["errors"])))
+			append_log(EWTheme.bb("danger", "載入自訂關卡失敗：%s" % "; ".join(res["errors"])))
 			return
-	_apply_loaded_state(loaded_st)
+	apply_loaded_state(loaded_st)
 
 
-func _apply_loaded_state(new_st: EWState) -> void:
-	session_epoch += 1
-	is_animating = false
-	_end_modal_presented = false
-	_end_modal_pending = false
-	state = new_st
-	puzzle_hint_revealed = false
+func apply_loaded_state(new_st: EWState) -> void:
+	_reset_stage_chrome(new_st)
 	app_flow.begin_stage(state, tutorial_active)
 	editor_snapshot = state.clone() if sandbox_open else null
-	_set_result_visible(false)
-	_set_campaign_visible(false)
-	chain_banner.visible = false
-	board_view.active_enemy_id = ""
-	board_view.visual_offsets.clear()
-	log_box.clear()
-	_append_log(EWTheme.bb("gold", "=== 載入：%s (序列 %d) ===" % [state.scenario_title, state.sequence_rank]))
-	_append_log(EWTheme.bb("sky", state.objective_text))
-
+	append_log(EWTheme.bb("gold", "=== 載入：%s (序列 %d) ===" % [state.scenario_title, state.sequence_rank]))
+	append_log(EWTheme.bb("sky", state.objective_text))
 	input_fsm.reset_for_state(state)
-	_set_mode("IDLE")
-	_refresh_ui()
+	set_mode("IDLE")
+	refresh_ui()
 
 
-func _on_sandbox_toggled(on: bool) -> void:
+func on_sandbox_toggled(on: bool) -> void:
 	sandbox_open = on
 	sandbox_editing = on
 	sandbox_panel.visible = on
-	_sync_right_inspector_visibility()
+	sync_right_inspector_visibility()
 	board_view.sandbox_edit_mode = on and sandbox_editing
 	if on:
 		editor_snapshot = state.clone()
 		sandbox_panel.refresh_saved_levels()
 		board_view.sandbox_brush_label = sandbox_panel.active_brush["label"]
-		_set_mode("IDLE")
-		_append_log(EWTheme.bb("cyan", "✎ 進入開發者沙盒模式（左鍵繪製／右鍵擦除／即時調參）"))
+		set_mode("IDLE")
+		append_log(EWTheme.bb("cyan", "✎ 進入開發者沙盒模式（左鍵繪製／右鍵擦除／即時調參）"))
 	else:
 		board_view.sandbox_edit_mode = false
-		_append_log(EWTheme.bb("cyan", "▶ 返回標準戰術視圖"))
+		append_log(EWTheme.bb("cyan", "▶ 返回標準戰術視圖"))
 	if _board_holder_ref != null:
-		call_deferred("_sync_board_safe_rect", _board_holder_ref)
-	_refresh_ui()
+		call_deferred("sync_board_safe_rect", _board_holder_ref)
+	refresh_ui()
 
 
-func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
+func on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 	if enter_playtest:
 		editor_snapshot = state.clone()
 		sandbox_editing = false
@@ -640,8 +622,8 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 		state = EWSim.prepare_playtest_state(state, false)
 		app_flow.begin_stage(state, false)
 		input_fsm.reset_for_state(state)
-		_set_mode("IDLE")
-		_append_log(EWTheme.bb("success", "▶ 進入自訂關卡實戰測試！"))
+		set_mode("IDLE")
+		append_log(EWTheme.bb("success", "▶ 進入自訂關卡實戰測試！"))
 	else:
 		session_epoch += 1
 		is_animating = false
@@ -650,12 +632,12 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 		sandbox_editing = true
 		board_view.sandbox_edit_mode = true
 		_set_result_visible(false)
-		_set_mode("IDLE")
-		_append_log(EWTheme.bb("cyan", "✎ 已還原至編輯快照"))
-	_refresh_ui()
+		set_mode("IDLE")
+		append_log(EWTheme.bb("cyan", "✎ 已還原至編輯快照"))
+	refresh_ui()
 
 
-func _set_mode(mode: String, skill_id: String = "") -> void:
+func set_mode(mode: String, skill_id: String = "") -> void:
 	input_fsm.set_mode(mode, skill_id)
 	board_view.active_mode = input_fsm.active_mode
 	board_view.active_skill_id = input_fsm.active_skill_id
@@ -664,13 +646,13 @@ func _set_mode(mode: String, skill_id: String = "") -> void:
 	board_view.preview_result = {}
 	board_view.preview_cmd = {}
 	board_view.secondary_pulse_result = {}
-	_recompute_highlights()
-	_refresh_action_bar()
+	recompute_highlights()
+	refresh_action_bar()
 	_sync_tutorial_board_and_controls()
-	_update_hover_preview()
+	update_hover_preview()
 
 
-func _recompute_highlights() -> void:
+func recompute_highlights() -> void:
 	var hl := input_fsm.compute_highlights(state, is_animating)
 	board_view.reachable_tiles = hl["reachable_tiles"]
 	board_view.smart_reachable_tiles = hl["smart_reachable_tiles"]
@@ -678,12 +660,12 @@ func _recompute_highlights() -> void:
 	board_view.valid_targets = hl["valid_targets"]
 
 
-func _refresh_ui() -> void:
+func refresh_ui() -> void:
 	board_view.state = state
 	board_view.selected_hero_id = selected_hero_id
-	_recompute_highlights()
-	_sync_tutorial_guidance()
-	var tut_step := _get_active_tutorial_step() if (tutorial_active and not tutorial_stuck_now) else {}
+	recompute_highlights()
+	sync_tutorial_guidance()
+	var tut_step: Dictionary = get_active_tutorial_step() if (tutorial_active and not tutorial_stuck_now) else {}
 	var tut_hero: String = String(tut_step.get("hint_hero", ""))
 	var tut_act: String = String(tut_step.get("hint_action", ""))
 	var need_hero_switch := (
@@ -730,7 +712,7 @@ func _refresh_ui() -> void:
 	lbl_hint.visible = puzzle_hint_revealed and has_hint
 	lbl_hint.text = state.hint_text
 
-	_clear_container(hero_cards_box)
+	EWMainHUD.clear_container(hero_cards_box)
 	var heroes := state.get_heroes()
 	for i in range(heroes.size()):
 		var h: EWState.BodyEntity = heroes[i]
@@ -742,12 +724,12 @@ func _refresh_ui() -> void:
 				selected_hero_id = h.id
 				if board_view != null:
 					board_view.set_focus_tile(h.pos)
-				_set_mode("MOVE" if not h.moved_this_turn else "IDLE")
-				_refresh_ui()
+				set_mode("MOVE" if not h.moved_this_turn else "IDLE")
+				refresh_ui()
 		)
 		hero_cards_box.add_child(med)
 
-	_clear_container(intent_list_box)
+	EWMainHUD.clear_container(intent_list_box)
 	for it in state.intents:
 		var row := EWInspectorFormatter.format_intent_row(state, it)
 		var lb := Label.new()
@@ -774,15 +756,15 @@ func _refresh_ui() -> void:
 				break
 		_apply_tut_btn_glow(btn_end_turn, all_heroes_acted)
 
-	_refresh_action_bar()
+	refresh_action_bar()
 	_disable_plain_button_focus(hero_cards_box)
 	_disable_plain_button_focus(action_bar)
 	_disable_plain_button_focus(dir_bar)
-	_refresh_pulse_preview()
+	refresh_pulse_preview()
 	if sandbox_panel != null and sandbox_open:
 		sandbox_panel.sync_from_state(state, sandbox_editing)
 	_update_tile_inspector(board_view.hovered_tile)
-	_update_hover_preview()
+	update_hover_preview()
 
 	if state.game_status != "PLAYING":
 		if tutorial_active and state.game_status == "VICTORY":
@@ -821,28 +803,28 @@ func _present_end_of_battle_modal() -> void:
 	btn_result_secondary.text = String(fmt["secondary"])
 
 
-func _on_result_primary_pressed() -> void:
+func on_result_primary_pressed() -> void:
 	if campaign.active:
 		if state.game_status == "VICTORY" and campaign.is_final_stage():
 			start_expedition()
 		else:
-			_apply_loaded_state(campaign.build_current_stage_state())
+			apply_loaded_state(campaign.build_current_stage_state())
 	else:
-		_load_scenario(current_scenario_idx)
+		load_scenario(current_scenario_idx)
 
 
-func _on_result_secondary_pressed() -> void:
+func on_result_secondary_pressed() -> void:
 	if campaign.active:
 		if state.game_status == "DEFEAT":
 			start_expedition()
 		else:
 			campaign.active = false
 			scenario_opt.select(4 if scenario_entries.size() > 4 else 0)
-			_load_scenario(4 if scenario_entries.size() > 4 else 0)
+			load_scenario(4 if scenario_entries.size() > 4 else 0)
 	else:
 		var nxt := (current_scenario_idx + 1) % maxi(1, scenario_entries.size())
 		scenario_opt.select(nxt)
-		_load_scenario(nxt)
+		load_scenario(nxt)
 
 
 func _schedule_delayed_end_modal(epoch: int) -> void:
@@ -851,7 +833,7 @@ func _schedule_delayed_end_modal(epoch: int) -> void:
 		_present_end_of_battle_modal()
 
 
-func _refresh_action_bar() -> void:
+func refresh_action_bar() -> void:
 	EWMainHUD.refresh_action_bar(self)
 
 
@@ -859,7 +841,7 @@ func _refresh_action_bar() -> void:
 # INPUT, DRAG-TO-AIM, HOVER PREVIEW & COMMAND EXECUTION
 # ==============================================================================
 
-func _has_blocking_modal() -> bool:
+func has_blocking_modal() -> bool:
 	return (
 		settings.is_modal_visible() or
 		tutorial_ui.is_welcome_visible() or tutorial_ui.is_picker_visible() or
@@ -872,7 +854,7 @@ func _has_blocking_modal() -> bool:
 func _handle_global_hotkey(kc: int) -> bool:
 	var handled := true
 	if kc == KEY_F11:
-		_toggle_fullscreen()
+		toggle_fullscreen()
 	elif kc == KEY_H:
 		tutorial_ui.toggle_codex()
 	elif kc == KEY_ESCAPE:
@@ -887,7 +869,7 @@ func _handle_global_hotkey(kc: int) -> bool:
 		elif tutorial_ui.is_complete_visible():
 			tutorial_ui.hide_complete()
 		else:
-			_set_mode("IDLE")
+			set_mode("IDLE")
 	else:
 		handled = false
 	return handled
@@ -897,7 +879,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_animating or state == null or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var kc: int = event.keycode
-	if _handle_global_hotkey(kc) or _has_blocking_modal():
+	if _handle_global_hotkey(kc) or has_blocking_modal():
 		return
 	if kc == KEY_F2:
 		btn_sandbox.button_pressed = not btn_sandbox.button_pressed
@@ -916,36 +898,36 @@ func _unhandled_input(event: InputEvent) -> void:
 				selected_hero_id = heroes[slot].id
 				if board_view != null:
 					board_view.set_focus_tile(heroes[slot].pos)
-				_set_mode("MOVE" if not heroes[slot].moved_this_turn else "IDLE")
-				_refresh_ui()
+				set_mode("MOVE" if not heroes[slot].moved_this_turn else "IDLE")
+				refresh_ui()
 		KEY_HOME, KEY_0:
 			if board_view != null:
 				board_view.reset_camera()
 		KEY_M:
-			_set_mode("MOVE")
+			set_mode("MOVE")
 		KEY_F:
-			if state.flux >= 1: _set_mode("FLUX_SHIFT")
+			if state.flux >= 1: set_mode("FLUX_SHIFT")
 		KEY_T:
-			if state.sequence_rank <= 7 and state.flux >= 1 and not state.overwatch_used_this_turn: _set_mode("OVERWATCH")
+			if state.sequence_rank <= 7 and state.flux >= 1 and not state.overwatch_used_this_turn: set_mode("OVERWATCH")
 		KEY_L:
-			if state.sequence_rank <= 6 and state.flux >= 1 and not state.law_rewrite_used: _set_mode("REWRITE_LAW")
+			if state.sequence_rank <= 6 and state.flux >= 1 and not state.law_rewrite_used: set_mode("REWRITE_LAW")
 		KEY_Q, KEY_W, KEY_E, KEY_C:
 			_select_skill_by_hotkey(kc)
 		KEY_SHIFT:
 			if input_fsm.toggle_empower(state):
 				board_view.drag_aim_enabled = input_fsm.drag_aim_enabled()
-				_refresh_action_bar()
-				_update_hover_preview()
+				refresh_action_bar()
+				update_hover_preview()
 		KEY_TAB:
-			_on_aim_cycle_requested(1)
+			on_aim_cycle_requested(1)
 		KEY_P:
 			btn_pulse_preview.button_pressed = not btn_pulse_preview.button_pressed
 		KEY_Z:
-			_on_undo()
+			on_undo()
 		KEY_R:
-			_on_reset_turn()
+			on_reset_turn()
 		KEY_SPACE:
-			_on_end_turn()
+			on_end_turn()
 
 
 func _select_skill_by_hotkey(kc: int) -> void:
@@ -954,40 +936,40 @@ func _select_skill_by_hotkey(kc: int) -> void:
 		return
 	if bool(pick.get("empower_toggled", false)):
 		board_view.drag_aim_enabled = input_fsm.drag_aim_enabled()
-		_refresh_action_bar()
-		_update_hover_preview()
+		refresh_action_bar()
+		update_hover_preview()
 		return
-	_set_mode(String(pick["mode"]), String(pick["skill_id"]))
+	set_mode(String(pick["mode"]), String(pick["skill_id"]))
 
 
-func _on_aim_cycle_requested(step: int) -> void:
+func on_aim_cycle_requested(step: int) -> void:
 	if input_fsm.cycle_aim(step):
 		board_view.hovered_aim_dir = input_fsm.chosen_dir
-		_refresh_action_bar()
-		_update_hover_preview()
+		refresh_action_bar()
+		update_hover_preview()
 
 
-func _on_tile_hovered(coord: Vector2i) -> void:
+func on_tile_hovered(coord: Vector2i) -> void:
 	if input_fsm.apply_natural_auto_aim(state, coord, board_view.valid_targets):
 		board_view.hovered_aim_dir = input_fsm.chosen_dir
-		_refresh_action_bar()
+		refresh_action_bar()
 	_update_tile_inspector(coord)
-	_update_hover_preview()
+	update_hover_preview()
 
 
-func _on_tile_drag_aimed(coord: Vector2i, dir: int) -> void:
+func on_tile_drag_aimed(coord: Vector2i, dir: int) -> void:
 	if input_fsm.apply_drag_aim(state, coord, dir):
 		board_view.hovered_tile = coord
-		_refresh_action_bar()
-		_update_hover_preview()
+		refresh_action_bar()
+		update_hover_preview()
 
 
-func _on_tile_drag_released(coord: Vector2i, dir: int) -> void:
+func on_tile_drag_released(coord: Vector2i, dir: int) -> void:
 	if dir != EWTypes.Dir.NONE:
-		_on_tile_drag_aimed(coord, dir)
+		on_tile_drag_aimed(coord, dir)
 	var cmd := _build_cmd_for_tile(coord)
 	if not cmd.is_empty():
-		_commit_command(cmd)
+		commit_command(cmd)
 
 
 func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
@@ -1003,7 +985,7 @@ func _compute_end_turn_preview() -> Dictionary:
 	return res if bool(res.get("valid", false)) else {}
 
 
-func _update_hover_preview() -> void:
+func update_hover_preview() -> void:
 	if is_animating or state == null:
 		return
 	var cmd := _build_cmd_for_tile(board_view.hovered_tile)
@@ -1017,7 +999,7 @@ func _update_hover_preview() -> void:
 				board_view.queue_redraw()
 				lbl_preview_info.text = EWInspectorFormatter.format_end_turn_preview(et_res)
 				lbl_preview_info.custom_minimum_size.y = 118.0
-				_sync_right_inspector_visibility()
+				sync_right_inspector_visibility()
 				return
 		board_view.preview_result = {}
 		board_view.preview_cmd = {}
@@ -1025,7 +1007,7 @@ func _update_hover_preview() -> void:
 		board_view.queue_redraw()
 		lbl_preview_info.text = EWTheme.bb("muted", EWLocale.t("hover_hint"))
 		lbl_preview_info.custom_minimum_size.y = 44.0
-		_sync_right_inspector_visibility()
+		sync_right_inspector_visibility()
 		return
 
 	var res := EWSim.simulate(state, cmd)
@@ -1043,10 +1025,10 @@ func _update_hover_preview() -> void:
 		base_txt = EWInspectorFormatter.append_pulse_peek_notes(base_txt, res["state"] as EWState, pulse_peek)
 	lbl_preview_info.text = base_txt
 	lbl_preview_info.custom_minimum_size.y = 114.0
-	_sync_right_inspector_visibility()
+	sync_right_inspector_visibility()
 
 
-func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
+func on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
 	if is_animating or state == null:
 		return
 	if sandbox_open and sandbox_editing:
@@ -1060,7 +1042,7 @@ func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
 		# Consistent frictionless UX: right-click ALWAYS cancels back to IDLE!
 		if active_mode != "IDLE":
 			audio.play("cancel", -2.0)
-			_set_mode("IDLE")
+			set_mode("IDLE")
 		return
 
 	if not state.in_bounds(coord):
@@ -1068,49 +1050,43 @@ func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
 
 	var cmd := _build_cmd_for_tile(coord)
 	if not cmd.is_empty():
-		_commit_command(cmd)
+		commit_command(cmd)
 		return
 
 	var b := state.body_at(coord)
 	if b != null and b.faction == EWTypes.Faction.HERO:
 		selected_hero_id = b.id
-		_set_mode("MOVE" if not b.moved_this_turn else "IDLE")
-		_refresh_ui()
+		set_mode("MOVE" if not b.moved_this_turn else "IDLE")
+		refresh_ui()
 
 
-func _commit_command(cmd: Dictionary) -> void:
+func commit_command(cmd: Dictionary) -> void:
 	var res := EWSim.simulate(state, cmd)
 	if not res["valid"]:
 		var err_txt := EWLocale.error_text(String(res.get("error_code", "")), String(res.get("error", "")))
-		_append_log(EWTheme.bb("danger", "%s：%s" % [EWLocale.t("invalid_action"), err_txt]))
+		append_log(EWTheme.bb("danger", "%s：%s" % [EWLocale.t("invalid_action"), err_txt]))
 		return
 	app_flow.record_player_command(state, cmd)
 	_apply_beat_result(res, "•")
 	var cname := EWLocale.chain_name(String(res.get("chain_id", "")), String(res.get("chain_name", "")))
 	if cname != "":
-		_append_log(EWTheme.bb("gold", "%s%s" % [EWLocale.t("chain_prefix"), cname]))
-	_set_mode("IDLE")
+		append_log(EWTheme.bb("gold", "%s%s" % [EWLocale.t("chain_prefix"), cname]))
+	set_mode("IDLE")
 	if campaign.active and not tutorial_active and state.game_status == "PLAYING":
 		app_flow.auto_save_expedition(campaign, state)
 		_sync_continue_run_btn()
 	if state.game_status != "PLAYING" and not tutorial_active and not EWStorage.is_headless():
 		_end_modal_pending = true
-		_refresh_ui()
+		refresh_ui()
 		_schedule_delayed_end_modal(session_epoch)
 	else:
-		_refresh_ui()
+		refresh_ui()
 
 
-func _on_flip_wind_pressed() -> void:
+func on_flip_wind_pressed() -> void:
 	var h := _find_chime_hero()
 	if h != null:
-		_commit_command({"type": "FLIP_WIND", "body_id": h.id})
-
-
-func _clear_container(box: Node) -> void:
-	for ch in box.get_children():
-		box.remove_child(ch)
-		ch.queue_free()
+		commit_command({"type": "FLIP_WIND", "body_id": h.id})
 
 
 func _clear_transient_fx() -> void:
@@ -1132,24 +1108,24 @@ func _restore_player_snapshot(snap: EWState, log_msg: String) -> void:
 		tutorial_step_idx = 0
 		tutorial_completed_notified = false
 		tutorial_ui.hide_complete()
-	_set_mode("IDLE")
-	_append_log(log_msg)
-	_refresh_ui()
+	set_mode("IDLE")
+	append_log(log_msg)
+	refresh_ui()
 
 
-func _on_undo() -> void:
+func on_undo() -> void:
 	if not app_flow.can_undo() or is_animating:
 		return
 	_restore_player_snapshot(app_flow.pop_undo(), EWTheme.bb("muted", EWLocale.t("undo_log")))
 
 
-func _on_reset_turn() -> void:
+func on_reset_turn() -> void:
 	if is_animating or app_flow.round_start_state == null:
 		return
 	_restore_player_snapshot(app_flow.reset_turn(), EWTheme.bb("muted", EWLocale.t("reset_turn_log")))
 
 
-func _refresh_pulse_preview() -> void:
+func refresh_pulse_preview() -> void:
 	if board_view == null or state == null:
 		return
 	if board_view.show_pulse_preview and state.beat == EWTypes.Beat.PLAYER and state.game_status == "PLAYING":
@@ -1165,7 +1141,7 @@ func _play_events(events: Array, prefix: String, chain_callout: String = "", ski
 	for ev in events:
 		var txt := EWLocale.format_event(ev as Dictionary)
 		if txt != "" and (not skip_beat_ev or String(ev.get("type", "")) != "BEAT"):
-			_append_log("  %s %s" % [prefix, txt])
+			append_log("  %s %s" % [prefix, txt])
 
 
 func _apply_beat_result(res: Dictionary, prefix: String, skip_beat_ev: bool = false) -> void:
@@ -1178,17 +1154,17 @@ func _apply_beat_result(res: Dictionary, prefix: String, skip_beat_ev: bool = fa
 		_show_chain_banner(banner_txt)
 
 
-func _on_end_turn() -> void:
+func on_end_turn() -> void:
 	if is_animating or state.game_status != "PLAYING" or state.beat != EWTypes.Beat.PLAYER:
 		return
 	var epoch := session_epoch
 	is_animating = true
-	_set_mode("IDLE")
-	_refresh_ui()
+	set_mode("IDLE")
+	refresh_ui()
 
-	_append_log(EWTheme.bb("cyan", "--- Beat 3：世界脈搏 ---"))
+	append_log(EWTheme.bb("cyan", "--- Beat 3：世界脈搏 ---"))
 	_apply_beat_result(EWSim.simulate(state, {"type": "WORLD_PULSE"}), "[脈搏]")
-	_refresh_ui()
+	refresh_ui()
 
 	await get_tree().create_timer(settings.get_beat_delay_sec()).timeout
 	if epoch != session_epoch:
@@ -1196,16 +1172,16 @@ func _on_end_turn() -> void:
 	if state.game_status != "PLAYING":
 		app_flow.record_end_turn_committed(state)
 		is_animating = false
-		_refresh_ui()
+		refresh_ui()
 		return
 
-	_append_log(EWTheme.bb("danger", "--- Beat 4：敵勢結算 ---"))
+	append_log(EWTheme.bb("danger", "--- Beat 4：敵勢結算 ---"))
 	var exec_res := EWSim.simulate_stepped_enemy_exec(state)
 	var steps: Array = exec_res.get("steps", [])
 	var beat_sec := settings.get_beat_delay_sec()
 	if steps.is_empty():
 		_apply_beat_result(exec_res, "[敵勢]")
-		_refresh_ui()
+		refresh_ui()
 		await get_tree().create_timer(beat_sec).timeout
 		if epoch != session_epoch:
 			return
@@ -1220,7 +1196,7 @@ func _on_end_turn() -> void:
 			state = step["state"] as EWState
 			board_view.state = state
 			_play_events(step_evs, "[敵勢]")
-			_refresh_ui()
+			refresh_ui()
 			await get_tree().create_timer(step_sec).timeout
 			if epoch != session_epoch:
 				board_view.active_enemy_id = ""
@@ -1238,24 +1214,24 @@ func _on_end_turn() -> void:
 		var banner_txt := EWLocale.chain_summary(exec_res)
 		if banner_txt != "":
 			_show_chain_banner(banner_txt)
-		_refresh_ui()
+		refresh_ui()
 	if state.game_status != "PLAYING":
 		app_flow.record_end_turn_committed(state)
 		is_animating = false
-		_refresh_ui()
+		refresh_ui()
 		return
 
 	_apply_beat_result(EWSim.simulate(state, {"type": "ADVANCE_ROUND"}), "[增援]", true)
 	app_flow.record_end_turn_committed(state)
 	if state.game_status == "PLAYING":
-		_append_log(EWTheme.bb("gold", "=== 第 %d 回合：敵勢鎖定 ===" % state.round))
+		append_log(EWTheme.bb("gold", "=== 第 %d 回合：敵勢鎖定 ===" % state.round))
 		if campaign.active and not tutorial_active:
 			app_flow.auto_save_expedition(campaign, state)
 			_sync_continue_run_btn()
 
 	is_animating = false
 	input_fsm.ensure_valid_hero(state)
-	_refresh_ui()
+	refresh_ui()
 
 
 func _show_chain_banner(title: String) -> void:
@@ -1271,10 +1247,10 @@ func _update_tile_inspector(coord: Vector2i) -> void:
 	lbl_tile_info.text = EWInspectorFormatter.format_tile_inspector(state, coord)
 	var valid_coord := state != null and state.in_bounds(coord)
 	lbl_tile_info.custom_minimum_size.y = 118.0 if valid_coord else 34.0
-	_sync_right_inspector_visibility()
+	sync_right_inspector_visibility()
 
 
-func _sync_right_inspector_visibility() -> void:
+func sync_right_inspector_visibility() -> void:
 	if inspector_pill != null:
 		inspector_pill.visible = not sandbox_open
 	if right_panel == null:
@@ -1287,10 +1263,10 @@ func _sync_right_inspector_visibility() -> void:
 	right_panel.visible = inspector_pinned or hovering_tile or end_turn_hovered or has_preview
 
 
-func _toggle_fullscreen() -> void:
+func toggle_fullscreen() -> void:
 	settings.fullscreen = not settings.fullscreen
 	settings.save_to_disk()
-	_on_settings_changed()
+	on_settings_changed()
 
 
 func _disable_plain_button_focus(node: Node) -> void:
@@ -1304,5 +1280,5 @@ func _find_chime_hero() -> EWState.BodyEntity:
 	return EWRelics.find_free_flip_wind_hero(state)
 
 
-func _append_log(bbcode_line: String) -> void:
+func append_log(bbcode_line: String) -> void:
 	log_box.append_text(bbcode_line + "\n")

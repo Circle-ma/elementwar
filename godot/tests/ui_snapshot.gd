@@ -57,7 +57,7 @@ func _run() -> void:
 		var ew_set: EWSettings = main.get("settings") as EWSettings
 		if ew_set != null:
 			ew_set.board_skin = sk_id
-			main.call("_on_settings_changed")
+			main.call("on_settings_changed")
 
 	if tutorial_id != "":
 		main.call("start_tutorial_lesson", tutorial_id)
@@ -79,7 +79,7 @@ func _run() -> void:
 			for raw_c in (cmds_raw as Array):
 				if raw_c is Dictionary:
 					var norm := EWAgentTools.normalize_cmd(raw_c as Dictionary)
-					main.call("_commit_command", norm)
+					main.call("commit_command", norm)
 					await process_frame
 
 	# Optional UI modes / overlays
@@ -94,14 +94,14 @@ func _run() -> void:
 		if btn_pp != null:
 			btn_pp.button_pressed = true
 	if args.has("mode"):
-		main.call("_set_mode", String(args["mode"]).to_upper(), String(args.get("skill", "")).to_upper())
+		main.call("set_mode", String(args["mode"]).to_upper(), String(args.get("skill", "")).to_upper())
 	if args.has("hover"):
 		var hpos := _parse_coord(String(args["hover"]))
 		if hpos.x >= 0:
 			var bv: BoardView = main.get("board_view") as BoardView
 			if bv != null:
 				bv.hovered_tile = hpos
-				main.call("_on_tile_hovered", hpos)
+				main.call("on_tile_hovered", hpos)
 
 	if args.has("draft"):
 		var st_d: EWState = main.get("state") as EWState
@@ -109,7 +109,7 @@ func _run() -> void:
 		if st_d != null and camp != null:
 			camp.start_new(1)
 			st_d.game_status = "VICTORY"
-			main.call("_refresh_ui")
+			main.call("refresh_ui")
 
 	await process_frame
 	await process_frame
