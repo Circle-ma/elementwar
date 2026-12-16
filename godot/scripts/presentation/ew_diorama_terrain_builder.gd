@@ -497,6 +497,27 @@ func _build_bridge_tile(
 	)
 	var cx := float(c.x) + 0.5
 	var cz := float(c.y) + 0.5
+	# Twin heavy dark under-deck stringer beams + angled timber truss bracing!
+	var beam_mat := _cardstock_mat(
+		"bridge_beam_%d_%d" % [int(mats_ctx["biome"]), t.burning_fuel],
+		wc.darkened(0.32), pal["wood_edge"], 0.76, 0.0,
+		mats_ctx["wd_tex"] as Texture2D, mats_ctx["wd_nrm"] as Texture2D,
+		{"tex_scale": 0.65, "normal_depth": 1.0, "rough_tex": mats_ctx["wd_rgh"]}
+	)
+	for gz in [-0.30, 0.30]:
+		var girder := MeshInstance3D.new()
+		girder.mesh = _get_beveled_box(Vector3(0.96, 0.11, 0.10), 0.014)
+		girder.material_override = beam_mat
+		girder.position = Vector3(cx, ELEV_FLOOR1_Y - 0.13, cz + gz)
+		root.add_child(girder)
+		for gx in [-0.36, 0.36]:
+			var strut := MeshInstance3D.new()
+			strut.mesh = _get_beveled_box(Vector3(0.08, 0.42, 0.08), 0.012)
+			strut.material_override = beam_mat
+			strut.position = Vector3(cx + gx, ELEV_FLOOR1_Y - 0.32, cz + gz)
+			strut.rotation.z = -0.34 if gx < 0.0 else 0.34
+			root.add_child(strut)
+
 	# 5 chamfered slatted wooden bridge planks spanning the chasm
 	for i in range(5):
 		var plank := MeshInstance3D.new()
@@ -504,13 +525,18 @@ func _build_bridge_tile(
 		plank.material_override = mat
 		plank.position = Vector3(cx - 0.36 + float(i) * 0.18, ELEV_FLOOR1_Y - 0.044, cz)
 		root.add_child(plank)
-	# Twin chamfered side beams + decorative brass bollard posts
+	# Twin chamfered side guard rails + iron tie-straps + decorative brass bollard posts
 	for sz in [-0.43, 0.43]:
 		var rail := MeshInstance3D.new()
 		rail.mesh = _get_beveled_box(Vector3(0.96, 0.11, 0.072), 0.015)
 		rail.material_override = mat
 		rail.position = Vector3(cx, ELEV_FLOOR1_Y + 0.025, cz + sz)
 		root.add_child(rail)
+		var tie := MeshInstance3D.new()
+		tie.mesh = _get_beveled_box(Vector3(0.09, 0.13, 0.10), 0.010)
+		tie.material_override = gold_mat
+		tie.position = Vector3(cx, ELEV_FLOOR1_Y + 0.025, cz + sz)
+		root.add_child(tie)
 		for sx in [-0.40, 0.40]:
 			var post := MeshInstance3D.new()
 			post.mesh = _get_cyl(0.036, 0.20)
@@ -521,7 +547,7 @@ func _build_bridge_tile(
 
 func _build_wall_tile(
 	root: Node3D, c: Vector2i, t: EWState.TerrainLayer, pal: Dictionary,
-	mats_ctx: Dictionary, gold_mat: Material, moss_mat: Material
+	mats_ctx: Dictionary, gold_mat: Material, _moss_mat: Material
 ) -> void:
 	var base_c: Color = (pal["stone"] as Color).darkened(0.08)
 	var edge_c: Color = (pal["stone_edge"] as Color).darkened(0.12)
@@ -592,7 +618,7 @@ func _build_wall_tile(
 	cap.position = Vector3(cx, top_y - 0.065, cz)
 	root.add_child(cap)
 
-	# 4 sculpted corner merlons + tiny moss accent on temperate stone parapet
+	# 4 sculpted corner merlons crowning the fortress parapet (clean carved ashlar, zero stray green blocks!)
 	for ox in [-0.34, 0.34]:
 		for oz in [-0.34, 0.34]:
 			var merlon := MeshInstance3D.new()
@@ -600,12 +626,6 @@ func _build_wall_tile(
 			merlon.material_override = mat
 			merlon.position = Vector3(cx + ox, top_y + 0.042, cz + oz)
 			root.add_child(merlon)
-	if t.material == EWTypes.TerrainMaterial.STONE and int(mats_ctx["biome"]) != EWTypes.AmbientTemp.ARID:
-		var tuft := MeshInstance3D.new()
-		tuft.mesh = _get_beveled_box(Vector3(0.24, 0.035, 0.14), 0.012)
-		tuft.material_override = moss_mat
-		tuft.position = Vector3(cx - 0.16, top_y + 0.016, cz + 0.24)
-		root.add_child(tuft)
 
 	if t.temp_conductive_rounds > 0:
 		var band := MeshInstance3D.new()
@@ -828,25 +848,26 @@ func _build_surface_tile(
 
 
 func _build_air_cloud(root: Node3D, a: EWState.AirLayer, cx: float, top_y: float, cz: float, wind_v: Vector2) -> void:
-	## Sculpted 3D billowing multi-sphere organic volumetric cloud cluster (ZERO flat 2D smudges!)
+	## Airy layered translucent volumetric plume (sunlit top scatter + cool slate belly, ZERO muddy blobs!)
 	var is_smoke := a.kind == EWTypes.AirKind.SMOKE
-	var pcol := Color(0.09, 0.09, 0.12, 0.86) if is_smoke else Color(0.84, 0.94, 1.0, 0.56)
-	var acol := Color(0.36, 0.24, 0.18, 1.0) if is_smoke else Color(0.62, 0.92, 1.0, 1.0)
+	var pcol := Color(0.32, 0.35, 0.42, 0.44) if is_smoke else Color(0.76, 0.90, 1.0, 0.38)
+	var acol := Color(1.0, 0.72, 0.42, 1.0) if is_smoke else Color(0.94, 0.99, 1.0, 1.0)
 	if a.spark == 1:
-		acol = Color(1.0, 0.90, 0.34)
+		acol = Color(1.0, 0.92, 0.38)
 	elif a.blight == 1:
-		acol = Color(0.30, 0.95, 0.44)
-	var em_s := 1.05 if (a.spark == 1 or a.blight == 1) else (0.28 if is_smoke else 0.42)
+		acol = Color(0.32, 0.95, 0.46)
+	var em_s := 1.05 if (a.spark == 1 or a.blight == 1) else (0.52 if is_smoke else 0.48)
 	var mat := _element_mat("air3d_%d_%d_%d" % [a.kind, a.spark, a.blight], 5, pcol, acol, em_s, wind_v, null, null, 1)
 
 	var puffs := [
-		[Vector3(0.0, 1.12, 0.0), Vector3(0.36, 0.24, 0.34)],
-		[Vector3(-0.22, 1.04, -0.14), Vector3(0.26, 0.19, 0.25)],
-		[Vector3(0.23, 1.06, -0.10), Vector3(0.25, 0.20, 0.24)],
-		[Vector3(-0.14, 1.05, 0.20), Vector3(0.24, 0.18, 0.26)],
-		[Vector3(0.18, 1.02, 0.18), Vector3(0.22, 0.17, 0.23)],
-		[Vector3(0.02, 1.24, -0.04), Vector3(0.24, 0.18, 0.24)],
-		[Vector3(-0.08, 1.20, 0.08), Vector3(0.20, 0.15, 0.20)],
+		[Vector3(0.0, 0.92, 0.0), Vector3(0.42, 0.26, 0.40)],
+		[Vector3(-0.24, 0.84, -0.15), Vector3(0.32, 0.20, 0.30)],
+		[Vector3(0.25, 0.88, -0.12), Vector3(0.30, 0.22, 0.28)],
+		[Vector3(-0.16, 0.86, 0.22), Vector3(0.28, 0.19, 0.30)],
+		[Vector3(0.20, 0.82, 0.19), Vector3(0.26, 0.18, 0.27)],
+		[Vector3(0.04, 1.14, -0.04), Vector3(0.32, 0.23, 0.31)],
+		[Vector3(-0.10, 1.24, 0.08), Vector3(0.24, 0.20, 0.25)],
+		[Vector3(0.12, 1.34, -0.06), Vector3(0.18, 0.17, 0.18)],
 	]
 	for pf: Array in puffs:
 		var sp := MeshInstance3D.new()
@@ -907,16 +928,17 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 			inner_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(inner_r)
 
-	# 4. Enemy Intent 3D Diegetic Telegraphs: Ground Rune Rings + Elevated Parabolic Trajectory Arcs!
-	var m_int := _element_mat("tac_intent", 6, Color(0.92, 0.16, 0.34, 0.86), Color(1.0, 0.74, 0.82), 0.68, Vector2.RIGHT, null, null, -1)
-	var m_cancel := _element_mat("tac_cancel", 6, Color(0.16, 0.80, 0.44, 0.88), Color(0.78, 1.0, 0.84), 0.68, Vector2.RIGHT, null, null, -1)
-	var m_mag := _element_mat("tac_mag", 6, Color(0.18, 0.72, 0.96, 0.86), Color(0.82, 0.97, 1.0), 0.68, Vector2.RIGHT, null, null, -1)
-	var m_oilp := _element_mat("tac_oilp", 6, Color(0.92, 0.46, 0.12, 0.86), Color(1.0, 0.86, 0.48), 0.68, Vector2.RIGHT, null, null, -1)
+	# 4. Enemy Intent 3D Diegetic Telegraphs: Etched Floor Rune Rings + Gossamer Elevated Silk Threads!
+	var m_int := _element_mat("tac_intent", 6, Color(0.88, 0.18, 0.34, 0.72), Color(1.0, 0.80, 0.62), 0.56, Vector2.RIGHT, null, null, -1)
+	var m_cancel := _element_mat("tac_cancel", 6, Color(0.16, 0.80, 0.44, 0.80), Color(0.78, 1.0, 0.84), 0.62, Vector2.RIGHT, null, null, -1)
+	var m_mag := _element_mat("tac_mag", 6, Color(0.18, 0.72, 0.96, 0.78), Color(0.82, 0.97, 1.0), 0.60, Vector2.RIGHT, null, null, -1)
+	var m_oilp := _element_mat("tac_oilp", 6, Color(0.92, 0.48, 0.14, 0.78), Color(1.0, 0.86, 0.48), 0.60, Vector2.RIGHT, null, null, -1)
 
-	var m_arc_red := _element_mat("arc_red", 8, Color(0.86, 0.12, 0.28, 0.80), Color(1.0, 0.68, 0.56), 1.12, Vector2.RIGHT, null, null, 2)
-	var m_arc_grn := _element_mat("arc_grn", 8, Color(0.14, 0.78, 0.42, 0.82), Color(0.76, 1.0, 0.84), 1.12, Vector2.RIGHT, null, null, 2)
-	var m_arc_mag := _element_mat("arc_mag", 8, Color(0.14, 0.72, 0.96, 0.84), Color(0.82, 0.98, 1.0), 1.20, Vector2.RIGHT, null, null, 2)
-	var m_arc_oil := _element_mat("arc_oil", 8, Color(0.92, 0.48, 0.12, 0.80), Color(1.0, 0.86, 0.48), 1.12, Vector2.RIGHT, null, null, 2)
+	var m_arc_red := _element_mat("arc_silk_red", 8, Color(0.90, 0.22, 0.34, 0.40), Color(1.0, 0.82, 0.48), 0.76, Vector2.RIGHT, null, null, 2)
+	var m_arc_red_hi := _element_mat("arc_silk_red_hi", 8, Color(0.96, 0.20, 0.36, 0.82), Color(1.0, 0.88, 0.58), 1.15, Vector2.RIGHT, null, null, 2)
+	var m_arc_grn := _element_mat("arc_silk_grn", 8, Color(0.16, 0.80, 0.44, 0.68), Color(0.78, 1.0, 0.84), 0.96, Vector2.RIGHT, null, null, 2)
+	var m_arc_mag := _element_mat("arc_silk_mag", 8, Color(0.18, 0.76, 0.98, 0.56), Color(0.84, 0.98, 1.0), 0.92, Vector2.RIGHT, null, null, 2)
+	var m_arc_oil := _element_mat("arc_silk_oil", 8, Color(0.94, 0.52, 0.16, 0.56), Color(1.0, 0.88, 0.52), 0.88, Vector2.RIGHT, null, null, 2)
 
 	var count := mini(st.intents.size(), frame.intent_now.size())
 	for i in range(count):
@@ -926,45 +948,49 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 			continue
 		var aft_d: Dictionary = frame.intent_after[i] if i < frame.intent_after.size() else {}
 		var canceled := not aft_d.is_empty() and not bool(aft_d.get("active", true))
-		var use_m := m_cancel if canceled else m_int
-		var use_arc := m_arc_grn if canceled else m_arc_red
-
 		var tiles: Array = now_d.get("tiles", [])
+		var is_focused := frame.preview_valid or tiles.has(frame.hovered_tile)
+		if st.bodies.has(it.enemy_id) and (st.bodies[it.enemy_id] as EWState.BodyEntity).pos == frame.hovered_tile:
+			is_focused = true
+		var use_m := m_cancel if canceled else m_int
+		var use_arc := m_arc_grn if canceled else (m_arc_red_hi if is_focused else m_arc_red)
+		var arc_w := 0.034 if (is_focused or canceled) else 0.022
+
 		for t_raw in tiles:
 			if t_raw is Vector2i and st.in_bounds(t_raw as Vector2i):
 				var tc := t_raw as Vector2i
-				_add_ground_inlay(root, st, tc, use_m, 0.84, 0.056)
-				_add_target_rune_ring(root, st, tc, use_arc, 0.34, 0.38, 0.075)
+				_add_ground_inlay(root, st, tc, use_m, 0.84, 0.048)
+				_add_target_rune_ring(root, st, tc, use_arc, 0.34, 0.365, 0.058)
 
-		# 3D Elevated Parabolic Intent Trajectory Arc soaring cleanly OVER figurines!
+		# Slender gossamer 3D silk trajectory arcing cleanly HIGH ABOVE figurine heads!
 		if st.bodies.has(it.enemy_id) and not tiles.is_empty():
 			var eb: EWState.BodyEntity = st.bodies[it.enemy_id]
 			var last_t: Vector2i = tiles[tiles.size() - 1]
 			if st.in_bounds(eb.pos) and st.in_bounds(last_t) and last_t != eb.pos:
-				var p0 := coord_to_world(eb.pos, unit_stand_y(st.cell_at(eb.pos)) + 0.82)
-				var p1 := coord_to_world(last_t, unit_stand_y(st.cell_at(last_t)) + 0.14)
+				var p0 := coord_to_world(eb.pos, unit_stand_y(st.cell_at(eb.pos)) + 1.18)
+				var p1 := coord_to_world(last_t, unit_stand_y(st.cell_at(last_t)) + 0.10)
 				var span := p0.distance_to(p1)
-				var apex := maxf(p0.y, p1.y) + clampf(0.68 + span * 0.16, 0.78, 1.55)
-				_add_parabolic_arc(root, p0, p1, apex, 0.052, use_arc)
+				var apex := maxf(p0.y, p1.y) + clampf(1.05 + span * 0.22, 1.16, 1.96)
+				_add_parabolic_arc(root, p0, p1, apex, arc_w, use_arc)
 
 		for pull_raw in now_d.get("pull_targets", []):
 			if pull_raw is Dictionary and pull_raw.has("from"):
 				var pf: Vector2i = pull_raw["from"]
 				if st.in_bounds(pf):
-					_add_ground_inlay(root, st, pf, m_mag, 0.78, 0.060)
-					_add_target_rune_ring(root, st, pf, m_arc_mag, 0.30, 0.34, 0.080)
+					_add_ground_inlay(root, st, pf, m_mag, 0.78, 0.052)
+					_add_target_rune_ring(root, st, pf, m_arc_mag, 0.31, 0.335, 0.062)
 					if pull_raw.has("to"):
 						var pt: Vector2i = pull_raw["to"]
 						if st.in_bounds(pt) and pt != pf:
-							var mp0 := coord_to_world(pf, unit_stand_y(st.cell_at(pf)) + 0.56)
-							var mp1 := coord_to_world(pt, unit_stand_y(st.cell_at(pt)) + 0.24)
-							_add_parabolic_arc(root, mp0, mp1, maxf(mp0.y, mp1.y) + 0.72, 0.048, m_arc_mag)
+							var mp0 := coord_to_world(pf, unit_stand_y(st.cell_at(pf)) + 1.02)
+							var mp1 := coord_to_world(pt, unit_stand_y(st.cell_at(pt)) + 0.30)
+							_add_parabolic_arc(root, mp0, mp1, maxf(mp0.y, mp1.y) + 0.92, 0.026, m_arc_mag)
 
 		for ot_raw in now_d.get("oil_tiles", []):
 			if ot_raw is Vector2i and st.in_bounds(ot_raw as Vector2i):
 				var oc := ot_raw as Vector2i
-				_add_ground_inlay(root, st, oc, m_oilp, 0.74, 0.060)
-				_add_target_rune_ring(root, st, oc, m_arc_oil, 0.28, 0.32, 0.075)
+				_add_ground_inlay(root, st, oc, m_oilp, 0.74, 0.052)
+				_add_target_rune_ring(root, st, oc, m_arc_oil, 0.29, 0.315, 0.058)
 
 	# 5. Hover cursor tile highlight (crisp gilded corner reticle)
 	if st.in_bounds(frame.hovered_tile):
@@ -1037,14 +1063,13 @@ func _add_parabolic_arc(root: Node3D, p0: Vector3, p1: Vector3, apex_y: float, h
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 
-	# Crisp downward arrowhead diamond hovering right above the landing rune!
-	var tip := MeshInstance3D.new()
-	tip.mesh = _get_prism(Vector3(0.14, 0.18, 0.14))
-	tip.material_override = mat
-	tip.position = p1 + Vector3(0.0, 0.12, 0.0)
-	tip.rotation = Vector3(PI, 0.0, 0.0)
-	tip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(tip)
+	# Delicate concentric inner etched landing rune halo (ZERO chunky opaque spikes near feet!)
+	var inner_halo := MeshInstance3D.new()
+	inner_halo.mesh = _get_torus(0.16, 0.185)
+	inner_halo.material_override = mat
+	inner_halo.position = Vector3(p1.x, p1.y - 0.02, p1.z)
+	inner_halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(inner_halo)
 
 
 func _cardstock_mat(

@@ -157,15 +157,19 @@ void fragment() {
 		alpha = primary_color.a * clamp(flame_mask * 1.35, 0.0, 1.0);
 		rough = 0.45;
 	} else if (mode == 5) {
-		// Sculpted 3D billowing multi-sphere volumetric cloud (smoke / vapor)
-		float w_puff = fbm(v_world_pos.xz * 1.8 + vec2(v_world_pos.y * 1.2) - flow_dir * TIME * 0.24);
+		// Airy layered translucent volumetric smoke/vapor plumes (ZERO opaque muddy spheres!)
+		float w_puff = fbm(v_world_pos.xz * 2.1 + vec2(v_world_pos.y * 1.6) - flow_dir * TIME * 0.22);
+		float w_wisps = fbm(v_world_pos.xz * 4.4 - vec2(v_world_pos.y * 2.2) + flow_dir * TIME * 0.16);
 		float top_lit = clamp(v_local_n.y * 0.5 + 0.5, 0.0, 1.0);
-		col = mix(primary_color.rgb * 0.72, mix(primary_color.rgb, accent_color.rgb, 0.48), top_lit * 0.65 + w_puff * 0.35);
-		em = accent_color.rgb * emission_strength * (0.12 + fres * 0.34 + w_puff * 0.18);
-		// Soft volumetric density falloff at silhouette grazing angles so spheres merge organically!
-		float core_a = clamp(1.0 - fres * 0.78, 0.12, 1.0);
-		alpha = primary_color.a * core_a * (0.68 + 0.32 * w_puff);
-		rough = 0.94;
+		// View-angle soft edge dissolution so overlapping spheres blend seamlessly into wispy clouds!
+		float view_core = pow(clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 1.75);
+		float density = smoothstep(0.14, 0.78, view_core * (0.48 + 0.78 * w_puff) * (0.72 + 0.45 * w_wisps));
+		vec3 cool_belly = primary_color.rgb * vec3(0.68, 0.72, 0.84);
+		vec3 lit_crest = mix(primary_color.rgb * 1.25, accent_color.rgb, 0.42);
+		col = mix(cool_belly, lit_crest, smoothstep(0.20, 0.88, top_lit * 0.72 + w_puff * 0.28));
+		em = mix(lit_crest, accent_color.rgb, 0.55) * emission_strength * (0.14 + top_lit * 0.26 + w_wisps * 0.22);
+		alpha = primary_color.a * density;
+		rough = 0.96;
 	} else if (mode == 6) {
 		// Razor-crisp recessed artisan filigree floor sigil & corner chevrons (ZERO neon bloom!)
 		float pulse = 0.88 + 0.12 * sin(TIME * 3.6 + dot(UV, flow_dir) * 5.0);
@@ -210,28 +214,30 @@ void fragment() {
 			rough = 0.95;
 		}
 	} else if (mode == 8) {
-		// 3D Diegetic Enemy Intent Parabolic Trajectory Arc with animated pulse chevrons!
+		// Slender gossamer 3D Diegetic Intent Silk Thread & Etched Ground Rune Ring
 		float across = abs(UV.y - 0.5) * 2.0;
-		float end_taper = smoothstep(0.0, 0.08, UV.x) * smoothstep(1.0, 0.90, UV.x);
-		float core = smoothstep(1.0, 0.18, across);
-		float chev_phase = fract(UV.x * 4.5 - TIME * flow_speed * 0.95 - across * 0.35);
-		float chev = smoothstep(0.55, 0.85, chev_phase) * smoothstep(1.0, 0.90, chev_phase);
-		float pulse = 0.82 + 0.18 * sin(TIME * 4.5 + UV.x * 8.0);
-		col = mix(primary_color.rgb, accent_color.rgb, clamp(chev * 0.78 + (1.0 - across) * 0.32, 0.0, 1.0));
-		em = col * emission_strength * (0.62 + chev * 0.72) * pulse;
-		alpha = primary_color.a * core * end_taper * (0.58 + chev * 0.42);
-		rough = 0.25;
+		float end_taper = smoothstep(0.0, 0.10, UV.x) * smoothstep(1.0, 0.88, UV.x);
+		float core = pow(clamp(1.0 - across, 0.0, 1.0), 1.65);
+		float chev_phase = fract(UV.x * 5.0 - TIME * flow_speed * 0.85 - across * 0.28);
+		float chev = smoothstep(0.62, 0.88, chev_phase) * smoothstep(1.0, 0.92, chev_phase);
+		float pulse = 0.86 + 0.14 * sin(TIME * 3.8 + UV.x * 7.0);
+		col = mix(primary_color.rgb, accent_color.rgb, clamp(chev * 0.82 + core * 0.35, 0.0, 1.0));
+		em = col * emission_strength * (0.55 + chev * 0.75) * pulse;
+		alpha = primary_color.a * core * end_taper * (0.62 + chev * 0.38);
+		rough = 0.24;
 	} else {
-		// Mode 9: Churning Molten Forge Slag / Magma Conduit
-		vec2 muv = v_world_pos.xz * 0.95 - flow_dir * TIME * flow_speed * 0.14;
-		float n1 = fbm(muv * 3.0);
-		float n2 = fbm(muv * 6.2 + vec2(TIME * 0.12, -TIME * 0.08));
-		float vein = smoothstep(0.32, 0.74, n1 * 0.65 + n2 * 0.35);
-		float flick = 0.88 + 0.12 * sin(TIME * 3.6 + n1 * 6.0);
-		col = mix(vec3(0.16, 0.06, 0.04), mix(primary_color.rgb, accent_color.rgb, vein), vein);
-		em = mix(primary_color.rgb, accent_color.rgb, smoothstep(0.45, 0.92, vein)) * emission_strength * vein * flick;
+		// Mode 9: Churning Molten Forge Slag / Magma Conduit (rich basalt crust + controlled amber veins!)
+		vec2 muv = v_world_pos.xz * 0.92 - flow_dir * TIME * flow_speed * 0.12;
+		float n1 = fbm(muv * 2.8);
+		float n2 = fbm(muv * 6.0 + vec2(TIME * 0.10, -TIME * 0.07));
+		float vein = smoothstep(0.44, 0.82, n1 * 0.62 + n2 * 0.38);
+		float hot = smoothstep(0.68, 0.94, n1 * 0.55 + n2 * 0.45);
+		float flick = 0.90 + 0.10 * sin(TIME * 3.2 + n1 * 5.5);
+		vec3 crust = vec3(0.08, 0.04, 0.04);
+		col = mix(crust, mix(primary_color.rgb, accent_color.rgb, hot * 0.75), vein);
+		em = mix(primary_color.rgb, accent_color.rgb, hot * 0.70) * min(emission_strength, 1.55) * vein * flick;
 		alpha = primary_color.a;
-		rough = mix(0.75, 0.18, vein);
+		rough = mix(0.86, 0.22, vein);
 	}
 
 	ALBEDO = col;
