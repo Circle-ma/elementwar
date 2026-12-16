@@ -31,15 +31,7 @@ var sandbox_open: bool = false
 var sandbox_editing: bool = false
 var scenario_entries: Array[Dictionary] = []
 
-# Forwarding accessors into extracted EWBattleInput & EWAppFlow (preserves HUD/test API cleanly)
-var undo_stack: Array[EWState]:
-	get:
-		return app_flow.undo_stack
-var round_start_state: EWState:
-	get:
-		return app_flow.round_start_state
-	set(v):
-		app_flow.round_start_state = v
+# Forwarding accessors into extracted EWBattleInput (preserves HUD/test API cleanly)
 var selected_hero_id: String:
 	get:
 		return input_fsm.selected_hero_id
@@ -65,11 +57,6 @@ var chosen_dir: int:
 		return input_fsm.chosen_dir
 	set(v):
 		input_fsm.chosen_dir = v
-var _manual_dir_locked: bool:
-	get:
-		return input_fsm.manual_dir_locked
-	set(v):
-		input_fsm.manual_dir_locked = v
 var chosen_law_kind: int:
 	get:
 		return input_fsm.chosen_law_kind
@@ -89,9 +76,7 @@ var current_scenario_idx: int = 0
 var ui_font: SystemFont
 
 # UI Node Refs
-var backdrop_rect: ColorRect
 var root_margin: MarginContainer
-var top_chrome_panel: PanelContainer
 var top_nav_capsule: PanelContainer
 var top_status_capsule: PanelContainer
 var top_tools_capsule: PanelContainer
@@ -110,7 +95,6 @@ var btn_expedition: Button
 var btn_continue_run: Button
 var btn_codex: Button
 var btn_skin_toggle: Button
-var btn_fullscreen: Button
 var btn_settings: Button
 var lbl_sequence: Label
 var lbl_biome: Label
@@ -182,10 +166,6 @@ func _ready() -> void:
 
 func is_syncing_chrome() -> bool:
 	return _syncing_chrome
-
-
-func lock_manual_dir(locked: bool) -> void:
-	_manual_dir_locked = locked
 
 
 func _setup_theme() -> void:
@@ -267,10 +247,6 @@ func _set_result_visible(vis: bool) -> void:
 		result_backdrop.visible = vis
 	if result_overlay != null:
 		result_overlay.visible = vis
-
-
-func _set_campaign_visible(vis: bool) -> void:
-	campaign_draft_ui.set_visible(vis)
 
 
 func _build_ui() -> void:
@@ -369,7 +345,7 @@ func _reset_stage_chrome(new_st: EWState) -> void:
 	state = new_st
 	puzzle_hint_revealed = false
 	_set_result_visible(false)
-	_set_campaign_visible(false)
+	campaign_draft_ui.set_visible(false)
 	chain_banner.visible = false
 	board_view.active_enemy_id = ""
 	board_view.visual_offsets.clear()
@@ -408,6 +384,20 @@ func _sync_continue_run_btn() -> void:
 		btn_continue_run.visible = EWStorage.has_active_run()
 
 
+func _reset_aim_defaults() -> void:
+	chosen_dir = EWTypes.Dir.E
+	chosen_law_kind = EWTypes.LawKind.CONDUCTIVE
+	magnet_push_mode = false
+
+
+func _select_hero(h: EWState.BodyEntity, focus_cam: bool = true) -> void:
+	selected_hero_id = h.id
+	if focus_cam and board_view != null:
+		board_view.set_focus_tile(h.pos)
+	set_mode("MOVE" if not h.moved_this_turn else "IDLE")
+	refresh_ui()
+
+
 func start_tutorial_lesson(lesson_id: String) -> void:
 	if sandbox_open:
 		btn_sandbox.button_pressed = false
@@ -418,9 +408,7 @@ func start_tutorial_lesson(lesson_id: String) -> void:
 	tutorial_completed_notified = false
 	tutorial_stuck_now = false
 	tutorial_ui_flags = {}
-	chosen_dir = EWTypes.Dir.E
-	chosen_law_kind = EWTypes.LawKind.CONDUCTIVE
-	magnet_push_mode = false
+	_reset_aim_defaults()
 	tutorial_ui.hide_welcome()
 	tutorial_ui.hide_lesson_picker()
 	tutorial_ui.hide_complete()
@@ -481,9 +469,7 @@ func sync_tutorial_guidance() -> void:
 	var stuck := bool(prog["stuck"])
 	if new_step != tutorial_step_idx:
 		tutorial_step_idx = new_step
-		chosen_dir = EWTypes.Dir.E
-		chosen_law_kind = EWTypes.LawKind.CONDUCTIVE
-		magnet_push_mode = false
+		_reset_aim_defaults()
 	tutorial_stuck_now = stuck
 	tutorial_ui.update_coach(tutorial_lesson_id, tutorial_step_idx, steps, done, stuck, String(prog["stuck_hint"]))
 
@@ -508,7 +494,7 @@ func _sync_tutorial_board_and_controls() -> void:
 	if step.is_empty():
 		return
 	var act: String = String(step.get("hint_action", ""))
-	_apply_tut_btn_glow(btn_undo, tutorial_stuck_now and not undo_stack.is_empty())
+	_apply_tut_btn_glow(btn_undo, tutorial_stuck_now and app_flow.can_undo())
 	_apply_tut_btn_glow(btn_pulse_preview, not tutorial_stuck_now and act == "PULSE_PREVIEW")
 	_apply_tut_btn_glow(btn_end_turn, not tutorial_stuck_now and act == "END_TURN")
 
@@ -534,7 +520,7 @@ func _open_campaign_draft() -> void:
 
 func _advance_campaign(rid: String, hid: String) -> void:
 	var next_st := campaign.advance_after_victory(state, rid, hid)
-	_set_campaign_visible(false)
+	campaign_draft_ui.set_visible(false)
 	scenario_opt.select(campaign.stage_index)
 	apply_loaded_state(next_st)
 	app_flow.auto_save_expedition(campaign, state)
@@ -697,7 +683,7 @@ func refresh_ui() -> void:
 	lbl_flux.text = "%s %d/%d" % [orbs, state.flux, state.config.max_flux]
 	lbl_flux.tooltip_text = "Flux Energy" if EWLocale.is_en() else "小隊靈能 (用於靈步 / 觸媒 / 增幅 / 序列權能)"
 
-	var chime_holder := _find_chime_hero()
+	var chime_holder := EWRelics.find_free_flip_wind_hero(state)
 	btn_flip_wind.visible = chime_holder != null
 	if chime_holder != null:
 		btn_flip_wind.disabled = chime_holder.free_wind_used or chime_holder.stunned or chime_holder.frozen or is_animating
@@ -720,12 +706,7 @@ func refresh_ui() -> void:
 		var med := EWMainHUD.build_hero_medallion(
 			i + 1, h, String(card["tooltip"]),
 			h.id == selected_hero_id, need_hero_switch and h.id == tut_hero, visual_pack,
-			func() -> void:
-				selected_hero_id = h.id
-				if board_view != null:
-					board_view.set_focus_tile(h.pos)
-				set_mode("MOVE" if not h.moved_this_turn else "IDLE")
-				refresh_ui()
+			func() -> void: _select_hero(h, true)
 		)
 		hero_cards_box.add_child(med)
 
@@ -745,7 +726,7 @@ func refresh_ui() -> void:
 	if intent_scroll != null:
 		intent_scroll.custom_minimum_size.y = clampf(float(state.intents.size()) * 19.0, 22.0, 96.0)
 
-	btn_undo.disabled = undo_stack.is_empty() or is_animating
+	btn_undo.disabled = not app_flow.can_undo() or is_animating
 	btn_reset_turn.disabled = is_animating
 	btn_end_turn.disabled = is_animating or state.game_status != "PLAYING"
 	if not tutorial_active:
@@ -789,7 +770,7 @@ func _present_end_of_battle_modal() -> void:
 			_open_campaign_draft()
 		return
 
-	_set_campaign_visible(false)
+	campaign_draft_ui.set_visible(false)
 	_set_result_visible(true)
 	app_flow.set_screen(EWAppFlow.Screen.RESULT)
 	if campaign.active and state.game_status == "VICTORY" and campaign.is_final_stage():
@@ -895,11 +876,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_1, KEY_2, KEY_3:
 			var slot := kc - KEY_1
 			if slot < heroes.size():
-				selected_hero_id = heroes[slot].id
-				if board_view != null:
-					board_view.set_focus_tile(heroes[slot].pos)
-				set_mode("MOVE" if not heroes[slot].moved_this_turn else "IDLE")
-				refresh_ui()
+				_select_hero(heroes[slot], true)
 		KEY_HOME, KEY_0:
 			if board_view != null:
 				board_view.reset_camera()
@@ -980,19 +957,14 @@ func _build_cmd_for_tile(coord: Vector2i) -> Dictionary:
 	)
 
 
-func _compute_end_turn_preview() -> Dictionary:
-	var res := EWSim.preview_end_turn(state)
-	return res if bool(res.get("valid", false)) else {}
-
-
 func update_hover_preview() -> void:
 	if is_animating or state == null:
 		return
 	var cmd := _build_cmd_for_tile(board_view.hovered_tile)
 	if cmd.is_empty():
 		if end_turn_hovered and state.game_status == "PLAYING" and state.beat == EWTypes.Beat.PLAYER:
-			var et_res := _compute_end_turn_preview()
-			if not et_res.is_empty():
+			var et_res := EWSim.preview_end_turn(state)
+			if bool(et_res.get("valid", false)):
 				board_view.preview_result = et_res
 				board_view.preview_cmd = {"type": "END_TURN"}
 				board_view.secondary_pulse_result = {}
@@ -1055,9 +1027,7 @@ func on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
 
 	var b := state.body_at(coord)
 	if b != null and b.faction == EWTypes.Faction.HERO:
-		selected_hero_id = b.id
-		set_mode("MOVE" if not b.moved_this_turn else "IDLE")
-		refresh_ui()
+		_select_hero(b, false)
 
 
 func commit_command(cmd: Dictionary) -> void:
@@ -1084,7 +1054,7 @@ func commit_command(cmd: Dictionary) -> void:
 
 
 func on_flip_wind_pressed() -> void:
-	var h := _find_chime_hero()
+	var h := EWRelics.find_free_flip_wind_hero(state)
 	if h != null:
 		commit_command({"type": "FLIP_WIND", "body_id": h.id})
 
@@ -1102,7 +1072,7 @@ func _restore_player_snapshot(snap: EWState, log_msg: String) -> void:
 	_end_modal_presented = false
 	_end_modal_pending = false
 	_set_result_visible(false)
-	_set_campaign_visible(false)
+	campaign_draft_ui.set_visible(false)
 	_clear_transient_fx()
 	if tutorial_active:
 		tutorial_step_idx = 0
@@ -1274,10 +1244,6 @@ func _disable_plain_button_focus(node: Node) -> void:
 		(node as Control).focus_mode = Control.FOCUS_NONE
 	for ch in node.get_children():
 		_disable_plain_button_focus(ch)
-
-
-func _find_chime_hero() -> EWState.BodyEntity:
-	return EWRelics.find_free_flip_wind_hero(state)
 
 
 func append_log(bbcode_line: String) -> void:

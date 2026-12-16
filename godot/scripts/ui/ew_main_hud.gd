@@ -141,7 +141,6 @@ static func build_ui(main: MainController) -> VBoxContainer:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	main.add_child(bg)
-	main.backdrop_rect = bg
 
 	main.board_view = BoardView.new()
 	main.board_view.name = "BoardView"
@@ -205,7 +204,6 @@ static func _build_top_capsules(main: MainController, root_vbox: VBoxContainer) 
 	# Capsule 1 (Top-Left): Emblem + Campaign/Academy + Stage Picker + Restart
 	var nav_cap := _mk_panel(top_row, "TopNavCapsule", &"PanelRibbon", Control.SIZE_SHRINK_BEGIN)
 	main.top_nav_capsule = nav_cap
-	main.top_chrome_panel = nav_cap
 	var nav_h := _mk_box(nav_cap, false, 4, "TopNavBar")
 
 	_mk_lbl(nav_h, "✦ EW5", EWTheme.FONT_BODY, "gold", "LblLogo", "ELEMENT WARS v5 · 萬物律動")
@@ -308,7 +306,7 @@ static func _build_top_capsules(main: MainController, root_vbox: VBoxContainer) 
 			main.on_settings_changed(),
 		"BtnMute"
 	)
-	main.btn_fullscreen = _mk_btn(tool_h, "⛶", "切換全螢幕 [F11]", main.toggle_fullscreen, "BtnFullscreen")
+	_mk_btn(tool_h, "⛶", "切換全螢幕 [F11]", main.toggle_fullscreen, "BtnFullscreen")
 	main.btn_settings = _mk_btn(
 		tool_h, "⚙", "顯示比例、介面縮放、音效與節奏設定",
 		func() -> void: main.settings.toggle_modal(), "BtnSettings"
@@ -815,7 +813,7 @@ static func _refresh_sub_bar(main: MainController, tut_act: String) -> void:
 					main.dir_bar, EWTypes.DIR_ARROWS[d], "",
 					func() -> void:
 						main.chosen_dir = d
-						main.lock_manual_dir(true)
+						main.input_fsm.manual_dir_locked = true
 						main.board_view.hovered_aim_dir = main.chosen_dir
 						main.refresh_action_bar()
 						main.update_hover_preview(),
