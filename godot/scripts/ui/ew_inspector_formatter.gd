@@ -226,18 +226,53 @@ static func format_hero_card(slot_num: int, h: EWState.BodyEntity) -> Dictionary
 	return {"text": text, "tooltip": tooltip}
 
 
+const SHORT_ENEMY_NAMES: Dictionary = {
+	"SNIPER": "狙擊",
+	"STORM_HOUND": "獵犬",
+	"IRON_KNIGHT": "重騎",
+	"ARSONIST": "縱火",
+	"GALE_PRIEST": "馭風",
+	"TIMBER_WARDEN": "築牆",
+	"BOSS_FURNACE": "磁爐王",
+}
+
+
 static func format_intent_row(state: EWState, it: EWState.EnemyIntent) -> Dictionary:
 	var prev := EWQueries.compute_intent_preview(state, it)
-	var ename: String = state.bodies[it.enemy_id].display_name if state.bodies.has(it.enemy_id) else "已擊破"
+	var has_body := state.bodies.has(it.enemy_id)
+	var ename: String = state.bodies[it.enemy_id].display_name if has_body else "已擊破"
+	var short_name := ename
+	if has_body:
+		var arch := String(state.bodies[it.enemy_id].archetype)
+		short_name = String(SHORT_ENEMY_NAMES.get(arch, ename.substr(0, mini(2, ename.length()))))
 	if bool(prev["active"]):
 		var wp: int = int(prev.get("weak_penalty", 0))
+		var eff_dmg: int = int(prev.get("eff_damage", it.damage))
 		var weak_tag := " [蝕-%d]" % wp if wp > 0 else ""
+		var dir_arrow := String(EWTypes.DIR_ARROWS.get(it.dir, "")) if it.dir != EWTypes.Dir.NONE else ""
+		var threat := ("⚔%d%s" % [eff_dmg, dir_arrow]) if eff_dmg > 0 else ("✦技%s" % dir_arrow)
+		if it.kind == EWTypes.IntentKind.CHANNEL_ARC:
+			threat = "⚡%d 導電" % eff_dmg
+		elif it.kind == EWTypes.IntentKind.RANGED_SNIPE:
+			threat = "🎯%d %s" % [eff_dmg, dir_arrow]
+		elif it.kind == EWTypes.IntentKind.CHARGE:
+			threat = "🛡%d %s" % [eff_dmg, dir_arrow]
+		elif it.kind == EWTypes.IntentKind.BOSS_MAGNET_SLAM:
+			threat = "🧲%d 磁震" % eff_dmg
+		elif it.kind == EWTypes.IntentKind.BOSS_VENT_ERUPTION:
+			threat = "🔥%d 噴發" % eff_dmg
+		elif it.kind == EWTypes.IntentKind.WIND_SHIFT:
+			threat = "🌪 換風%s" % dir_arrow
+		elif it.kind == EWTypes.IntentKind.BUILD_WALL:
+			threat = "🧱 築柵"
 		return {
-			"text": "#%d %s：%s%s" % [it.order, ename, it.desc, weak_tag],
+			"text": "#%d %s · %s%s" % [it.order, short_name, threat, "(-%d)" % wp if wp > 0 else ""],
+			"tooltip": "#%d %s：%s%s" % [it.order, ename, it.desc, weak_tag],
 			"color": EWTheme.col("danger"),
 		}
 	return {
-		"text": "#%d %s：✓ %s" % [it.order, ename, String(prev["reason"])],
+		"text": "#%d %s · ✓ 破招" % [it.order, short_name],
+		"tooltip": "#%d %s：✓ %s" % [it.order, ename, String(prev["reason"])],
 		"color": EWTheme.col("success"),
 	}
 

@@ -27,6 +27,7 @@ func build_into(parent_ctrl: Control) -> void:
 	var m := EWTheme.create_modal(parent_ctrl, Vector2(840, 540), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
 	backdrop = m["backdrop"]
 	overlay = m["panel"]
+	overlay.theme = EWTheme.build_ivory_modal_theme(EWTheme.create_ui_font())
 	overlay.visible = false
 	var v: VBoxContainer = m["body"]
 
@@ -81,7 +82,7 @@ func build_into(parent_ctrl: Control) -> void:
 	var btn_rest := Button.new()
 	btn_rest.text = "✦ 放棄封印物・休整淨化 (全隊+3HP / 下關+1靈能)"
 	btn_rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	EWTheme.bind_color(btn_rest, "cyan")
+	btn_rest.add_theme_color_override("font_color", EWTheme.ivory_col("cyan"))
 	btn_rest.pressed.connect(func() -> void:
 		rest_chosen.emit()
 	)
@@ -228,7 +229,7 @@ func _build_tarot_card(rid: String) -> Control:
 	lbl_name.text = String(rdef["name"])
 	lbl_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_name.add_theme_font_size_override("font_size", EWTheme.FONT_TITLE)
-	lbl_name.add_theme_color_override("font_color", EWTheme.col("gold"))
+	lbl_name.add_theme_color_override("font_color", EWTheme.ivory_col("gold"))
 	lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(lbl_name)
 
@@ -239,8 +240,8 @@ func _build_tarot_card(rid: String) -> Control:
 	rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rtl.add_theme_font_size_override("normal_font_size", EWTheme.FONT_CAPTION)
 	rtl.text = "%s\n%s" % [
-		EWTheme.bb("success", "✦ 權能：") + String(rdef["blessing"]),
-		EWTheme.bb("danger", "⚠ 代價：") + String(rdef["curse"]),
+		EWTheme.ivory_bb("success", "✦ 權能：") + String(rdef["blessing"]),
+		EWTheme.ivory_bb("danger", "⚠ 代價：") + String(rdef["curse"]),
 	]
 	vb.add_child(rtl)
 

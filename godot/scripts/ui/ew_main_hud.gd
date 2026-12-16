@@ -2,9 +2,10 @@ class_name EWMainHUD
 extends RefCounted
 
 ## ELEMENT WARS v5 - Next-Gen Minimalist Floating Artisan HUD & Runtime Agent UI Introspector
-## Replaces permanent dual spreadsheet sidebars with translucent frosted-vellum floating clusters
-## (Single Unified Top Ribbon, Left Compact Cards, Top-Right Contextual Inspector, Centered Bottom Dock)
-## to keep >= 75-82% of the full-bleed 3D diorama viewport cleanly unobstructed.
+## Renders sleek smoked-obsidian frosted-glass capsules with champagne-gold hairline trim:
+## 3 split floating top capsules (letting the 3D world breathe to the top edge!), compact left
+## objective/medallion/threat-chip cards, auto-collapsed top-right inspector pill, and a slim
+## centered bottom command dock keeping ~88-91% of the 3D diorama viewport unobstructed!
 
 static var _scaled_icon_cache: Dictionary = {}
 
@@ -77,7 +78,7 @@ static func build_ui(main: Control) -> VBoxContainer:
 	main.add_child(bg)
 	main.backdrop_rect = bg
 
-	# Full-bleed BoardView fills 100% of the window directly behind translucent floating HUD cards
+	# Full-bleed BoardView fills 100% of the window directly behind translucent floating HUD capsules
 	main.board_view = BoardView.new()
 	main.board_view.name = "BoardView"
 	main.board_view.ui_font = main.ui_font
@@ -112,7 +113,7 @@ static func build_ui(main: Control) -> VBoxContainer:
 	root_vbox.add_theme_constant_override("separation", 6)
 	root_margin.add_child(root_vbox)
 
-	_build_top_ribbon(main, root_vbox)
+	_build_top_capsules(main, root_vbox)
 
 	var mid_h := HBoxContainer.new()
 	mid_h.name = "MidHBox"
@@ -127,7 +128,7 @@ static func build_ui(main: Control) -> VBoxContainer:
 	_build_right_cluster(main, mid_h)
 	_build_bottom_dock(main, root_vbox)
 
-	# Full-window Expedition Tarot Relic Draft modal (renders spaciously even at 1280x720!)
+	# Full-window Warm Museum-Ivory Expedition Tarot Relic Draft modal
 	main.campaign_draft_ui.build_into(main)
 	main.campaign_overlay = main.campaign_draft_ui.overlay
 	main.campaign_overlay.name = "CampaignDraftOverlay"
@@ -140,19 +141,29 @@ static func build_ui(main: Control) -> VBoxContainer:
 	return coach_slot
 
 
-static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
-	## Single unified translucent frosted-ivory capsule ribbon combining navigation,
-	## stage selector, compact tactical telemetry gems & utility controls in ONE sleek row.
-	var top_panel := PanelContainer.new()
-	top_panel.name = "TopChromePanel"
-	top_panel.theme_type_variation = &"PanelRibbon"
-	root_vbox.add_child(top_panel)
-	main.top_chrome_panel = top_panel
+static func _build_top_capsules(main: Control, root_vbox: VBoxContainer) -> void:
+	## 3 sleek floating smoked-obsidian capsules separated by transparent open-sky spacers
+	## so the sculpted 3D sanctuary colonnade & waterfalls breathe right up to the top edge!
+	var top_row := HBoxContainer.new()
+	top_row.name = "TopFloatingRow"
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_theme_constant_override("separation", 6)
+	root_vbox.add_child(top_row)
 
-	var top_h := HBoxContainer.new()
-	top_h.name = "TopBar"
-	top_h.add_theme_constant_override("separation", 4)
-	top_panel.add_child(top_h)
+	# Capsule 1 (Top-Left): Emblem + Campaign/Academy + Compact Stage Picker + Restart
+	var nav_cap := PanelContainer.new()
+	nav_cap.name = "TopNavCapsule"
+	nav_cap.theme_type_variation = &"PanelRibbon"
+	nav_cap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	top_row.add_child(nav_cap)
+	main.top_nav_capsule = nav_cap
+	main.top_chrome_panel = nav_cap
+
+	var nav_h := HBoxContainer.new()
+	nav_h.name = "TopNavBar"
+	nav_h.add_theme_constant_override("separation", 4)
+	nav_cap.add_child(nav_h)
 
 	var lbl_logo := Label.new()
 	lbl_logo.name = "LblLogo"
@@ -160,10 +171,10 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 	lbl_logo.tooltip_text = "ELEMENT WARS v5 · 萬物律動"
 	lbl_logo.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
 	EWTheme.bind_color(lbl_logo, "gold")
-	top_h.add_child(lbl_logo)
+	nav_h.add_child(lbl_logo)
 
 	main.btn_tutorial = add_bar_btn(
-		top_h, "📖 學院", "6 堂互動微戰役", false, false, Color.WHITE, false,
+		nav_h, "📖 學院", "6 堂互動微戰役", false, false, Color.WHITE, false,
 		func() -> void: main.tutorial_ui.show_lesson_picker(main.tutorial_completed_map),
 		"BtnTutorial"
 	)
@@ -172,7 +183,7 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 	main.btn_tutorial.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 
 	main.btn_expedition = add_bar_btn(
-		top_h, "⚔ 遠征", "開始四關連續遠征戰役 (序列 9→6)", false, false, Color.WHITE, false,
+		nav_h, "⚔ 遠征", "開始四關連續遠征戰役 (序列 9→6)", false, false, Color.WHITE, false,
 		Callable(main, "start_expedition"),
 		"BtnExpedition"
 	)
@@ -181,7 +192,7 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 	main.btn_expedition.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 
 	main.btn_continue_run = add_bar_btn(
-		top_h, "▶ 繼續遠征", "讀取上次自動儲存的遠征進度", false, false, Color.WHITE, false,
+		nav_h, "▶ 繼續遠征", "讀取上次自動儲存的遠征進度", false, false, Color.WHITE, false,
 		func() -> void: main.resume_expedition(),
 		"BtnContinueRun"
 	)
@@ -192,20 +203,19 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 
 	main.scenario_opt = OptionButton.new()
 	main.scenario_opt.name = "ScenarioSelector"
-	EWTheme.configure_bounded_option(main.scenario_opt, 118.0)
+	EWTheme.configure_bounded_option(main.scenario_opt, 148.0)
 	main.scenario_opt.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	main.scenario_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.scenario_opt.size_flags_stretch_ratio = 0.72
+	main.scenario_opt.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	main.call("_rebuild_scenario_dropdown")
 	main.scenario_opt.item_selected.connect(func(idx: int) -> void:
 		main.call("_exit_tutorial_mode")
 		main.campaign.active = false
 		main.call("_load_scenario", idx)
 	)
-	top_h.add_child(main.scenario_opt)
+	nav_h.add_child(main.scenario_opt)
 
 	var btn_rst := add_bar_btn(
-		top_h, "↺", "重新開始本關", false, false, Color.WHITE, false,
+		nav_h, "↺", "重新開始本關", false, false, Color.WHITE, false,
 		func() -> void:
 			if main.tutorial_active:
 				main.start_tutorial_lesson(main.tutorial_lesson_id)
@@ -218,34 +228,49 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 	btn_rst.theme_type_variation = &"ButtonGhost"
 	btn_rst.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 
-	top_h.add_child(VSeparator.new())
+	var sp_l := Control.new()
+	sp_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(sp_l)
 
-	# Integrated Compact Tactical Telemetry Gems (Sequence · Biome · Round/Beat · Wind · Flux)
+	# Capsule 2 (Top-Center): Diegetic Sequence · Biome · Round/Beat · Wind · Flux Gem
+	var stat_cap := PanelContainer.new()
+	stat_cap.name = "TopStatusCapsule"
+	stat_cap.theme_type_variation = &"PanelRibbon"
+	stat_cap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(stat_cap)
+	main.top_status_capsule = stat_cap
+
+	var stat_h := HBoxContainer.new()
+	stat_h.name = "TopStatusBar"
+	stat_h.add_theme_constant_override("separation", 6)
+	stat_cap.add_child(stat_h)
+
 	main.lbl_sequence = Label.new()
 	main.lbl_sequence.name = "LblSequence"
 	main.lbl_sequence.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	EWTheme.bind_color(main.lbl_sequence, "purple")
-	top_h.add_child(main.lbl_sequence)
+	stat_h.add_child(main.lbl_sequence)
 
 	main.lbl_biome = Label.new()
 	main.lbl_biome.name = "LblBiome"
 	main.lbl_biome.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	EWTheme.bind_color(main.lbl_biome, "sky")
-	top_h.add_child(main.lbl_biome)
+	stat_h.add_child(main.lbl_biome)
 
 	main.lbl_round_beat = Label.new()
 	main.lbl_round_beat.name = "LblRoundBeat"
 	main.lbl_round_beat.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	EWTheme.bind_color(main.lbl_round_beat, "text")
-	EWTheme.configure_clipped_label(main.lbl_round_beat, true)
-	main.lbl_round_beat.size_flags_stretch_ratio = 0.85
-	top_h.add_child(main.lbl_round_beat)
+	stat_h.add_child(main.lbl_round_beat)
+
+	stat_h.add_child(VSeparator.new())
 
 	main.lbl_wind = Label.new()
 	main.lbl_wind.name = "LblWind"
 	main.lbl_wind.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	EWTheme.bind_color(main.lbl_wind, "cyan")
-	top_h.add_child(main.lbl_wind)
+	stat_h.add_child(main.lbl_wind)
 
 	main.btn_flip_wind = Button.new()
 	main.btn_flip_wind.name = "BtnFlipWind"
@@ -255,15 +280,33 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 	main.btn_flip_wind.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 	main.btn_flip_wind.visible = false
 	main.btn_flip_wind.pressed.connect(Callable(main, "_on_flip_wind_pressed"))
-	top_h.add_child(main.btn_flip_wind)
+	stat_h.add_child(main.btn_flip_wind)
+
+	stat_h.add_child(VSeparator.new())
 
 	main.lbl_flux = Label.new()
 	main.lbl_flux.name = "LblFlux"
 	main.lbl_flux.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
 	EWTheme.bind_color(main.lbl_flux, "gold")
-	top_h.add_child(main.lbl_flux)
+	stat_h.add_child(main.lbl_flux)
 
-	top_h.add_child(VSeparator.new())
+	var sp_r := Control.new()
+	sp_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sp_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(sp_r)
+
+	# Capsule 3 (Top-Right): Compact Utility Tool Pill
+	var tool_cap := PanelContainer.new()
+	tool_cap.name = "TopToolsCapsule"
+	tool_cap.theme_type_variation = &"PanelRibbon"
+	tool_cap.size_flags_horizontal = Control.SIZE_SHRINK_END
+	top_row.add_child(tool_cap)
+	main.top_tools_capsule = tool_cap
+
+	var tool_h := HBoxContainer.new()
+	tool_h.name = "TopToolsBar"
+	tool_h.add_theme_constant_override("separation", 4)
+	tool_cap.add_child(tool_h)
 
 	main.btn_pulse_preview = Button.new()
 	main.btn_pulse_preview.name = "BtnPulsePreview"
@@ -280,10 +323,10 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 		main.call("_refresh_pulse_preview")
 		main.board_view.queue_redraw()
 	)
-	top_h.add_child(main.btn_pulse_preview)
+	tool_h.add_child(main.btn_pulse_preview)
 
 	main.btn_codex = add_bar_btn(
-		top_h, "[H] 圖鑑", "開啟隨身物質與規則圖鑑 [H]", false, false, Color.WHITE, false,
+		tool_h, "[H] 圖鑑", "開啟隨身物質與規則圖鑑 [H]", false, false, Color.WHITE, false,
 		func() -> void: main.tutorial_ui.toggle_codex(),
 		"BtnCodex"
 	)
@@ -298,12 +341,12 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 	main.btn_sandbox.theme_type_variation = &"ButtonGhost"
 	main.btn_sandbox.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	main.btn_sandbox.toggle_mode = true
-	EWTheme.bind_color(main.btn_sandbox, "muted")
+	EWTheme.bind_color(main.btn_sandbox, "subtle")
 	main.btn_sandbox.toggled.connect(Callable(main, "_on_sandbox_toggled"))
-	top_h.add_child(main.btn_sandbox)
+	tool_h.add_child(main.btn_sandbox)
 
 	main.btn_skin_toggle = add_bar_btn(
-		top_h, "🎨", "切換 3D 日光立體紙雕劇場 / 2D 戰術藍圖視圖 [V]", false, false, Color.WHITE, false,
+		tool_h, "🎨", "切換 3D 日光立體紙雕劇場 / 2D 戰術藍圖視圖 [V]", false, false, Color.WHITE, false,
 		Callable(main, "toggle_visual_skin"),
 		"BtnSkinToggle"
 	)
@@ -324,10 +367,10 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 		main.settings.save_to_disk()
 		main.call("_on_settings_changed")
 	)
-	top_h.add_child(main.btn_mute)
+	tool_h.add_child(main.btn_mute)
 
 	main.btn_fullscreen = add_bar_btn(
-		top_h, "⛶", "切換全螢幕 [F11]", false, false, Color.WHITE, false,
+		tool_h, "⛶", "切換全螢幕 [F11]", false, false, Color.WHITE, false,
 		Callable(main, "_toggle_fullscreen"),
 		"BtnFullscreen"
 	)
@@ -335,7 +378,7 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 	main.btn_fullscreen.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 
 	main.btn_settings = add_bar_btn(
-		top_h, "⚙", "顯示比例、介面縮放、音效與節奏設定", false, false, Color.WHITE, false,
+		tool_h, "⚙", "顯示比例、介面縮放、音效與節奏設定", false, false, Color.WHITE, false,
 		func() -> void: main.settings.toggle_modal(),
 		"BtnSettings"
 	)
@@ -344,17 +387,17 @@ static func _build_top_ribbon(main: Control, root_vbox: VBoxContainer) -> void:
 
 
 static func _build_left_cluster(main: Control, mid_h: HBoxContainer) -> void:
-	## Transparent floating cluster holding 3 compact, content-fitted glass-vellum cards
-	## so the entire lower-left expanse of the 3D sanctuary shines cleanly underneath!
+	## Transparent floating cluster holding 3 ultra-compact smoked-obsidian cards
+	## leaving the entire lower-left expanse of the sunlit 3D sanctuary completely open!
 	var left_col := VBoxContainer.new()
 	left_col.name = "LeftCluster"
 	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left_col.custom_minimum_size = Vector2(206, 0)
+	left_col.custom_minimum_size = Vector2(198, 0)
 	left_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_col.add_theme_constant_override("separation", 6)
+	left_col.add_theme_constant_override("separation", 5)
 	mid_h.add_child(left_col)
 
-	# (a) Compact Floating Mission / Objective Pill + Collapsible Hint Toggle
+	# (a) Ultra-Compact 1-Line Objective Crest + Inline Hint Button
 	var obj_card := PanelContainer.new()
 	obj_card.name = "ObjectiveCard"
 	obj_card.theme_type_variation = &"PanelFloat"
@@ -367,17 +410,27 @@ static func _build_left_cluster(main: Control, mid_h: HBoxContainer) -> void:
 	obj_v.add_theme_constant_override("separation", 3)
 	obj_card.add_child(obj_v)
 
-	var obj_hdr := HBoxContainer.new()
-	obj_hdr.add_theme_constant_override("separation", 4)
-	obj_v.add_child(obj_hdr)
-	var lbl_obj_t := EWTheme.make_section_label("✦ 目標", "gold")
-	lbl_obj_t.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
-	lbl_obj_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	obj_hdr.add_child(lbl_obj_t)
+	var obj_row := HBoxContainer.new()
+	obj_row.add_theme_constant_override("separation", 4)
+	obj_v.add_child(obj_row)
+
+	var obj_gem := Label.new()
+	obj_gem.text = "✦"
+	obj_gem.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
+	EWTheme.bind_color(obj_gem, "gold")
+	obj_row.add_child(obj_gem)
+
+	main.lbl_objective = Label.new()
+	main.lbl_objective.name = "LblObjective"
+	EWTheme.configure_clipped_label(main.lbl_objective, true)
+	EWTheme.bind_color(main.lbl_objective, "text")
+	main.lbl_objective.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
+	obj_row.add_child(main.lbl_objective)
 
 	main.btn_hint_toggle = Button.new()
 	main.btn_hint_toggle.name = "BtnHintToggle"
-	main.btn_hint_toggle.text = "💡 提示"
+	main.btn_hint_toggle.text = "💡"
+	main.btn_hint_toggle.tooltip_text = "展開 / 收合戰術與解謎提示"
 	main.btn_hint_toggle.theme_type_variation = &"ButtonGhost"
 	main.btn_hint_toggle.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
 	main.btn_hint_toggle.visible = false
@@ -385,15 +438,7 @@ static func _build_left_cluster(main: Control, mid_h: HBoxContainer) -> void:
 		main.puzzle_hint_revealed = not main.puzzle_hint_revealed
 		main.call("_refresh_ui")
 	)
-	obj_hdr.add_child(main.btn_hint_toggle)
-
-	main.lbl_objective = Label.new()
-	main.lbl_objective.name = "LblObjective"
-	EWTheme.configure_wrapped_label(main.lbl_objective)
-	main.lbl_objective.custom_minimum_size = Vector2(1, 0)
-	EWTheme.bind_color(main.lbl_objective, "text")
-	main.lbl_objective.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
-	obj_v.add_child(main.lbl_objective)
+	obj_row.add_child(main.btn_hint_toggle)
 
 	main.lbl_hint = Label.new()
 	main.lbl_hint.name = "LblHint"
@@ -414,12 +459,8 @@ static func _build_left_cluster(main: Control, mid_h: HBoxContainer) -> void:
 	main.squad_card = squad_card
 
 	var sq_v := VBoxContainer.new()
-	sq_v.add_theme_constant_override("separation", 4)
+	sq_v.add_theme_constant_override("separation", 3)
 	squad_card.add_child(sq_v)
-
-	var sq_hdr := EWTheme.make_section_label("三人小隊 [1 / 2 / 3]")
-	sq_hdr.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
-	sq_v.add_child(sq_hdr)
 
 	main.hero_cards_box = VBoxContainer.new()
 	main.hero_cards_box.name = "HeroCardsBox"
@@ -427,7 +468,7 @@ static func _build_left_cluster(main: Control, mid_h: HBoxContainer) -> void:
 	main.hero_cards_box.add_theme_constant_override("separation", 4)
 	sq_v.add_child(main.hero_cards_box)
 
-	# (c) Compact Floating Enemy Intent Queue (shrink-wraps to exact intent count!)
+	# (c) Compact Floating 1-Line Enemy Threat Chip Card
 	var intent_card := PanelContainer.new()
 	intent_card.name = "IntentCard"
 	intent_card.theme_type_variation = &"PanelFloat"
@@ -440,14 +481,14 @@ static func _build_left_cluster(main: Control, mid_h: HBoxContainer) -> void:
 	int_v.add_theme_constant_override("separation", 3)
 	intent_card.add_child(int_v)
 
-	var int_hdr := EWTheme.make_section_label("⚔ 敵方預告 (Beat 4)", "danger")
+	var int_hdr := EWTheme.make_section_label("⚔ 敵方預告", "danger")
 	int_hdr.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
 	int_v.add_child(int_hdr)
 
 	var int_scroll := ScrollContainer.new()
 	int_scroll.name = "IntentScroll"
 	int_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	int_scroll.custom_minimum_size = Vector2(0, 60)
+	int_scroll.custom_minimum_size = Vector2(0, 44)
 	int_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	int_v.add_child(int_scroll)
 	main.intent_scroll = int_scroll
@@ -455,7 +496,7 @@ static func _build_left_cluster(main: Control, mid_h: HBoxContainer) -> void:
 	main.intent_list_box = VBoxContainer.new()
 	main.intent_list_box.name = "IntentListBox"
 	main.intent_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.intent_list_box.add_theme_constant_override("separation", 3)
+	main.intent_list_box.add_theme_constant_override("separation", 2)
 	int_scroll.add_child(main.intent_list_box)
 
 
@@ -463,12 +504,11 @@ static func build_hero_medallion(
 	slot_num: int, h: EWState.BodyEntity, tooltip_txt: String,
 	is_selected: bool, tut_glow: bool, vpack: EWVisualPack, on_press: Callable
 ) -> Button:
-	## Sculpted heirloom portrait medallion card with framed 38x38 portrait,
-	## segmented HP bar, armor shield pip, action diamonds & relic micro-tag.
+	## Sleek smoked-obsidian & champagne-gold hero portrait medallion card.
 	var btn := Button.new()
 	btn.name = "BtnHero_" + h.id
 	btn.tooltip_text = tooltip_txt
-	btn.custom_minimum_size = Vector2(0, 48)
+	btn.custom_minimum_size = Vector2(0, 44)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.pressed.connect(on_press)
 	if tut_glow:
@@ -481,10 +521,10 @@ static func build_hero_medallion(
 	var pad := MarginContainer.new()
 	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.add_theme_constant_override("margin_left", 5)
-	pad.add_theme_constant_override("margin_right", 6)
-	pad.add_theme_constant_override("margin_top", 4)
-	pad.add_theme_constant_override("margin_bottom", 4)
+	pad.add_theme_constant_override("margin_left", 4)
+	pad.add_theme_constant_override("margin_right", 5)
+	pad.add_theme_constant_override("margin_top", 3)
+	pad.add_theme_constant_override("margin_bottom", 3)
 	btn.add_child(pad)
 
 	var row := HBoxContainer.new()
@@ -492,28 +532,27 @@ static func build_hero_medallion(
 	row.add_theme_constant_override("separation", 6)
 	pad.add_child(row)
 
-	# Framed 38x38 Portrait Medallion
 	var frame_sb := StyleBoxFlat.new()
-	frame_sb.bg_color = Color(0.14, 0.17, 0.24, 0.85)
-	frame_sb.border_color = EWTheme.col("gold") if is_selected else Color(0.70, 0.58, 0.36, 0.78)
+	frame_sb.bg_color = Color(0.08, 0.10, 0.15, 0.92)
+	frame_sb.border_color = EWTheme.col("gold") if is_selected else Color(0.76, 0.64, 0.38, 0.68)
 	frame_sb.set_border_width_all(2 if is_selected else 1)
 	frame_sb.set_corner_radius_all(6)
 	frame_sb.set_content_margin_all(1)
 	var pframe := PanelContainer.new()
 	pframe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pframe.custom_minimum_size = Vector2(38, 38)
+	pframe.custom_minimum_size = Vector2(36, 36)
 	pframe.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pframe.add_theme_stylebox_override("panel", frame_sb)
 	row.add_child(pframe)
 
-	var port_ico := get_scaled_icon(vpack, "portrait." + h.archetype.to_lower(), 36)
+	var port_ico := get_scaled_icon(vpack, "portrait." + h.archetype.to_lower(), 34)
 	if port_ico != null:
 		var tr := TextureRect.new()
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tr.texture = port_ico
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.custom_minimum_size = Vector2(34, 34)
+		tr.custom_minimum_size = Vector2(32, 32)
 		pframe.add_child(tr)
 
 	var info_v := VBoxContainer.new()
@@ -523,7 +562,6 @@ static func build_hero_medallion(
 	info_v.add_theme_constant_override("separation", 2)
 	row.add_child(info_v)
 
-	# Row 1: Slot + Hero Short Name + Move/Act Pips
 	var top_r := HBoxContainer.new()
 	top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_r.add_theme_constant_override("separation", 3)
@@ -545,7 +583,6 @@ static func build_hero_medallion(
 	act_lbl.add_theme_color_override("font_color", EWTheme.col("cyan") if (not h.moved_this_turn or not h.acted_this_turn) else EWTheme.col("muted"))
 	top_r.add_child(act_lbl)
 
-	# Row 2: Compact Visual HP Bar + Armor + Relic Micro-Tag
 	var bot_r := HBoxContainer.new()
 	bot_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bot_r.add_theme_constant_override("separation", 4)
@@ -553,10 +590,10 @@ static func build_hero_medallion(
 
 	var bar_bg := PanelContainer.new()
 	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_bg.custom_minimum_size = Vector2(52, 8)
+	bar_bg.custom_minimum_size = Vector2(50, 7)
 	bar_bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var b_sb := StyleBoxFlat.new()
-	b_sb.bg_color = Color(0.14, 0.18, 0.24, 0.80)
+	b_sb.bg_color = Color(0.05, 0.07, 0.11, 0.90)
 	b_sb.set_corner_radius_all(3)
 	b_sb.set_content_margin_all(1)
 	bar_bg.add_theme_stylebox_override("panel", b_sb)
@@ -565,13 +602,13 @@ static func build_hero_medallion(
 	var hp_ratio := clampf(float(h.hp) / float(maxi(1, h.max_hp)), 0.0, 1.0)
 	var bar_fill_holder := Control.new()
 	bar_fill_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_fill_holder.custom_minimum_size = Vector2(50, 6)
+	bar_fill_holder.custom_minimum_size = Vector2(48, 5)
 	bar_bg.add_child(bar_fill_holder)
 	var bar_fill := ColorRect.new()
 	bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_fill.color = Color(0.14, 0.68, 0.38) if hp_ratio > 0.45 else Color(0.84, 0.24, 0.28)
+	bar_fill.color = Color(0.20, 0.78, 0.46) if hp_ratio > 0.45 else Color(0.92, 0.30, 0.28)
 	bar_fill.position = Vector2.ZERO
-	bar_fill.size = Vector2(50.0 * hp_ratio, 6.0)
+	bar_fill.size = Vector2(48.0 * hp_ratio, 5.0)
 	bar_fill_holder.add_child(bar_fill)
 
 	var stat_txt := "%d/%d" % [h.hp, h.max_hp]
@@ -622,7 +659,6 @@ static func _build_center_board(main: Control, mid_h: HBoxContainer) -> VBoxCont
 	board_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	center_v.add_child(board_holder)
 
-	# Keep full-bleed BoardView safe camera/layout region synced with BoardHolder!
 	var sync_safe := func() -> void:
 		main.call("_sync_board_safe_rect", board_holder)
 	board_holder.resized.connect(sync_safe)
@@ -687,21 +723,48 @@ static func _build_center_board(main: Control, mid_h: HBoxContainer) -> VBoxCont
 
 
 static func _build_right_cluster(main: Control, mid_h: HBoxContainer) -> void:
-	## Transparent right column anchoring a compact, content-fitted frosted-vellum inspector
-	## at the top-right (leaving the entire lower-right 3D sanctuary wide open!).
+	## Auto-collapsing right inspector: shows ONLY a tiny top-right dark-glass toggle pill
+	## when idle, and smoothly blooms open on tile hover, End-Turn preview, or pin toggle!
 	var right_col := VBoxContainer.new()
 	right_col.name = "RightCluster"
 	right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_col.add_theme_constant_override("separation", 6)
+	right_col.add_theme_constant_override("separation", 5)
 	mid_h.add_child(right_col)
+
+	var pill_panel := PanelContainer.new()
+	pill_panel.name = "InspectorPill"
+	pill_panel.theme_type_variation = &"PanelStrip"
+	pill_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	pill_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	right_col.add_child(pill_panel)
+	main.inspector_pill = pill_panel
+
+	var btn_insp := Button.new()
+	btn_insp.name = "BtnInspectorToggle"
+	btn_insp.text = "ⓘ 檢視 · 日誌 ▾"
+	btn_insp.tooltip_text = "釘選或展開右側格點物質檢視與因果日誌（懸停棋盤亦會自動浮現）"
+	btn_insp.theme_type_variation = &"ButtonGhost"
+	btn_insp.toggle_mode = true
+	btn_insp.button_pressed = false
+	btn_insp.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
+	EWTheme.bind_color(btn_insp, "gold")
+	btn_insp.toggled.connect(func(on: bool) -> void:
+		main.inspector_pinned = on
+		btn_insp.text = "ⓘ 收合檢視 ▴" if on else "ⓘ 檢視 · 日誌 ▾"
+		main.call("_sync_right_inspector_visibility")
+	)
+	pill_panel.add_child(btn_insp)
+	main.btn_inspector_toggle = btn_insp
 
 	main.right_panel = PanelContainer.new()
 	main.right_panel.name = "RightSidebar"
 	main.right_panel.theme_type_variation = &"PanelFloat"
-	main.right_panel.custom_minimum_size = Vector2(224, 0)
+	main.right_panel.custom_minimum_size = Vector2(220, 0)
+	main.right_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	main.right_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	main.right_panel.clip_contents = true
+	main.right_panel.visible = false
 	right_col.add_child(main.right_panel)
 
 	var right_v := VBoxContainer.new()
@@ -758,6 +821,11 @@ static func _build_right_cluster(main: Control, mid_h: HBoxContainer) -> void:
 	btn_log_toggle.toggled.connect(func(on: bool) -> void:
 		main.log_box.visible = on
 		btn_log_toggle.text = "收合 ▴" if on else "展開 ▾"
+		if on:
+			main.inspector_pinned = true
+			if main.btn_inspector_toggle != null:
+				main.btn_inspector_toggle.button_pressed = true
+		main.call("_sync_right_inspector_visibility")
 	)
 
 	main.sandbox_panel = SandboxPanel.new()
@@ -777,8 +845,8 @@ static func _build_right_cluster(main: Control, mid_h: HBoxContainer) -> void:
 
 
 static func _build_bottom_dock(main: Control, root_vbox: VBoxContainer) -> void:
-	## Centered floating artisan command pill dock leaving both bottom corners wide open
-	## so the sunlit 3D miniature sanctuary frames the action deck seamlessly!
+	## Slim centered smoked-obsidian pill dock (~46px tall in IDLE, DirBar hidden until aiming!)
+	## giving generous breathing room around the bottom diorama tiles and open flanks!
 	var bot_row := HBoxContainer.new()
 	bot_row.name = "BottomCenterRow"
 	bot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -795,11 +863,12 @@ static func _build_bottom_dock(main: Control, root_vbox: VBoxContainer) -> void:
 
 	var bot_h := HBoxContainer.new()
 	bot_h.name = "BottomDeck"
-	bot_h.add_theme_constant_override("separation", 10)
+	bot_h.add_theme_constant_override("separation", 8)
 	bot_panel.add_child(bot_h)
 
 	var deck_v := VBoxContainer.new()
 	deck_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deck_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	deck_v.add_theme_constant_override("separation", 4)
 	bot_h.add_child(deck_v)
 
@@ -814,37 +883,32 @@ static func _build_bottom_dock(main: Control, root_vbox: VBoxContainer) -> void:
 	main.dir_bar.name = "DirBar"
 	main.dir_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main.dir_bar.add_theme_constant_override("separation", 5)
+	main.dir_bar.visible = false
 	deck_v.add_child(main.dir_bar)
 
 	bot_h.add_child(VSeparator.new())
 
-	var ctrl_v := VBoxContainer.new()
-	ctrl_v.name = "TurnControls"
-	ctrl_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ctrl_v.add_theme_constant_override("separation", 4)
-	bot_h.add_child(ctrl_v)
-
-	var undo_h := HBoxContainer.new()
-	undo_h.add_theme_constant_override("separation", 5)
-	ctrl_v.add_child(undo_h)
+	var ctrl_h := HBoxContainer.new()
+	ctrl_h.name = "TurnControls"
+	ctrl_h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ctrl_h.add_theme_constant_override("separation", 5)
+	bot_h.add_child(ctrl_h)
 
 	main.btn_undo = add_bar_btn(
-		undo_h, "[Z] 悔棋", "", false, false, Color.WHITE, false,
+		ctrl_h, "[Z] 悔棋", "免費悔棋一步 [Z]", false, false, Color.WHITE, false,
 		Callable(main, "_on_undo"),
 		"BtnUndo"
 	)
 	main.btn_undo.theme_type_variation = &"ButtonGhost"
 	main.btn_undo.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
-	main.btn_undo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	main.btn_reset_turn = add_bar_btn(
-		undo_h, "[R] 重置本輪", "", false, false, Color.WHITE, false,
+		ctrl_h, "[R] 重置本輪", "重置本回合至回合初 [R]", false, false, Color.WHITE, false,
 		Callable(main, "_on_reset_turn"),
 		"BtnResetTurn"
 	)
 	main.btn_reset_turn.theme_type_variation = &"ButtonGhost"
 	main.btn_reset_turn.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
-	main.btn_reset_turn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	main.btn_end_turn = Button.new()
 	main.btn_end_turn.name = "BtnEndTurn"
@@ -852,7 +916,7 @@ static func _build_bottom_dock(main: Control, root_vbox: VBoxContainer) -> void:
 	main.btn_end_turn.tooltip_text = "懸停可預演本回合 Beat 3 世界脈搏＋Beat 4 敵勢結算完整結果"
 	main.btn_end_turn.theme_type_variation = &"ButtonEndTurn"
 	main.btn_end_turn.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-	main.btn_end_turn.custom_minimum_size = Vector2(188, 34)
+	main.btn_end_turn.custom_minimum_size = Vector2(174, 32)
 	main.btn_end_turn.pressed.connect(Callable(main, "_on_end_turn"))
 	main.btn_end_turn.mouse_entered.connect(func() -> void:
 		main.end_turn_hovered = true
@@ -862,11 +926,11 @@ static func _build_bottom_dock(main: Control, root_vbox: VBoxContainer) -> void:
 		main.end_turn_hovered = false
 		main.call("_update_hover_preview")
 	)
-	ctrl_v.add_child(main.btn_end_turn)
+	ctrl_h.add_child(main.btn_end_turn)
 
 
 static func sync_bottom_dock_width(main: Control) -> void:
-	## Keeps centered BottomDeckPanel tightly fitted around active skill buttons while
+	## Keeps centered BottomDeckPanel tightly fitted around active skill coins while
 	## clamping safely inside compact viewports (1280x720) with zero horizontal overflow!
 	if main.action_bar == null:
 		return
@@ -879,8 +943,8 @@ static func sync_bottom_dock_width(main: Control) -> void:
 	if count > 1:
 		desired_w += float(count - 1) * 5.0
 	var vp_w := main.size.x if main.size.x > 400.0 else 1600.0
-	var max_deck_w := maxf(380.0, vp_w - 280.0)
-	main.action_bar.custom_minimum_size.x = clampf(desired_w + 8.0, 420.0, max_deck_w)
+	var max_deck_w := maxf(360.0, vp_w - 430.0)
+	main.action_bar.custom_minimum_size.x = clampf(desired_w + 6.0, 380.0, max_deck_w)
 
 
 static func refresh_action_bar(main: Control) -> void:
@@ -900,7 +964,7 @@ static func refresh_action_bar(main: Control) -> void:
 
 	var btn_mv := add_bar_btn(
 		main.action_bar, "[M] 移 %d" % EWQueries.get_body_move_budget(h),
-		"提示：平時也可直接點選棋盤上的淡藍格移動！",
+		"直接點選棋盤淡藍格即可移動；右鍵取消；滾輪縮放；中鍵/Alt拖曳旋轉鏡頭",
 		locked or h.moved_this_turn, main.active_mode == "MOVE", EWTheme.col("cyan"),
 		hero_ok and tut_act == "MOVE" and main.active_mode != "MOVE",
 		func() -> void: main.call("_set_mode", "MOVE"),
@@ -951,9 +1015,7 @@ static func refresh_action_bar(main: Control) -> void:
 		)
 		var is_sel: bool = main.active_mode == "SKILL" and main.active_skill_id == sid
 		var glow: bool = hero_ok and want_sid == sid and not is_sel
-		var sk_col: Color = EWTheme.col("gold") if EWTheme.active_mode == EWTheme.Mode.ATELIER_LIGHT else (
-			vpack.get_skill_color(sid) if vpack != null else EWTheme.col("gold")
-		)
+		var sk_col: Color = vpack.get_skill_color(sid) if vpack != null else EWTheme.col("gold")
 		var sb := add_bar_btn(
 			main.action_bar, label, "%s · %s\n%s" % [String(sk["verb"]), String(sk["desc"]), String(sk["empower_desc"])], not can_use,
 			is_sel, sk_col, glow,
@@ -961,7 +1023,7 @@ static func refresh_action_bar(main: Control) -> void:
 			"BtnSkill_" + sid
 		)
 		sb.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
-		var coin_ico := get_scaled_icon(vpack, String(sk.get("visual_key", "")), 24)
+		var coin_ico := get_scaled_icon(vpack, String(sk.get("visual_key", "")), 22)
 		if coin_ico != null:
 			sb.icon = coin_ico
 		if is_sel and not glow:
@@ -1000,8 +1062,10 @@ static func refresh_action_bar(main: Control) -> void:
 
 
 static func refresh_sub_bar(main: Control, tut_act: String) -> void:
+	## Show DirBar contextually ONLY when aiming a SKILL or REWRITE_LAW (hidden in IDLE!).
 	var st: EWState = main.state
 	if main.active_mode == "REWRITE_LAW":
+		main.dir_bar.visible = true
 		var lbl_lw := Label.new()
 		lbl_lw.text = "轉律法則："
 		lbl_lw.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
@@ -1019,6 +1083,7 @@ static func refresh_sub_bar(main: Control, tut_act: String) -> void:
 			)
 			lb.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 	elif main.active_mode == "SKILL" and EWTypes.SKILLS.has(main.active_skill_id):
+		main.dir_bar.visible = true
 		var sk: Dictionary = EWTypes.SKILLS[main.active_skill_id]
 		if sk["can_empower"]:
 			main.btn_empower = Button.new()
@@ -1077,12 +1142,7 @@ static func refresh_sub_bar(main: Control, tut_act: String) -> void:
 		lbl_sd.add_theme_color_override("font_color", EWTheme.col("subtle"))
 		main.dir_bar.add_child(lbl_sd)
 	else:
-		var lbl_tip := Label.new()
-		lbl_tip.text = "點淡藍格移動 · 右鍵取消 · 滾輪縮放 · 中鍵/Alt拖曳或 [,][.] 旋轉鏡頭 ([Home]復位) · [V] 切換視圖"
-		EWTheme.configure_clipped_label(lbl_tip, true)
-		lbl_tip.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
-		lbl_tip.add_theme_color_override("font_color", EWTheme.col("muted"))
-		main.dir_bar.add_child(lbl_tip)
+		main.dir_bar.visible = false
 
 
 static func build_agent_ui_snapshot(main: Control) -> Dictionary:
@@ -1093,10 +1153,13 @@ static func build_agent_ui_snapshot(main: Control) -> Dictionary:
 	var named_refs: Dictionary = {
 		"RootMargin": main.root_margin,
 		"BoardView": main.board_view,
-		"TopChromePanel": main.top_chrome_panel,
+		"TopNavCapsule": main.top_nav_capsule,
+		"TopStatusCapsule": main.top_status_capsule,
+		"TopToolsCapsule": main.top_tools_capsule,
 		"ObjectiveCard": main.objective_card,
 		"SquadCard": main.squad_card,
 		"IntentCard": main.intent_card,
+		"InspectorPill": main.inspector_pill,
 		"BottomDeckPanel": main.bottom_deck_panel,
 		"BtnTutorial": main.btn_tutorial,
 		"BtnExpedition": main.btn_expedition,
@@ -1145,8 +1208,9 @@ static func build_agent_ui_snapshot(main: Control) -> Dictionary:
 	var vp_area := maxf(1.0, vp_size.x * vp_size.y)
 	var hud_area := 0.0
 	var chrome_panels: Array[Control] = [
-		main.top_chrome_panel, main.objective_card, main.squad_card,
-		main.intent_card, main.right_panel, main.sandbox_panel, main.bottom_deck_panel,
+		main.top_nav_capsule, main.top_status_capsule, main.top_tools_capsule,
+		main.objective_card, main.squad_card, main.intent_card,
+		main.inspector_pill, main.right_panel, main.sandbox_panel, main.bottom_deck_panel,
 	]
 	for p in chrome_panels:
 		if p != null and p.is_visible_in_tree():
