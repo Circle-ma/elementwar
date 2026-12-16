@@ -1013,9 +1013,10 @@ static func refresh_action_bar(main: Control) -> void:
 		var sk: Dictionary = EWTypes.SKILLS[sid]
 		var is_cat: bool = sk["is_catalyst"]
 		var hk: String = hotkeys[i] if i < hotkeys.size() else ""
+		var sname := EWLocale.skill_name(sid)
 		var label := (
-			"[%s] %s ×%d ◆" % [hk, String(sk["name"]).replace(" [速投·1靈]", ""), h.catalysts_left]
-			if is_cat else "[%s] %s" % [hk, String(sk["name"])]
+			"[%s] %s ×%d ◆" % [hk, sname.replace(" [速投·1靈]", "").replace(" [1◆]", ""), h.catalysts_left]
+			if is_cat else "[%s] %s" % [hk, sname]
 		)
 		var can_use := not locked and (
 			h.catalysts_left > 0 and not h.catalyst_used_this_turn and st.flux >= 1

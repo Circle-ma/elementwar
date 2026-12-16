@@ -20,7 +20,7 @@ var _next_player: int = 0
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless" or AudioServer.get_bus_count() == 0:
+	if EWStorage.is_headless() or AudioServer.get_bus_count() == 0:
 		enabled = false
 		set_process(false)
 		return
@@ -120,12 +120,6 @@ func play_timeline(timeline: Dictionary) -> void:
 		var sid := String(cue.get("id", ""))
 		if sid != "" and _streams.has(sid):
 			schedule_play(sid, float(cue.get("time", 0.0)), float(cue.get("vol_db", 0.0)), float(cue.get("pitch", 1.0)))
-
-
-func play_for_events(events: Array, chain_name: String = "") -> void:
-	if not enabled or muted:
-		return
-	play_timeline(EWTimeline.compile(events, chain_name))
 
 
 func _build_bank() -> void:

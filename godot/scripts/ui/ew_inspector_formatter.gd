@@ -98,7 +98,7 @@ static func _append_body_lines(lines: PackedStringArray, state: EWState, b: EWSt
 	lines.append("  沾染：%s · 標籤：%s" % [coat_names[eff_coat], ", ".join(tr_keys)])
 	for rid in b.relic_ids:
 		if EWTypes.RELICS.has(rid):
-			lines.append("  " + EWTheme.bb("gold", String(EWTypes.RELICS[rid]["name"])))
+			lines.append("  " + EWTheme.bb("gold", EWLocale.relic_name(String(rid))))
 	for it in state.intents:
 		if it.enemy_id == b.id:
 			var p_int := EWQueries.compute_intent_preview(state, it)

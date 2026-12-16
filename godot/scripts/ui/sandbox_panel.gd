@@ -125,14 +125,37 @@ func _build_ui() -> void:
 	tabs.add_child(_build_io_bench_tab())
 
 
-func _build_brush_tab() -> ScrollContainer:
+func _make_tab_scroll(tab_title: String, sep: int = 6) -> Dictionary:
 	var sc := ScrollContainer.new()
-	sc.name = "畫筆佈局"
+	sc.name = tab_title
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", sep)
 	sc.add_child(v)
+	return {"scroll": sc, "vbox": v}
+
+
+func _select_opt_id(opt: OptionButton, target_id: int) -> void:
+	for i in range(opt.item_count):
+		if opt.get_item_id(i) == target_id:
+			opt.select(i)
+			return
+
+
+func _erase_pending_spawns_at(coord: Vector2i) -> bool:
+	var removed := false
+	for idx in range(state.pending_spawns.size() - 1, -1, -1):
+		if state.pending_spawns[idx].pos == coord:
+			state.pending_spawns.remove_at(idx)
+			removed = true
+	return removed
+
+
+func _build_brush_tab() -> ScrollContainer:
+	var tab := _make_tab_scroll("畫筆佈局", 6)
+	var sc: ScrollContainer = tab["scroll"]
+	var v: VBoxContainer = tab["vbox"]
 
 	var tip := Label.new()
 	tip.text = "左鍵點/拖曳繪製，右鍵擦除。放既有英雄將移動位置。"
@@ -241,8 +264,8 @@ func _build_brush_tab() -> ScrollContainer:
 	btn_reai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_reai.pressed.connect(func() -> void:
 		if state == null: return
-		EWAI.generate_telegraphs(state)
-		state.beat = EWTypes.Beat.PLAYER
+		var prepped := EWSim.prepare_playtest_state(state, true)
+		state.intents = prepped.intents
 		request_log.emit(EWTheme.bb("cyan", "✎ 已依目前佈局重算 AI 預告"))
 		state_modified.emit()
 	)
@@ -263,8 +286,6 @@ func _build_brush_tab() -> ScrollContainer:
 		state.require_objective_alive = false
 		state.max_rounds = 0
 		state.sequence_rank = 6
-		state.game_status = "PLAYING"
-		state.beat = EWTypes.Beat.PLAYER
 		state.add_body(EWSerializer.create_preset_body("hero_kael", Vector2i(1, 4)))
 		state.add_body(EWSerializer.create_preset_body("hero_vela", Vector2i(1, 5)))
 		state.add_body(EWSerializer.create_preset_body("hero_sol", Vector2i(1, 6)))
@@ -275,13 +296,9 @@ func _build_brush_tab() -> ScrollContainer:
 
 
 func _build_tuning_tab() -> ScrollContainer:
-	var sc := ScrollContainer.new()
-	sc.name = "即時調參"
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 5)
-	sc.add_child(v)
+	var tab := _make_tab_scroll("即時調參", 5)
+	var sc: ScrollContainer = tab["scroll"]
+	var v: VBoxContainer = tab["vbox"]
 
 	var hdr_h := HBoxContainer.new()
 	v.add_child(hdr_h)
@@ -334,13 +351,9 @@ func _build_tuning_tab() -> ScrollContainer:
 
 
 func _build_io_bench_tab() -> ScrollContainer:
-	var sc := ScrollContainer.new()
-	sc.name = "關卡與評測"
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 6)
-	sc.add_child(v)
+	var tab := _make_tab_scroll("關卡與評測", 6)
+	var sc: ScrollContainer = tab["scroll"]
+	var v: VBoxContainer = tab["vbox"]
 
 	v.add_child(_mini_label("關卡標題："))
 	edit_title = LineEdit.new()
@@ -382,7 +395,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	btn_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_copy.pressed.connect(func() -> void:
 		if state == null: return
-		DisplayServer.clipboard_set(EWSerializer.to_json_string(state, false))
+		EWStorage.set_clipboard(EWSerializer.to_json_string(state, false))
 		request_log.emit("[color=#5ce68a]✓ 已複製目前關卡 JSON 至剪貼簿[/color]")
 	)
 	cb_h.add_child(btn_copy)
@@ -391,7 +404,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	btn_paste.text = "剪貼簿匯入 JSON"
 	btn_paste.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_paste.pressed.connect(func() -> void:
-		var txt := DisplayServer.clipboard_get()
+		var txt := EWStorage.get_clipboard()
 		var res := EWSerializer.from_json_string(txt, true)
 		if res["valid"]:
 			request_log.emit("[color=#5ce68a]✓ 成功從剪貼簿匯入關卡！[/color]")
@@ -474,20 +487,11 @@ func sync_from_state(st: EWState, editing: bool) -> void:
 	btn_playtest.text = "▶ 進入實戰測試" if is_editing else "✎ 返回沙盒編輯"
 
 	if state != null:
-		for i in range(opt_wind.item_count):
-			if opt_wind.get_item_id(i) - 10 == state.wind:
-				opt_wind.select(i)
-				break
+		_select_opt_id(opt_wind, state.wind + 10)
 		spin_flux.max_value = state.config.max_flux
 		spin_flux.value = state.flux
-		for i in range(opt_seq.item_count):
-			if opt_seq.get_item_id(i) == state.sequence_rank:
-				opt_seq.select(i)
-				break
-		for i in range(opt_ambient.item_count):
-			if opt_ambient.get_item_id(i) == state.ambient_temp:
-				opt_ambient.select(i)
-				break
+		_select_opt_id(opt_seq, state.sequence_rank)
+		_select_opt_id(opt_ambient, state.ambient_temp)
 		edit_title.text = state.scenario_title
 
 		for k in param_spinboxes.keys():
@@ -551,11 +555,7 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 	var c := state.cell_at(coord)
 
 	if mouse_button == MOUSE_BUTTON_RIGHT:
-		var removed_sp := false
-		for idx in range(state.pending_spawns.size() - 1, -1, -1):
-			if state.pending_spawns[idx].pos == coord:
-				state.pending_spawns.remove_at(idx)
-				removed_sp = true
+		var removed_sp := _erase_pending_spawns_at(coord)
 		if c.body_id != "":
 			state.remove_body(c.body_id)
 		elif state.overwatch_traps.has(coord):
@@ -634,9 +634,7 @@ func apply_brush(coord: Vector2i, mouse_button: int) -> bool:
 		"BODY":
 			if bid == "ERASE_BODY":
 				if c.body_id != "": state.remove_body(c.body_id)
-				for idx in range(state.pending_spawns.size() - 1, -1, -1):
-					if state.pending_spawns[idx].pos == coord:
-						state.pending_spawns.remove_at(idx)
+				_erase_pending_spawns_at(coord)
 			elif bid == "SPAWN_ARSON" or bid == "SPAWN_HOUND":
 				_apply_spawn_brush(coord, bid)
 			elif c.terrain.kind != EWTypes.TerrainKind.WALL and c.terrain.kind != EWTypes.TerrainKind.PIT:
@@ -667,9 +665,7 @@ func _apply_spawn_brush(coord: Vector2i, bid: String) -> bool:
 	var c := state.cell_at(coord)
 	if c.terrain.kind == EWTypes.TerrainKind.WALL or c.terrain.kind == EWTypes.TerrainKind.PIT:
 		return false
-	for idx in range(state.pending_spawns.size() - 1, -1, -1):
-		if state.pending_spawns[idx].pos == coord:
-			state.pending_spawns.remove_at(idx)
+	_erase_pending_spawns_at(coord)
 	var sp := EWState.SpawnTelegraph.new()
 	sp.pos = coord
 	sp.archetype = "ARSONIST" if bid == "SPAWN_ARSON" else "STORM_HOUND"
@@ -725,12 +721,7 @@ func _on_run_ai_bench() -> void:
 	if state.get_heroes().is_empty() or state.get_enemies().is_empty():
 		lbl_bench_out.text = "[color=#ef6060]需要至少 1 名英雄與 1 名敵人才能進行 AI 試跑評測。[/color]"
 		return
-	var test_st := state.clone()
-	test_st.game_status = "PLAYING"
-	test_st.round = 1
-	test_st.beat = EWTypes.Beat.PLAYER
-	if test_st.intents.is_empty():
-		EWAI.generate_telegraphs(test_st)
+	var test_st := EWSim.prepare_playtest_state(state, false)
 
 	var cmp := EWBot.compare_policies(test_st, 8)
 	var n: Dictionary = cmp["naive"]

@@ -246,7 +246,7 @@ func mark_dirty() -> void:
 
 
 func _tick_camera_hotkeys(delta: float) -> void:
-	if state == null or sandbox_edit_mode or DisplayServer.get_name() == "headless":
+	if state == null or sandbox_edit_mode or EWStorage.is_headless():
 		return
 	var focused := get_viewport().gui_get_focus_owner()
 	if focused is LineEdit or focused is TextEdit:
@@ -407,11 +407,6 @@ func play_timeline(timeline: Dictionary) -> void:
 	if skin != null:
 		skin.on_timeline_played(state, timeline)
 	mark_dirty()
-
-
-func invalidate_intent_cache() -> void:
-	_cache_state_id = 0
-	_cache_prev_id = 0
 
 
 func _ensure_intent_cache(prev_state: EWState) -> void:

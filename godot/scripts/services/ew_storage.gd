@@ -9,13 +9,70 @@ extends RefCounted
 const CAMPAIGN_META_PATH: String = "user://ew_campaign_meta.json"
 const ACTIVE_RUN_PATH: String = "user://ew_active_run.json"
 const TUTORIAL_PROGRESS_PATH: String = "user://ew_tutorial_progress.json"
-const REPLAYS_DIR: String = "user://ew_replays"
 
 static var _loader_installed: bool = false
 
 
 static func is_headless() -> bool:
 	return DisplayServer.get_name() == "headless"
+
+
+static func file_exists(path: String) -> bool:
+	return not path.is_empty() and FileAccess.file_exists(path)
+
+
+static func read_text_file(path: String) -> String:
+	return FileAccess.get_file_as_string(path) if file_exists(path) else ""
+
+
+static func set_clipboard(text: String) -> void:
+	if not is_headless():
+		DisplayServer.clipboard_set(text)
+
+
+static func get_clipboard() -> String:
+	return "" if is_headless() else DisplayServer.clipboard_get()
+
+
+static func list_json_basenames(dir_path: String) -> Array[String]:
+	var out: Array[String] = []
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return out
+	d.list_dir_begin()
+	var fn := d.get_next()
+	while fn != "":
+		if not d.current_is_dir() and fn.ends_with(".json"):
+			out.append(fn.get_basename())
+		fn = d.get_next()
+	d.list_dir_end()
+	out.sort()
+	return out
+
+
+static func load_config_dict(path: String, schema: Dictionary) -> Dictionary:
+	## Loads a Godot ConfigFile into a flat {key: value} dictionary using schema {key: [section, cfg_key, default]}.
+	var out: Dictionary = {}
+	for k in schema.keys():
+		var spec: Array = schema[k]
+		out[k] = spec[2]
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return out
+	for k in schema.keys():
+		var spec: Array = schema[k]
+		out[k] = cfg.get_value(String(spec[0]), String(spec[1]), spec[2])
+	return out
+
+
+static func save_config_dict(path: String, schema: Dictionary, values: Dictionary, allow_headless: bool = false) -> void:
+	if is_headless() and not allow_headless:
+		return
+	var cfg := ConfigFile.new()
+	for k in schema.keys():
+		var spec: Array = schema[k]
+		cfg.set_value(String(spec[0]), String(spec[1]), values.get(k, spec[2]))
+	cfg.save(path)
 
 
 static func install_scenario_loader(force: bool = false) -> void:
@@ -169,13 +226,6 @@ static func clear_active_run(path: String = ACTIVE_RUN_PATH, allow_headless: boo
 
 static func save_replay(replay_dict: Dictionary, path: String) -> Dictionary:
 	return write_json_file(path, replay_dict)
-
-
-static func load_replay(path: String) -> Dictionary:
-	var r := read_json_file(path)
-	if not bool(r.get("ok", false)):
-		return {"ok": false, "valid": false, "errors": [String(r.get("error", "Read failed"))]}
-	return {"ok": true, "valid": true, "data": r["data"] as Dictionary, "path": path}
 
 
 # ==============================================================================

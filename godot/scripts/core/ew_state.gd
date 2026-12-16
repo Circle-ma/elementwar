@@ -260,6 +260,10 @@ func init_empty(w: int = 8, h: int = 8) -> void:
 	overwatch_traps.clear()
 	pending_spawns.clear()
 	wave_schedule.clear()
+	round = 1
+	beat = EWTypes.Beat.PLAYER
+	game_status = "PLAYING"
+	status_reason = ""
 
 
 func clone() -> EWState:

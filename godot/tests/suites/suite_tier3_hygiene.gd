@@ -247,6 +247,22 @@ static func test_settings_clamping_and_timings(t: EWTestCtx) -> void:
 	s.locale = "en"
 	s.board_skin = "schematic_2d"
 	s.audio_muted = true
+	var tmp_cfg := "user://_unit_test_settings.cfg"
+	s.save_to_disk(tmp_cfg, true)
+	var s2 := EWSettings.new()
+	s2.load_from_disk(tmp_cfg)
+	t.check(s2.locale == "en" and s2.board_skin == "schematic_2d" and s2.audio_muted,
+		"Settings: EWStorage ConfigFile roundtrip persists preferences cleanly")
+	EWStorage.save_config_dict(tmp_cfg, EWSettings.CONFIG_SCHEMA, {
+		"ui_scale": 9.9, "audio_volume": -5.0, "anim_speed": 99.0, "locale": "xx_BAD", "board_skin": "bad_skin", "stretch_aspect": "weird"
+	}, true)
+	s2.load_from_disk(tmp_cfg)
+	t.check(
+		is_equal_approx(s2.ui_scale, 1.25) and is_equal_approx(s2.audio_volume, 0.0) and is_equal_approx(s2.anim_speed, 5.0)
+		and s2.locale == "zh_TW" and s2.board_skin == "diorama_3d" and s2.stretch_aspect == "expand",
+		"Settings: load_from_disk clamps out-of-range floats and sanitizes invalid enums"
+	)
+	EWStorage.remove_file(tmp_cfg)
 	s.reset_defaults()
 	t.check(s.locale == "zh_TW" and s.board_skin == "diorama_3d" and not s.audio_muted and s.stretch_aspect == "expand",
 		"Settings: reset_defaults restores canonical defaults")

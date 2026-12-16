@@ -165,7 +165,7 @@ func _ready() -> void:
 	tutorial_completed_map = EWStorage.load_tutorial_progress()
 	settings.load_from_disk()
 	add_child(audio)
-	if DisplayServer.get_name() != "headless":
+	if not EWStorage.is_headless():
 		DisplayServer.window_set_min_size(Vector2i(960, 540))
 	_setup_theme()
 	_build_ui()
@@ -637,11 +637,7 @@ func _on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 		editor_snapshot = state.clone()
 		sandbox_editing = false
 		board_view.sandbox_edit_mode = false
-		state.game_status = "PLAYING"
-		state.round = 1
-		state.beat = EWTypes.Beat.PLAYER
-		if state.intents.is_empty() and not state.get_enemies().is_empty():
-			EWAI.generate_telegraphs(state)
+		state = EWSim.prepare_playtest_state(state, false)
 		app_flow.begin_stage(state, false)
 		input_fsm.reset_for_state(state)
 		_set_mode("IDLE")
@@ -853,13 +849,6 @@ func _schedule_delayed_end_modal(epoch: int) -> void:
 	await get_tree().create_timer(clampf(0.55 / maxf(0.5, settings.anim_speed), 0.15, 0.75)).timeout
 	if epoch == session_epoch and state != null and state.game_status != "PLAYING":
 		_present_end_of_battle_modal()
-
-
-func _add_bar_btn(
-	parent: Node, label: String, tip: String, is_disabled: bool,
-	is_active: bool, active_col: Color, glow: bool, on_press: Callable
-) -> Button:
-	return EWMainHUD.add_bar_btn(parent, label, tip, is_disabled, is_active, active_col, glow, on_press)
 
 
 func _refresh_action_bar() -> void:
@@ -1104,7 +1093,7 @@ func _commit_command(cmd: Dictionary) -> void:
 	if campaign.active and not tutorial_active and state.game_status == "PLAYING":
 		app_flow.auto_save_expedition(campaign, state)
 		_sync_continue_run_btn()
-	if state.game_status != "PLAYING" and not tutorial_active and DisplayServer.get_name() != "headless":
+	if state.game_status != "PLAYING" and not tutorial_active and not EWStorage.is_headless():
 		_end_modal_pending = true
 		_refresh_ui()
 		_schedule_delayed_end_modal(session_epoch)
