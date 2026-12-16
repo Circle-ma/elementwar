@@ -20,7 +20,7 @@ var _next_player: int = 0
 
 
 func _ready() -> void:
-	if EWStorage.is_headless() or AudioServer.get_bus_count() == 0:
+	if EWStorage.is_headless() or AudioServer.get_bus_count() == 0 or AudioServer.get_driver_name() == "Dummy":
 		enabled = false
 		set_process(false)
 		return
@@ -31,6 +31,17 @@ func _ready() -> void:
 		_players.append(p)
 	_build_bank()
 	set_process(true)
+
+
+func _exit_tree() -> void:
+	_scheduled.clear()
+	for p in _players:
+		if is_instance_valid(p):
+			p.stop()
+			p.stream = null
+	_players.clear()
+	_streams.clear()
+	_custom_streams.clear()
 
 
 func _process(delta: float) -> void:

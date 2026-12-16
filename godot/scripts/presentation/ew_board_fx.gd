@@ -428,6 +428,8 @@ static func _ev_label(ev: Dictionary, fallback: String, text_formatter: Callable
 
 
 func add_floater(coord: Vector2i, center_px: Vector2, text: String, col: Color, delay: float, tile_slots: Dictionary) -> void:
+	if text.is_empty():
+		return
 	var slot := int(tile_slots.get(coord, 0))
 	tile_slots[coord] = slot + 1
 	var y_stack := -10.0 - float(slot) * 18.0

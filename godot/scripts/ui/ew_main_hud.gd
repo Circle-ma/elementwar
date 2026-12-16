@@ -452,8 +452,15 @@ static func _build_center_board(main: MainController, mid_h: HBoxContainer) -> V
 	var center_v := _mk_box(mid_h, true, 6, "CenterColumn", true, Control.SIZE_EXPAND_FILL, Control.SIZE_EXPAND_FILL)
 	center_v.custom_minimum_size = Vector2(360, 0)
 
+	var coach_margin := MarginContainer.new()
+	coach_margin.name = "TutorialCoachMargin"
+	coach_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coach_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coach_margin.add_theme_constant_override("margin_right", 228)
+	center_v.add_child(coach_margin)
+
 	var coach_slot: VBoxContainer = _mk_box(
-		center_v, true, -1, "TutorialCoachSlot", true, Control.SIZE_EXPAND_FILL
+		coach_margin, true, -1, "TutorialCoachSlot", true, Control.SIZE_EXPAND_FILL
 	) as VBoxContainer
 
 	var board_holder := Control.new()
@@ -848,6 +855,7 @@ static func build_agent_ui_snapshot(main: MainController) -> Dictionary:
 		"RightSidebar": main.right_panel, "SandboxPanel": main.sandbox_panel,
 		"ActionBar": main.action_bar, "DirBar": main.dir_bar,
 		"BtnUndo": main.btn_undo, "BtnResetTurn": main.btn_reset_turn, "BtnEndTurn": main.btn_end_turn,
+		"CoachPanel": main.tutorial_ui.coach_panel if main.tutorial_ui != null else null,
 		"ResultOverlay": main.result_overlay, "CampaignDraftOverlay": main.campaign_overlay,
 	}
 	for cname in named_refs.keys():
@@ -868,6 +876,20 @@ static func build_agent_ui_snapshot(main: MainController) -> Dictionary:
 				defects.append("Zero-size visible control: %s (%s)" % [cname, r.size])
 			if r.position.x < -1.0 or r.position.y < -1.0 or r.end.x > vp_size.x + 1.5 or r.end.y > vp_size.y + 1.5:
 				defects.append("Control %s overflows viewport %s: rect=%s" % [cname, vp_size, r])
+
+	var hud_pairs: Array[Array] = [
+		["CoachPanel", "InspectorPill"],
+		["CoachPanel", "RightSidebar"],
+		["TopNavCapsule", "TopStatusCapsule"],
+		["TopStatusCapsule", "TopToolsCapsule"],
+	]
+	for pair: Array in hud_pairs:
+		var a_ctrl: Control = named_refs.get(String(pair[0]), null) as Control
+		var b_ctrl: Control = named_refs.get(String(pair[1]), null) as Control
+		if a_ctrl != null and b_ctrl != null and a_ctrl.is_visible_in_tree() and b_ctrl.is_visible_in_tree():
+			var inter := a_ctrl.get_global_rect().intersection(b_ctrl.get_global_rect())
+			if inter.size.x > 1.0 and inter.size.y > 1.0:
+				defects.append("HUD overlap: %s intersects %s (%s)" % [pair[0], pair[1], inter])
 
 	var vp_area := maxf(1.0, vp_size.x * vp_size.y)
 	var hud_area := 0.0

@@ -103,6 +103,12 @@ func _run() -> void:
 				bv.hovered_tile = hpos
 				main.call("on_tile_hovered", hpos)
 
+	if args.has("welcome") and tut_ui != null:
+		tut_ui.show_welcome()
+		var af: EWAppFlow = main.get("app_flow") as EWAppFlow
+		if af != null:
+			af.set_screen(EWAppFlow.Screen.WELCOME)
+
 	if args.has("draft"):
 		var st_d: EWState = main.get("state") as EWState
 		var camp: EWCampaign = main.get("campaign") as EWCampaign

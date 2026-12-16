@@ -233,6 +233,14 @@ func _run_all() -> void:
 	main.call("start_tutorial_lesson", "tut_01_basics")
 	await process_frame
 	_assert(bool(main.get("tutorial_active")) and tut_ui.coach_panel.visible, "Tutorial UI: Lesson 1 coach panel active")
+	bv.hovered_tile = Vector2i(2, 2)
+	main.call("on_tile_hovered", Vector2i(2, 2))
+	await process_frame
+	var tut_snap: Dictionary = main.call("get_agent_ui_snapshot")
+	_assert(bool(tut_snap.get("ok", false)),
+		"Tutorial UI: CoachPanel has zero HUD overlap with InspectorPill/RightSidebar (%s)" % str(tut_snap.get("defects", [])))
+	bv.hovered_tile = Vector2i(-1, -1)
+	main.call("on_tile_hovered", Vector2i(-1, -1))
 	_assert(bv.tutorial_focus_tiles.has(Vector2i(2, 2)), "Tutorial UI: Board spotlight beacons focus (2,2)")
 	main.call("set_mode", "MOVE")
 	main.call("on_tile_clicked", Vector2i(2, 2), MOUSE_BUTTON_LEFT)

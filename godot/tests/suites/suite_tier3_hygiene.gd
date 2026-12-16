@@ -392,6 +392,9 @@ static func test_board_fx_timeline_and_schematic_projection(t: EWTestCtx) -> voi
 	fx.clear()
 	t.check(not fx.has_active_fx() and fx.compute_shake_offset(0.1) == Vector2.ZERO,
 		"BoardFX: clear() resets shake and all transient FX immediately")
+	fx.spawn_event_fx(st, [{"type": "SPAWN_TELEGRAPH", "pos": Vector2i(2, 2)}], 64.0, center_fn)
+	t.check(fx.fx_rings.size() == 1 and fx.floaters.is_empty(),
+		"BoardFX: empty-text SPAWN_TELEGRAPH spawns ring without blank floater")
 
 	var skin := EWSchematicSkin.new()
 	skin.set_safe_rect(Rect2(220, 60, 840, 580))
