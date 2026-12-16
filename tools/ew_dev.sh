@@ -71,12 +71,23 @@ run_godot_checked() {
   require_godot
   local out
   local rc=0
-  out="$("$GODOT_BIN" "$@" 2>&1)" || rc=$?
+  out="$("$GODOT_BIN" --no-header "$@" 2>&1)" || rc=$?
   printf '%s\n' "$out"
   if [[ $rc -ne 0 ]] || printf '%s' "$out" | grep -qE "SCRIPT ERROR:|ERROR: Failed to load|\[FAIL\]"; then
     echo "ERROR: Godot execution reported script or assertion failure!" >&2
     return 1
   fi
+}
+
+run_godot_stage_bg() {
+  local log_file="$1"
+  shift
+  local rc=0
+  "$GODOT_BIN" --no-header "$@" >"$log_file" 2>&1 || rc=$?
+  if [[ $rc -ne 0 ]] || grep -qE "SCRIPT ERROR:|ERROR: Failed to load|\[FAIL\]" "$log_file"; then
+    return 1
+  fi
+  return 0
 }
 
 package_playtest() {
@@ -196,7 +207,7 @@ case "$cmd" in
     python3 "$ROOT_DIR/tools/repo_check.py" "$@"
     ;;
   smoke)
-    run_godot_checked --no-header --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=smoke
+    run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=smoke
     ;;
   boot)
     run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
@@ -269,12 +280,31 @@ case "$cmd" in
   quick)
     echo "[1/4] Static Repo, DAG, Portability & MCP Audit..."
     python3 "$ROOT_DIR/tools/repo_check.py"
+    require_godot
+    local_tmp="$(mktemp -d)"
+    trap 'rm -rf "$local_tmp"' EXIT
+    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests) >"$local_tmp/lint.log" 2>&1 &
+    pid_lint=$!
+    run_godot_stage_bg "$local_tmp/boot.log" --headless --path "$GODOT_DIR" --quit-after 15 &
+    pid_boot=$!
+    run_godot_stage_bg "$local_tmp/smoke.log" --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=smoke &
+    pid_smoke=$!
+    fail=0
     echo "[2/4] GDScript Static Lint (gdlint)..."
-    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
+    wait "$pid_lint" || fail=1
+    cat "$local_tmp/lint.log"
     echo "[3/4] Headless Scene Boot (Main.tscn)..."
-    run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
+    wait "$pid_boot" || fail=1
+    [[ -s "$local_tmp/boot.log" ]] && cat "$local_tmp/boot.log"
     echo "[4/4] Serializer & Schema Roundtrip Smoke (cli --mode=smoke)..."
-    run_godot_checked --no-header --headless --path "$GODOT_DIR" -s res://tests/agent_cli.gd -- --mode=smoke >/dev/null
+    if ! wait "$pid_smoke"; then
+      fail=1
+      cat "$local_tmp/smoke.log"
+    fi
+    if [[ $fail -ne 0 ]]; then
+      echo "ERROR: Fast AI verification failed!" >&2
+      exit 1
+    fi
     echo "=== FAST AI VERIFICATION PASSED ==="
     ;;
   doctor)
@@ -302,16 +332,52 @@ case "$cmd" in
   check)
     echo "[1/6] Static Repo, DAG, Portability & MCP Audit..."
     python3 "$ROOT_DIR/tools/repo_check.py"
-    echo "[2/6] GDScript Static Lint (gdlint)..."
-    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
-    echo "[3/6] Headless Scene Boot (Main.tscn)..."
-    run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
-    echo "[4/6] End-to-End UI, Sandbox & Agent Snapshot Smoke Test..."
-    run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/ui_smoke_test.gd
-    echo "[5/6] 4-Tier Verification & 2,000-Step 18-Invariant Fuzz Suite..."
-    run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd
-    echo "[6/6] Tier 5 Playability & Balance Telemetry..."
-    run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd
+    if [[ "${1:-}" == "--sequential" ]]; then
+      echo "[2/6] GDScript Static Lint (gdlint)..."
+      (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
+      echo "[3/6] Headless Scene Boot (Main.tscn)..."
+      run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
+      echo "[4/6] End-to-End UI, Sandbox & Agent Snapshot Smoke Test..."
+      run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/ui_smoke_test.gd
+      echo "[5/6] 4-Tier Verification & 2,000-Step 18-Invariant Fuzz Suite..."
+      run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd
+      echo "[6/6] Tier 5 Playability & Balance Telemetry..."
+      run_godot_checked --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd
+    else
+      require_godot
+      local_tmp="$(mktemp -d)"
+      trap 'rm -rf "$local_tmp"' EXIT
+      (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests) >"$local_tmp/lint.log" 2>&1 &
+      pid_lint=$!
+      run_godot_stage_bg "$local_tmp/boot.log" --headless --path "$GODOT_DIR" --quit-after 15 &
+      pid_boot=$!
+      run_godot_stage_bg "$local_tmp/ui.log" --headless --path "$GODOT_DIR" -s res://tests/ui_smoke_test.gd &
+      pid_ui=$!
+      run_godot_stage_bg "$local_tmp/test.log" --headless --path "$GODOT_DIR" -s res://tests/test_runner.gd &
+      pid_test=$!
+      run_godot_stage_bg "$local_tmp/bench.log" --headless --path "$GODOT_DIR" -s res://tests/playability_bench.gd &
+      pid_bench=$!
+      fail=0
+      echo "[2/6] GDScript Static Lint (gdlint)..."
+      wait "$pid_lint" || fail=1
+      cat "$local_tmp/lint.log"
+      echo "[3/6] Headless Scene Boot (Main.tscn)..."
+      wait "$pid_boot" || fail=1
+      [[ -s "$local_tmp/boot.log" ]] && cat "$local_tmp/boot.log"
+      echo "[4/6] End-to-End UI, Sandbox & Agent Snapshot Smoke Test..."
+      wait "$pid_ui" || fail=1
+      cat "$local_tmp/ui.log"
+      echo "[5/6] 4-Tier Verification & 2,000-Step 18-Invariant Fuzz Suite..."
+      wait "$pid_test" || fail=1
+      cat "$local_tmp/test.log"
+      echo "[6/6] Tier 5 Playability & Balance Telemetry..."
+      wait "$pid_bench" || fail=1
+      cat "$local_tmp/bench.log"
+      if [[ $fail -ne 0 ]]; then
+        echo "ERROR: One or more verification stages failed!" >&2
+        exit 1
+      fi
+    fi
     echo "=== ALL 6 VERIFICATION STAGES PASSED ==="
     ;;
   *)

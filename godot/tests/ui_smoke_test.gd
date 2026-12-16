@@ -352,6 +352,8 @@ func _run_all() -> void:
 	var ui_snap: Dictionary = main.call("get_agent_ui_snapshot")
 	_assert(bool(ui_snap.get("ok", false)) and bool(ui_snap.get("layout_fits", false)),
 		"AgentUI: get_agent_ui_snapshot() reports 0 defects at 1280x720 (%s)" % str(ui_snap.get("defects", [])))
+	_assert(String(ui_snap.get("state_hash_hex", "")).length() == 16 and ui_snap.has("undo_depth") and ui_snap.has("campaign_active"),
+		"AgentUI: snapshot exposes lossless state_hash_hex, undo_depth & campaign_active")
 	var bg: Dictionary = ui_snap.get("board_geometry", {})
 	_assert(bool(bg.get("valid", false)) and (bg.get("tiles", {}) as Dictionary).has("3,4"),
 		"AgentUI: BoardView.get_grid_geometry() exposes exact screen coordinates for all tiles")

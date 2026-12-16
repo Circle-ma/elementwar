@@ -7,7 +7,7 @@ extends SceneTree
 ## Usage via ./tools/ew_dev.sh snap:
 ##   ./tools/ew_dev.sh snap --level=aqueduct_trial --out=/tmp/shot.png
 ##   ./tools/ew_dev.sh snap --level=boss_furnace --size=1280x720 --pulse-preview --hover=3,4 --out=/tmp/boss.png
-##   ./tools/ew_dev.sh snap --level=aqueduct_trial --headless-audit
+##   ./tools/ew_dev.sh snap --level=aqueduct_trial --headless-audit [--dump-state] [--with-legal]
 
 var _started: bool = false
 
@@ -127,6 +127,14 @@ func _run() -> void:
 	if bv_snap != null and bv_snap.visual_pack != null:
 		snap["pack_id"] = bv_snap.visual_pack.pack_id
 		snap["loaded_texture_count"] = bv_snap.visual_pack.get_loaded_count()
+	if args.has("dump-state") or args.has("with-legal"):
+		var st_dump: EWState = main.get("state") as EWState
+		if st_dump != null:
+			if args.has("dump-state"):
+				snap["battle_state"] = EWSerializer.to_dict(st_dump, true)
+				snap["ascii"] = EWSerializer.to_ascii(st_dump)
+			if args.has("with-legal"):
+				snap["legal_actions"] = EWAgentTools.list_legal_actions(st_dump)
 
 	var exit_ok: bool = bool(snap.get("ok", false))
 	if out_png != "":
