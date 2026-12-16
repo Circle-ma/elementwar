@@ -506,14 +506,28 @@ func _run_all() -> void:
 		"NextGenCamera: EWDioramaSkin exposes set_camera_orbit() & set_focus_tile()"
 	)
 	if dio_skin != null:
+		var safe_before_hover: Rect2 = bv.safe_rect
+		bv.hovered_tile = Vector2i(3, 3)
+		main.call("_on_tile_hovered", Vector2i(3, 3))
+		await process_frame
+		_assert(
+			bv.safe_rect == safe_before_hover,
+			"NextGenCamera: Hovering tile & blooming RightSidebar NEVER shifts BoardView.safe_rect"
+		)
+		bv.hovered_tile = Vector2i(-1, -1)
+		main.call("_on_tile_hovered", Vector2i(-1, -1))
 		dio_skin.set_camera_orbit(18.0, 0.88)
+		dio_skin.adjust_camera_pitch(6.0)
+		dio_skin.pan_camera_screen(Vector2(24.0, -12.0))
 		dio_skin.set_focus_tile(Vector2i(3, 4))
 		var orb_info: Dictionary = dio_skin.get_camera_orbit()
 		_assert(
 			is_equal_approx(float(orb_info.get("yaw_offset_deg", 0.0)), 18.0)
+			and is_equal_approx(float(orb_info.get("pitch_offset_deg", 0.0)), 6.0)
 			and is_equal_approx(float(orb_info.get("zoom_factor", 1.0)), 0.88)
+			and (orb_info.get("pan_offset", Vector2.ZERO) as Vector2).length() > 0.01
 			and (orb_info.get("focus_tile", Vector2i(-1, -1)) as Vector2i) == Vector2i(3, 4),
-			"NextGenCamera: EWDioramaSkin orbit/zoom/focus state updates cleanly"
+			"NextGenCamera: EWDioramaSkin orbit/pitch/zoom/pan/focus state updates cleanly"
 		)
 		dio_skin.reset_camera()
 
@@ -525,6 +539,18 @@ func _run_all() -> void:
 	root.add_child(probe_stage)
 	await process_frame
 	probe_stage.set_viewport_metrics(Vector2(1600, 900), Rect2(Vector2(210, 46), Vector2(1160, 740)))
+	probe_stage.set_camera_orbit(-30.0, 1.0)
+	for _k in range(40):
+		probe_stage.sync_frame(0.03, bv.build_presentation_frame(), vpack, bv.fx)
+	var d_neg: float = probe_stage.camera.global_position.distance_to(Vector3(4.0, 0.22, 4.0))
+	probe_stage.set_camera_orbit(30.0, 1.0)
+	for _k in range(40):
+		probe_stage.sync_frame(0.03, bv.build_presentation_frame(), vpack, bv.fx)
+	var d_pos: float = probe_stage.camera.global_position.distance_to(Vector3(4.0, 0.22, 4.0))
+	_assert(
+		absf(d_neg - d_pos) < 0.35,
+		"NextGenCamera: Orbiting keeps constant radius with zero accordion zoom-pumping (|%.2f - %.2f|)" % [d_neg, d_pos]
+	)
 	probe_stage.set_camera_orbit(18.0, 0.88)
 	probe_stage.set_focus_tile(Vector2i(3, 4))
 	probe_stage.sync_frame(0.016, bv.build_presentation_frame(), vpack, bv.fx)

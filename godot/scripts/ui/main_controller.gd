@@ -230,11 +230,11 @@ func _sync_board_safe_rect(holder: Control) -> void:
 	if board_view != null and holder != null and is_instance_valid(holder):
 		var local_pos := holder.global_position - board_view.global_position
 		var r := Rect2(local_pos, holder.size)
-		# In full-bleed 3D diorama mode, leave generous bottom clearance above BottomDeckPanel
-		# so the frontmost tile (0,7) clears the bottom dock cleanly while the flanks open wide!
+		# Keep a rock-steady balanced safe rect independent of transient right inspector popups!
 		if _active_skin_id == "diorama_3d" and not sandbox_open and board_view.size.x > 600.0:
-			var pad_x := minf(16.0, board_view.size.x * 0.012)
-			r = r.grow_individual(pad_x, 0.0, pad_x, 0.0)
+			var pad_l := minf(16.0, board_view.size.x * 0.012)
+			var right_guard := minf(98.0, board_view.size.x * 0.062)
+			r = r.grow_individual(pad_l, 0.0, -right_guard, 0.0)
 			r = r.intersection(Rect2(Vector2(8.0, 44.0), board_view.size - Vector2(16.0, 56.0)))
 		board_view.set_safe_rect(r)
 
@@ -929,21 +929,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					board_view.set_focus_tile(heroes[slot].pos)
 				_set_mode("MOVE" if not heroes[slot].moved_this_turn else "IDLE")
 				_refresh_ui()
-		KEY_COMMA, KEY_BRACKETLEFT:
-			if board_view != null:
-				board_view.adjust_camera_orbit(-8.0)
-		KEY_PERIOD, KEY_BRACKETRIGHT:
-			if board_view != null:
-				board_view.adjust_camera_orbit(8.0)
 		KEY_HOME, KEY_0:
 			if board_view != null:
 				board_view.reset_camera()
-		KEY_MINUS:
-			if board_view != null:
-				board_view.adjust_camera_zoom(0.08)
-		KEY_EQUAL:
-			if board_view != null:
-				board_view.adjust_camera_zoom(-0.08)
 		KEY_M:
 			_set_mode("MOVE")
 		KEY_F:
@@ -991,8 +979,6 @@ func _on_aim_cycle_requested(step: int) -> void:
 
 
 func _on_tile_hovered(coord: Vector2i) -> void:
-	if board_view != null:
-		board_view.set_focus_tile(coord)
 	if input_fsm.apply_natural_auto_aim(state, coord, board_view.valid_targets):
 		board_view.hovered_aim_dir = input_fsm.chosen_dir
 		_refresh_action_bar()

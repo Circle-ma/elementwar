@@ -39,6 +39,11 @@ float vnoise(vec2 p) {
 	);
 }
 
+float fbm2_fast(vec2 p) {
+	return vnoise(p) * 0.68 + vnoise(p * 2.09 + vec2(11.3, 7.1)) * 0.32;
+}
+
+
 float fbm(vec2 p) {
 	float v = 0.0;
 	float a = 0.55;
@@ -231,21 +236,20 @@ void fragment() {
 		alpha = primary_color.a * core * end_taper * (0.62 + chev * 0.38);
 		rough = 0.24;
 	} else {
-		// Mode 9: Domain-Warped Tectonic Volcanic Basalt Crust + Branching Incandescent Magma Rivers!
+		// Mode 9: Domain-Warped Tectonic Volcanic Basalt Crust + Branching Incandescent Magma Rivers (60fps fast-path!)
 		vec2 muv = v_world_pos.xz * 0.42 - flow_dir * TIME * flow_speed * 0.06;
-		vec2 warp1 = vec2(fbm(muv * 1.45 + vec2(1.7, 9.2)), fbm(muv * 1.45 + vec2(8.3, 2.8)));
-		vec2 warp2 = vec2(fbm(muv * 2.6 + warp1 * 1.15 - flow_dir * TIME * 0.04), fbm(muv * 2.6 + warp1 * 1.15 + vec2(4.1, 6.5)));
-		vec2 wuv = muv + warp1 * 0.72 + warp2 * 0.38;
+		vec2 warp1 = vec2(fbm2_fast(muv * 1.55 + vec2(1.7, 9.2)), fbm2_fast(muv * 1.55 + vec2(8.3, 2.8)));
+		vec2 wuv = muv + warp1 * 0.88;
 		// Ridged tectonic magma fissures separating broad cooled volcanic crust plates (ZERO polka-dot blobs!)
-		float r1 = 1.0 - abs(fbm(wuv * 1.95) - 0.5) * 2.0;
-		float r2 = 1.0 - abs(fbm(wuv * 3.85 + vec2(3.4, -2.1)) - 0.5) * 2.0;
+		float r1 = 1.0 - abs(fbm2_fast(wuv * 1.95) - 0.5) * 2.0;
+		float r2 = 1.0 - abs(vnoise(wuv * 3.85 + vec2(3.4, -2.1)) - 0.5) * 2.0;
 		float river = pow(clamp(r1, 0.0, 1.0), 3.6);
 		float branch = pow(clamp(r2, 0.0, 1.0), 4.8) * 0.72;
 		float molten = clamp(river + branch, 0.0, 1.0);
 		float hot = smoothstep(0.54, 0.92, molten);
 		float ember_glow = smoothstep(0.18, 0.65, molten);
 		float flick = 0.90 + 0.10 * sin(TIME * 2.8 + warp1.x * 6.0);
-		float crust_n = fbm(v_world_pos.xz * 3.8);
+		float crust_n = vnoise(v_world_pos.xz * 3.8);
 		vec3 basalt_crust = mix(vec3(0.055, 0.038, 0.045), vec3(0.14, 0.08, 0.07), crust_n);
 		vec3 lava_col = mix(primary_color.rgb, accent_color.rgb, hot * 0.80);
 		col = mix(basalt_crust, lava_col, ember_glow);

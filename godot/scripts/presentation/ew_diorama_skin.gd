@@ -7,9 +7,12 @@ extends EWBoardSkin
 ## and 100% pure-math headless fallback projection for Linux CI without GPU.
 
 const SHADER_POST := preload("res://shaders/diorama_post_2d.gdshader")
-const MIN_ZOOM_FACTOR: float = 0.78
-const MAX_ZOOM_FACTOR: float = 1.18
-const MAX_ORBIT_YAW_DEG: float = 38.0
+const MIN_ZOOM_FACTOR: float = 0.62
+const MAX_ZOOM_FACTOR: float = 1.32
+const MAX_ORBIT_YAW_DEG: float = 68.0
+const MIN_PITCH_OFFSET_DEG: float = -10.0
+const MAX_PITCH_OFFSET_DEG: float = 20.0
+const MAX_PAN_RADIUS: float = 3.6
 
 var viewport_rect: TextureRect = null
 var subviewport: SubViewport = null
@@ -18,10 +21,14 @@ var _post_mat: ShaderMaterial = null
 var _host_view: Control = null
 var _safe_rect: Rect2 = Rect2()
 var _view_size: Vector2 = Vector2(1600.0, 900.0)
-var _dof_enabled: bool = true
+var _dof_enabled: bool = false
 var _parallax_enabled: bool = true
 var _orbit_yaw_deg: float = 0.0
+var _orbit_pitch_deg: float = 0.0
 var _zoom_factor: float = 1.0
+var _pan_offset: Vector2 = Vector2.ZERO
+var _camera_dragging: bool = false
+var _camera_dirty: bool = true
 var _focus_tile: Vector2i = Vector2i(-1, -1)
 var _last_state: EWState = null
 
@@ -42,7 +49,7 @@ func attach_to_view(board_view: Control) -> void:
 	subviewport = SubViewport.new()
 	subviewport.name = "DioramaSubViewport"
 	subviewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	subviewport.msaa_3d = Viewport.MSAA_4X
+	subviewport.msaa_3d = Viewport.MSAA_2X
 	subviewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	subviewport.anisotropic_filtering_level = Viewport.ANISOTROPY_16X
 	subviewport.use_taa = false
@@ -93,10 +100,10 @@ func _sync_subviewport_resolution() -> void:
 	var dpi_scale := 1.0
 	if DisplayServer.get_name() != "headless":
 		dpi_scale = clampf(DisplayServer.screen_get_scale(), 1.0, 2.0)
-	# Always render at >=1.5x SSAA (and full 2.0x physical Retina pixels on macOS HiDPI!)
-	var ss := maxf(dpi_scale, 1.5)
-	var tw := clampi(int(round(_view_size.x * ss)), 640, 3200)
-	var th := clampi(int(round(_view_size.y * ss)), 360, 1800)
+	# Crisp 1.20x HiDPI SSAA capped at 1920x1080 (+ 2x MSAA + FXAA + 16x AF) for locked 60fps across all biomes!
+	var ss := clampf(maxf(dpi_scale * 0.60, 1.20), 1.15, 1.20)
+	var tw := clampi(int(round(_view_size.x * ss)), 640, 1920)
+	var th := clampi(int(round(_view_size.y * ss)), 360, 1080)
 	if subviewport.size.x != tw or subviewport.size.y != th:
 		subviewport.size = Vector2i(tw, th)
 
@@ -128,6 +135,7 @@ func update_hover_pointer(local_px: Vector2) -> void:
 func set_camera_orbit(yaw_offset_deg: float, zoom_factor: float) -> void:
 	_orbit_yaw_deg = clampf(yaw_offset_deg, -MAX_ORBIT_YAW_DEG, MAX_ORBIT_YAW_DEG)
 	_zoom_factor = clampf(zoom_factor, MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR)
+	_camera_dirty = true
 	_sync_camera_to_stage()
 
 
@@ -135,14 +143,44 @@ func adjust_camera_orbit(delta_yaw_deg: float) -> void:
 	set_camera_orbit(_orbit_yaw_deg + delta_yaw_deg, _zoom_factor)
 
 
+func adjust_camera_pitch(delta_pitch_deg: float) -> void:
+	_orbit_pitch_deg = clampf(_orbit_pitch_deg + delta_pitch_deg, MIN_PITCH_OFFSET_DEG, MAX_PITCH_OFFSET_DEG)
+	_camera_dirty = true
+	_sync_camera_to_stage()
+
+
 func adjust_camera_zoom(delta_zoom: float) -> void:
 	set_camera_orbit(_orbit_yaw_deg, _zoom_factor + delta_zoom)
 
 
+func adjust_camera_zoom_mult(mult: float) -> void:
+	set_camera_orbit(_orbit_yaw_deg, _zoom_factor * mult)
+
+
+func pan_camera_screen(delta_px: Vector2) -> void:
+	var yaw := deg_to_rad(EWDioramaStage.BASE_YAW_DEG + _orbit_yaw_deg)
+	var right_xz := Vector2(cos(yaw), -sin(yaw))
+	var fwd_xz := Vector2(-sin(yaw), -cos(yaw))
+	var scale := 0.0115 * _zoom_factor
+	_pan_offset = (_pan_offset - right_xz * (delta_px.x * scale) + fwd_xz * (delta_px.y * scale)).limit_length(MAX_PAN_RADIUS)
+	_focus_tile = Vector2i(-1, -1)
+	_camera_dirty = true
+	_sync_camera_to_stage()
+
+
+func set_camera_dragging(active: bool) -> void:
+	_camera_dragging = active
+	if stage != null and stage.has_method("set_camera_dragging"):
+		stage.call("set_camera_dragging", active)
+
+
 func reset_camera() -> void:
 	_orbit_yaw_deg = 0.0
+	_orbit_pitch_deg = 0.0
 	_zoom_factor = 1.0
+	_pan_offset = Vector2.ZERO
 	_focus_tile = Vector2i(-1, -1)
+	_camera_dirty = true
 	_sync_camera_to_stage()
 
 
@@ -155,7 +193,9 @@ func set_focus_tile(coord: Vector2i) -> void:
 func get_camera_orbit() -> Dictionary:
 	return {
 		"yaw_offset_deg": _orbit_yaw_deg,
+		"pitch_offset_deg": _orbit_pitch_deg,
 		"zoom_factor": _zoom_factor,
+		"pan_offset": _pan_offset,
 		"focus_tile": _focus_tile,
 	}
 
@@ -163,8 +203,15 @@ func get_camera_orbit() -> Dictionary:
 func _sync_camera_to_stage() -> void:
 	if stage == null:
 		return
+	_camera_dirty = false
 	if stage.has_method("set_camera_orbit"):
 		stage.call("set_camera_orbit", _orbit_yaw_deg, _zoom_factor)
+	if stage.has_method("set_camera_pitch"):
+		stage.call("set_camera_pitch", _orbit_pitch_deg)
+	if stage.has_method("set_camera_pan"):
+		stage.call("set_camera_pan", _pan_offset)
+	if stage.has_method("set_camera_dragging"):
+		stage.call("set_camera_dragging", _camera_dragging)
 	if stage.has_method("set_focus_tile"):
 		stage.call("set_focus_tile", _focus_tile)
 
@@ -186,7 +233,8 @@ func tick_visuals(
 	_sync_subviewport_resolution()
 	if stage != null:
 		stage.set_viewport_metrics(_view_size, _safe_rect)
-		_sync_camera_to_stage()
+		if _camera_dirty:
+			_sync_camera_to_stage()
 		stage.sync_frame(delta, frame, pack, fx)
 
 

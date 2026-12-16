@@ -115,17 +115,23 @@ static func build_ui(main: Control) -> VBoxContainer:
 
 	_build_top_capsules(main, root_vbox)
 
+	var mid_layer := Control.new()
+	mid_layer.name = "MidLayer"
+	mid_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid_layer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_layer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_child(mid_layer)
+
 	var mid_h := HBoxContainer.new()
 	mid_h.name = "MidHBox"
+	mid_h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mid_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mid_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mid_h.add_theme_constant_override("separation", 8)
-	root_vbox.add_child(mid_h)
+	mid_layer.add_child(mid_h)
 
 	_build_left_cluster(main, mid_h)
 	var coach_slot := _build_center_board(main, mid_h)
-	_build_right_cluster(main, mid_h)
+	_build_right_cluster(main, mid_h, mid_layer)
 	_build_bottom_dock(main, root_vbox)
 
 	# Full-window Warm Museum-Ivory Expedition Tarot Relic Draft modal
@@ -722,15 +728,17 @@ static func _build_center_board(main: Control, mid_h: HBoxContainer) -> VBoxCont
 	return coach_slot
 
 
-static func _build_right_cluster(main: Control, mid_h: HBoxContainer) -> void:
-	## Auto-collapsing right inspector: shows ONLY a tiny top-right dark-glass toggle pill
-	## when idle, and smoothly blooms open on tile hover, End-Turn preview, or pin toggle!
+static func _build_right_cluster(main: Control, mid_h: HBoxContainer, mid_layer: Control) -> void:
+	## True floating top-right inspector overlay: blooms open on tile hover / preview / pin
+	## WITHOUT resizing BoardHolder or shifting the 3D diorama camera!
 	var right_col := VBoxContainer.new()
 	right_col.name = "RightCluster"
 	right_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_col.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	right_col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right_col.grow_vertical = Control.GROW_DIRECTION_END
 	right_col.add_theme_constant_override("separation", 5)
-	mid_h.add_child(right_col)
+	mid_layer.add_child(right_col)
 
 	var pill_panel := PanelContainer.new()
 	pill_panel.name = "InspectorPill"
@@ -841,7 +849,7 @@ static func _build_right_cluster(main: Control, mid_h: HBoxContainer) -> void:
 		main.board_view.queue_redraw()
 	)
 	main.sandbox_panel.request_log.connect(Callable(main, "_append_log"))
-	right_col.add_child(main.sandbox_panel)
+	mid_h.add_child(main.sandbox_panel)
 
 
 static func _build_bottom_dock(main: Control, root_vbox: VBoxContainer) -> void:
@@ -964,7 +972,7 @@ static func refresh_action_bar(main: Control) -> void:
 
 	var btn_mv := add_bar_btn(
 		main.action_bar, "[M] 移 %d" % EWQueries.get_body_move_budget(h),
-		"直接點選棋盤淡藍格即可移動；右鍵取消；滾輪縮放；中鍵/Alt拖曳旋轉鏡頭",
+		"直接點選棋盤淡藍格即可移動；短按右鍵取消；右鍵/中鍵拖曳旋轉俯仰；Shift+拖曳平移；滾輪縮放；[Home] 復位",
 		locked or h.moved_this_turn, main.active_mode == "MOVE", EWTheme.col("cyan"),
 		hero_ok and tut_act == "MOVE" and main.active_mode != "MOVE",
 		func() -> void: main.call("_set_mode", "MOVE"),

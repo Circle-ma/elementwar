@@ -205,6 +205,7 @@ func rebuild_terrain(root: Node3D, state: EWState, pack: EWVisualPack = null) ->
 				_build_wall_tile(root, c, t, pal, mats_ctx, gold_mat, moss_mat)
 			else:
 				_build_floor_tile(root, state, c, t, pal, mats_ctx, gold_mat, moss_mat, daisy_mat)
+	EWDioramaMeshBatcher.batch_static_children(root)
 
 
 func _build_pit_ledge(root: Node3D, c: Vector2i, state: EWState, pal: Dictionary) -> void:
@@ -1013,12 +1014,6 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 				var oc := ot_raw as Vector2i
 				_add_ground_inlay(root, st, oc, m_oilp, 0.74, 0.052)
 				_add_target_rune_ring(root, st, oc, m_arc_oil, 0.29, 0.315, 0.058)
-
-	# 5. Hover cursor tile highlight (crisp gilded corner reticle)
-	if st.in_bounds(frame.hovered_tile):
-		var hc := Color(0.20, 0.84, 0.98, 0.94) if frame.sandbox_edit_mode else Color(0.98, 0.78, 0.24, 0.94)
-		var m_hov := _element_mat("tac_hov_%d" % int(frame.sandbox_edit_mode), 6, hc, Color(1.0, 0.98, 0.84), 0.88, Vector2.RIGHT, null, null, 0)
-		_add_ground_inlay(root, st, frame.hovered_tile, m_hov, 0.93, 0.064)
 
 
 func _add_ground_inlay(root: Node3D, st: EWState, c: Vector2i, mat: Material, sz: float, y_off: float) -> void:

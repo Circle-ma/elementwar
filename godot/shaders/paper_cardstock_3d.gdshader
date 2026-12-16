@@ -58,9 +58,8 @@ float value_noise(vec2 p) {
 }
 
 float fbm2(vec2 p) {
-	float v = value_noise(p) * 0.60;
-	v += value_noise(p * 2.13 + vec2(7.3, 13.1)) * 0.28;
-	v += value_noise(p * 4.41 + vec2(3.7, 9.4)) * 0.12;
+	float v = value_noise(p) * 0.68;
+	v += value_noise(p * 2.13 + vec2(7.3, 13.1)) * 0.32;
 	return v;
 }
 

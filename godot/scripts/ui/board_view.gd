@@ -39,7 +39,10 @@ var drag_origin: Vector2i = Vector2i(-1, -1)
 var drag_start_px: Vector2 = Vector2.ZERO
 var drag_aimed_dir: int = EWTypes.Dir.NONE
 var _orbit_dragging: bool = false
-var _orbit_last_x: float = 0.0
+var _orbit_drag_btn: int = 0
+var _right_press_pending: bool = false
+var _right_press_pos: Vector2 = Vector2.ZERO
+var _right_press_coord: Vector2i = Vector2i(-1, -1)
 
 # Tutorial spotlight beacons & directional arrow
 var tutorial_focus_tiles: Array[Vector2i] = []
@@ -80,7 +83,7 @@ var board_origin: Vector2 = Vector2.ZERO
 var tile_size: float = 72.0
 var board_rect_px: Rect2 = Rect2()
 var safe_rect: Rect2 = Rect2()
-var dof_enabled: bool = true
+var dof_enabled: bool = false
 var parallax_enabled: bool = true
 var continuous_redraw: bool = true # Disabled automatically in minimal/wireframe idle mode
 var event_text_formatter: Callable = Callable()
@@ -160,10 +163,34 @@ func adjust_camera_orbit(delta_yaw_deg: float) -> void:
 		mark_dirty()
 
 
+func adjust_camera_pitch(delta_pitch_deg: float) -> void:
+	if skin != null and skin.has_method("adjust_camera_pitch"):
+		skin.call("adjust_camera_pitch", delta_pitch_deg)
+		mark_dirty()
+
+
 func adjust_camera_zoom(delta_zoom: float) -> void:
 	if skin != null and skin.has_method("adjust_camera_zoom"):
 		skin.call("adjust_camera_zoom", delta_zoom)
 		mark_dirty()
+
+
+func adjust_camera_zoom_mult(mult: float) -> void:
+	if skin != null and skin.has_method("adjust_camera_zoom_mult"):
+		skin.call("adjust_camera_zoom_mult", mult)
+		mark_dirty()
+
+
+func pan_camera_screen(delta_px: Vector2) -> void:
+	if skin != null and skin.has_method("pan_camera_screen"):
+		skin.call("pan_camera_screen", delta_px)
+		mark_dirty()
+
+
+func _set_camera_dragging(active: bool) -> void:
+	_orbit_dragging = active
+	if skin != null and skin.has_method("set_camera_dragging"):
+		skin.call("set_camera_dragging", active)
 
 
 func reset_camera() -> void:
@@ -185,6 +212,7 @@ func get_camera_orbit() -> Dictionary:
 
 func _process(delta: float) -> void:
 	anim_time += delta
+	_tick_camera_hotkeys(delta)
 	var minimal := visual_pack != null and visual_pack.minimal_mode
 	var was_active := fx.has_active_fx()
 	var amb := state.ambient_temp if state != null else EWTypes.AmbientTemp.TEMPERATE
@@ -217,6 +245,36 @@ func mark_dirty() -> void:
 		overlay_2d.queue_redraw()
 
 
+func _tick_camera_hotkeys(delta: float) -> void:
+	if state == null or sandbox_edit_mode or DisplayServer.get_name() == "headless":
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or focused is TextEdit:
+		return
+	var dt := clampf(delta, 0.001, 0.05)
+	var yaw_dir := 0.0
+	if Input.is_key_pressed(KEY_BRACKETLEFT) or Input.is_key_pressed(KEY_COMMA) or Input.is_key_pressed(KEY_LEFT):
+		yaw_dir -= 1.0
+	if Input.is_key_pressed(KEY_BRACKETRIGHT) or Input.is_key_pressed(KEY_PERIOD) or Input.is_key_pressed(KEY_RIGHT):
+		yaw_dir += 1.0
+	if yaw_dir != 0.0:
+		adjust_camera_orbit(yaw_dir * 68.0 * dt)
+	var pitch_dir := 0.0
+	if Input.is_key_pressed(KEY_UP):
+		pitch_dir += 1.0
+	if Input.is_key_pressed(KEY_DOWN):
+		pitch_dir -= 1.0
+	if pitch_dir != 0.0:
+		adjust_camera_pitch(pitch_dir * 38.0 * dt)
+	var zoom_dir := 0.0
+	if Input.is_key_pressed(KEY_MINUS):
+		zoom_dir += 1.0
+	if Input.is_key_pressed(KEY_EQUAL):
+		zoom_dir -= 1.0
+	if zoom_dir != 0.0:
+		adjust_camera_zoom_mult(pow(1.65, zoom_dir * dt))
+
+
 func _gui_input(event: InputEvent) -> void:
 	if state == null:
 		return
@@ -224,13 +282,34 @@ func _gui_input(event: InputEvent) -> void:
 		_handle_mouse_motion(event as InputEventMouseMotion)
 	elif event is InputEventMouseButton:
 		_handle_mouse_button(event as InputEventMouseButton)
+	elif event is InputEventMagnifyGesture:
+		var mg := event as InputEventMagnifyGesture
+		if mg.factor > 0.01:
+			adjust_camera_zoom_mult(1.0 / clampf(mg.factor, 0.5, 2.0))
+			accept_event()
+	elif event is InputEventPanGesture:
+		var pg := event as InputEventPanGesture
+		if pg.shift_pressed:
+			pan_camera_screen(-pg.delta * 26.0)
+		elif absf(pg.delta.x) > absf(pg.delta.y) * 1.15:
+			adjust_camera_orbit(pg.delta.x * 3.2)
+		else:
+			adjust_camera_zoom_mult(pow(1.045, pg.delta.y))
+		accept_event()
 
 
 func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
+	if _right_press_pending and not _orbit_dragging:
+		if event.position.distance_to(_right_press_pos) >= 6.0:
+			_right_press_pending = false
+			_orbit_drag_btn = MOUSE_BUTTON_RIGHT
+			_set_camera_dragging(true)
 	if _orbit_dragging:
-		var dx: float = event.position.x - _orbit_last_x
-		_orbit_last_x = event.position.x
-		adjust_camera_orbit(dx * 0.24)
+		if event.shift_pressed:
+			pan_camera_screen(event.relative)
+		else:
+			adjust_camera_orbit(event.relative.x * 0.22)
+			adjust_camera_pitch(event.relative.y * 0.16)
 		accept_event()
 		return
 	if skin != null:
@@ -259,8 +338,19 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	var coord := _pixel_to_tile(event.position)
 	if not event.pressed:
-		if _orbit_dragging and (event.button_index == MOUSE_BUTTON_MIDDLE or event.button_index == MOUSE_BUTTON_LEFT):
-			_orbit_dragging = false
+		if _right_press_pending and event.button_index == MOUSE_BUTTON_RIGHT:
+			_right_press_pending = false
+			tile_clicked.emit(_right_press_coord, MOUSE_BUTTON_RIGHT)
+			accept_event()
+			return
+		if _orbit_dragging and (
+			event.button_index == _orbit_drag_btn
+			or event.button_index == MOUSE_BUTTON_MIDDLE
+			or event.button_index == MOUSE_BUTTON_RIGHT
+			or event.button_index == MOUSE_BUTTON_LEFT
+		):
+			_set_camera_dragging(false)
+			_orbit_drag_btn = 0
 			accept_event()
 		elif drag_origin != Vector2i(-1, -1) and event.button_index == MOUSE_BUTTON_LEFT:
 			var rel_origin := drag_origin
@@ -269,17 +359,23 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 			drag_aimed_dir = EWTypes.Dir.NONE
 			tile_drag_released.emit(rel_origin, rel_dir)
 		return
-	# Middle-mouse drag or Alt+Left-mouse drag smoothly orbits the 3D diorama camera!
+	# Middle-drag, Alt+Left-drag, or Right-drag (>6px) smoothly orbits (Shift+Drag pans) the 3D diorama!
 	if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_LEFT and event.alt_pressed):
-		_orbit_dragging = true
-		_orbit_last_x = event.position.x
+		_orbit_drag_btn = event.button_index
+		_set_camera_dragging(true)
+		accept_event()
+	elif not sandbox_edit_mode and event.button_index == MOUSE_BUTTON_RIGHT:
+		_right_press_pending = true
+		_right_press_pos = event.position
+		_right_press_coord = coord
 		accept_event()
 	elif event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 		var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 		if not sandbox_edit_mode and drag_aim_enabled:
 			aim_cycle_requested.emit(step)
 		else:
-			adjust_camera_zoom(-0.06 if step > 0 else 0.06)
+			var f := clampf(event.factor if event.factor > 0.0 else 1.0, 0.05, 3.0)
+			adjust_camera_zoom_mult(pow(0.92, f) if step > 0 else pow(1.08, f))
 		accept_event()
 	elif not sandbox_edit_mode and drag_aim_enabled and event.button_index == MOUSE_BUTTON_LEFT and valid_targets.has(coord):
 		drag_origin = coord

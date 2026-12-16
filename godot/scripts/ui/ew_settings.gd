@@ -40,7 +40,7 @@ var anim_speed: float = 1.0
 var screen_shake: bool = true
 var locale: String = "zh_TW"
 var board_skin: String = "diorama_3d"
-var post_fx_dof: bool = true
+var post_fx_dof: bool = false
 var camera_parallax: bool = true
 
 # Settings Modal UI Refs
@@ -77,7 +77,7 @@ func load_from_disk() -> void:
 	locale = loc if loc in EWLocale.SUPPORTED_LOCALES else "zh_TW"
 	var sk := String(cfg.get_value("display", "board_skin", "diorama_3d"))
 	board_skin = sk if sk in ["diorama_3d", "schematic_2d"] else "diorama_3d"
-	post_fx_dof = bool(cfg.get_value("display", "post_fx_dof", true))
+	post_fx_dof = bool(cfg.get_value("display", "post_fx_dof", false))
 	camera_parallax = bool(cfg.get_value("display", "camera_parallax", true))
 
 
@@ -109,7 +109,7 @@ func reset_defaults() -> void:
 	screen_shake = true
 	locale = "zh_TW"
 	board_skin = "diorama_3d"
-	post_fx_dof = true
+	post_fx_dof = false
 	camera_parallax = true
 	save_to_disk()
 	_sync_modal_controls()

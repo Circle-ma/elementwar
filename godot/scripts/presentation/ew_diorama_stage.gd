@@ -52,15 +52,24 @@ var _pointer_ndc: Vector2 = Vector2.ZERO
 var _smooth_parallax: Vector2 = Vector2.ZERO
 var _orbit_yaw_deg: float = 0.0
 var _smooth_orbit_yaw: float = 0.0
+var _orbit_pitch_deg: float = 0.0
+var _smooth_orbit_pitch: float = 0.0
 var _zoom_factor: float = 1.0
 var _smooth_zoom: float = 1.0
+var _pan_offset: Vector2 = Vector2.ZERO
+var _smooth_pan: Vector2 = Vector2.ZERO
+var _camera_dragging: bool = false
 var _focus_tile: Vector2i = Vector2i(-1, -1)
 var _smooth_focus_offset: Vector3 = Vector3.ZERO
 var _stage_time: float = 0.0
 var _safe_rect: Rect2 = Rect2()
+var _smooth_safe_rect: Rect2 = Rect2()
+var _safe_rect_ready: bool = false
 var _view_size: Vector2 = Vector2(1600, 900)
 var _cam_yaw_rad: float = deg_to_rad(BASE_YAW_DEG)
 var _sky_mat: ProceduralSkyMaterial = null
+var _hover_reticle: MeshInstance3D = null
+var _hover_sandbox_mode: int = -1
 
 
 func _ready() -> void:
@@ -144,9 +153,7 @@ func _setup_environment() -> void:
 	env.ssao_radius = 0.64
 	env.ssao_intensity = 3.10
 	env.ssao_power = 1.95
-	env.ssil_enabled = has_gpu
-	env.ssil_radius = 2.8
-	env.ssil_intensity = 0.55
+	env.ssil_enabled = false
 	env.fog_enabled = has_gpu
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(0.76, 0.66, 0.54)
@@ -175,7 +182,7 @@ func _setup_lights() -> void:
 	sun_light.shadow_blur = 1.45
 	sun_light.shadow_bias = 0.014
 	sun_light.shadow_normal_bias = 0.35
-	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun_light.directional_shadow_max_distance = 24.0
 	sun_light.rotation_degrees = Vector3(-38.0, -36.0, 0.0)
 	add_child(sun_light)
@@ -240,7 +247,19 @@ func set_pointer_ndc(ndc: Vector2) -> void:
 
 func set_camera_orbit(yaw_offset_deg: float, zoom_factor: float) -> void:
 	_orbit_yaw_deg = clampf(yaw_offset_deg, -180.0, 180.0)
-	_zoom_factor = clampf(zoom_factor, 0.65, 1.45)
+	_zoom_factor = clampf(zoom_factor, 0.58, 1.45)
+
+
+func set_camera_pitch(pitch_offset_deg: float) -> void:
+	_orbit_pitch_deg = clampf(pitch_offset_deg, -12.0, 22.0)
+
+
+func set_camera_pan(pan: Vector2) -> void:
+	_pan_offset = pan.limit_length(3.8)
+
+
+func set_camera_dragging(active: bool) -> void:
+	_camera_dragging = active
 
 
 func set_focus_tile(coord: Vector2i) -> void:
@@ -569,6 +588,7 @@ func _rebuild_desk_props(w: int, h: int, ambient_temp: int, scenario_id: String 
 		desk_root, fw, fh, ambient_temp, is_boss,
 		{"arch": arch_mat, "terrace": terrace_mat, "brass": brass_mat, "iron": iron_mat}, has_gpu
 	)
+	EWDioramaMeshBatcher.batch_static_children(desk_root)
 
 	# 6. Slanted 3D Volumetric Sunbeam God-Ray Shafts in upper atmosphere!
 	if has_gpu:
@@ -1249,35 +1269,48 @@ func sync_frame(delta: float, frame: EWPresentationFrame, pack: EWVisualPack, fx
 		_last_surface_sig = -1
 
 	# 1. Diff-Sync Terrain & Surfaces/Air (zero per-frame mesh rebuild when idle!)
-	var t_sig := _compute_terrain_sig(st)
+	var t_sig := EWDioramaMeshBatcher.compute_terrain_sig(st)
 	if t_sig != _last_terrain_sig:
 		_last_terrain_sig = t_sig
 		terrain_builder.rebuild_terrain(terrain_root, st, pack)
 
-	var s_sig := _compute_surface_air_sig(st)
+	var s_sig := EWDioramaMeshBatcher.compute_surface_air_sig(st)
 	if s_sig != _last_surface_sig:
 		_last_surface_sig = s_sig
 		terrain_builder.rebuild_surfaces_and_air(surface_root, air_root, st, pack)
 
-	var tac_sig := _compute_tactical_sig(frame)
+	var tac_sig := EWDioramaMeshBatcher.compute_tactical_sig(frame)
 	if tac_sig != _last_tactical_sig:
 		_last_tactical_sig = tac_sig
 		terrain_builder.rebuild_tactical_inlays(tactical_root, frame)
+	_sync_hover_reticle(st, frame.hovered_tile, frame.sandbox_edit_mode)
 
-	# 2. Critically-Damped Camera Orbit, Zoom, Micro Focus-Tile Drift & Parallax
-	var damp := clampf(1.0 - exp(-delta * 8.5), 0.0, 1.0)
-	var target_px := _pointer_ndc if _parallax_enabled else Vector2.ZERO
-	_smooth_parallax = _smooth_parallax.lerp(target_px, clampf(1.0 - exp(-delta * 5.5), 0.0, 1.0))
+	# 2. Silky Critically-Damped Camera Turntable (Yaw, Pitch, Zoom, Pan & Zero-Snap Safe Rect)
+	var dt := clampf(delta, 0.001, 0.05)
+	var cam_rate := 24.0 if _camera_dragging else 13.0
+	var damp := clampf(1.0 - exp(-dt * cam_rate), 0.0, 1.0)
+	var use_px := _parallax_enabled and not _camera_dragging and absf(_orbit_yaw_deg) < 1.0 and _pan_offset.length_squared() < 0.01
+	var target_px := _pointer_ndc if use_px else Vector2.ZERO
+	_smooth_parallax = _smooth_parallax.lerp(target_px, clampf(1.0 - exp(-dt * 5.0), 0.0, 1.0))
 	_smooth_orbit_yaw = lerpf(_smooth_orbit_yaw, _orbit_yaw_deg, damp)
-	_smooth_zoom = lerpf(_smooth_zoom, _zoom_factor, damp)
+	_smooth_orbit_pitch = lerpf(_smooth_orbit_pitch, _orbit_pitch_deg, damp)
+	_smooth_zoom = lerpf(_smooth_zoom, _zoom_factor, clampf(1.0 - exp(-dt * 14.0), 0.0, 1.0))
+	_smooth_pan = _smooth_pan.lerp(_pan_offset, damp)
+	if _safe_rect.size.x > 80.0 and _safe_rect.size.y > 80.0:
+		if not _safe_rect_ready:
+			_smooth_safe_rect = _safe_rect
+			_safe_rect_ready = true
+		else:
+			var sr_t := clampf(1.0 - exp(-dt * 12.0), 0.0, 1.0)
+			_smooth_safe_rect = Rect2(_smooth_safe_rect.position.lerp(_safe_rect.position, sr_t), _smooth_safe_rect.size.lerp(_safe_rect.size, sr_t))
 
 	var desired_focus := Vector3.ZERO
-	if st.in_bounds(_focus_tile):
+	if st.in_bounds(_focus_tile) and _pan_offset.length_squared() < 0.01:
 		var f_world := EWDioramaTerrainBuilder.coord_to_world(_focus_tile, 0.0)
 		var board_ctr := Vector3(float(st.width) * 0.5, 0.0, float(st.height) * 0.5)
-		desired_focus = (f_world - board_ctr) * 0.075
+		desired_focus = (f_world - board_ctr) * 0.06
 		desired_focus.y = 0.0
-	_smooth_focus_offset = _smooth_focus_offset.lerp(desired_focus, clampf(1.0 - exp(-delta * 6.5), 0.0, 1.0))
+	_smooth_focus_offset = _smooth_focus_offset.lerp(desired_focus, clampf(1.0 - exp(-dt * 7.5), 0.0, 1.0))
 
 	var shake := fx.compute_shake_offset(frame.anim_time) if fx != null else Vector2.ZERO
 	_update_camera_transform(shake)
@@ -1323,27 +1356,29 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 		return
 	var w := float(maxi(4, _last_grid_w))
 	var h := float(maxi(4, _last_grid_h))
-	var yaw_rad := deg_to_rad(BASE_YAW_DEG + _smooth_orbit_yaw + _smooth_parallax.x * 1.55)
-	var pitch_rad := deg_to_rad(BASE_PITCH_DEG - _smooth_parallax.y * 1.15)
+	var yaw_rad := deg_to_rad(BASE_YAW_DEG + _smooth_orbit_yaw + _smooth_parallax.x * 0.42)
+	var pitch_rad := deg_to_rad(clampf(BASE_PITCH_DEG + _smooth_orbit_pitch - _smooth_parallax.y * 0.26, 20.0, 58.0))
 	_cam_yaw_rad = yaw_rad
 
-	# Generous framing so the sculpted diorama sanctuary commands ~68-78% of unobstructed viewport!
 	var vw := maxf(320.0, _view_size.x)
 	var vh := maxf(200.0, _view_size.y)
-	var sr := _safe_rect if (_safe_rect.size.x > 80.0 and _safe_rect.size.y > 80.0) else Rect2(Vector2.ZERO, _view_size)
+	var active_sr := _smooth_safe_rect if _safe_rect_ready else _safe_rect
+	var sr := active_sr if (active_sr.size.x > 80.0 and active_sr.size.y > 80.0) else Rect2(Vector2.ZERO, _view_size)
 	var safe_frac_x := clampf(sr.size.x / vw, 0.35, 1.0)
 	var safe_frac_y := clampf(sr.size.y / vh, 0.35, 1.0)
 	var aspect := vw / vh
 	var tan_half_v := tan(deg_to_rad(CAMERA_FOV_DEG * 0.5))
 
-	var ay := absf(yaw_rad)
-	var span_x := w * cos(ay) + h * sin(ay)
-	var span_z_proj := (w * sin(ay) + h * cos(ay)) * sin(pitch_rad) + 2.15
-	var dist_y := (span_z_proj * 1.00) / maxf(0.1, 2.0 * tan_half_v * safe_frac_y)
+	# Constant base orbit radius from BASE_YAW/BASE_PITCH (zero V-kink or accordion zoom-pumping on orbit!)
+	var base_ay := absf(deg_to_rad(BASE_YAW_DEG))
+	var base_pitch := deg_to_rad(BASE_PITCH_DEG)
+	var span_x := w * cos(base_ay) + h * sin(base_ay)
+	var span_z_proj := (w * sin(base_ay) + h * cos(base_ay)) * sin(base_pitch) + 2.15
+	var dist_y := span_z_proj / maxf(0.1, 2.0 * tan_half_v * safe_frac_y)
 	var dist_x := (span_x * 0.98) / maxf(0.1, 2.0 * tan_half_v * aspect * safe_frac_x)
-	var dist := clampf(maxf(dist_x, dist_y) * _smooth_zoom, 9.2, 42.0)
+	var dist := clampf(maxf(dist_x, dist_y) * _smooth_zoom, 8.2, 42.0)
 
-	var board_center := Vector3(w * 0.5, 0.22, h * 0.5) + _smooth_focus_offset
+	var board_center := Vector3(w * 0.5 + _smooth_pan.x, 0.22, h * 0.5 + _smooth_pan.y) + _smooth_focus_offset
 	var offset_dir := Vector3(sin(yaw_rad) * cos(pitch_rad), sin(pitch_rad), cos(yaw_rad) * cos(pitch_rad)).normalized()
 	var cam_pos := board_center + offset_dir * dist
 
@@ -1353,7 +1388,6 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 
 	var safe_center := sr.position + sr.size * 0.5
 	var ndc_shift_x := (safe_center.x - vw * 0.5) / (vw * 0.5)
-	# Lift framing cleanly ~5.5% so foreground tile (0,7) clears the bottom command dock by >=12px!
 	var ndc_shift_y := (safe_center.y - vh * 0.5) / (vh * 0.5) - 0.055
 	var half_world_h := dist * tan_half_v
 	var half_world_w := half_world_h * aspect
@@ -1361,6 +1395,27 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 	var target := board_center - right_v * (ndc_shift_x * half_world_w) + up_v * (ndc_shift_y * half_world_h)
 	target += right_v * (shake_px.x * 0.014) - up_v * (shake_px.y * 0.014)
 	camera.look_at_from_position(target + offset_dir * dist, target, Vector3.UP)
+
+
+func _sync_hover_reticle(st: EWState, hovered: Vector2i, is_sandbox: bool) -> void:
+	if not st.in_bounds(hovered):
+		if is_instance_valid(_hover_reticle):
+			_hover_reticle.visible = false
+		return
+	var mode_i := int(is_sandbox)
+	if not is_instance_valid(_hover_reticle):
+		_hover_reticle = MeshInstance3D.new()
+		_hover_reticle.name = "HoverReticle"
+		_hover_reticle.mesh = terrain_builder._get_plane(0.93)
+		_hover_reticle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_hover_reticle)
+		_hover_sandbox_mode = -1
+	if _hover_sandbox_mode != mode_i:
+		_hover_sandbox_mode = mode_i
+		var hc := Color(0.20, 0.84, 0.98, 0.94) if is_sandbox else Color(0.98, 0.78, 0.24, 0.94)
+		_hover_reticle.material_override = terrain_builder._element_mat("tac_hov_%d" % mode_i, 6, hc, Color(1.0, 0.98, 0.84), 0.88, Vector2.RIGHT, null, null, 0)
+	_hover_reticle.position = EWDioramaTerrainBuilder.coord_to_world(hovered, EWDioramaTerrainBuilder.tile_top_y(st.cell_at(hovered)) + 0.064)
+	_hover_reticle.visible = true
 
 
 func _sync_units(delta: float, st: EWState, frame: EWPresentationFrame, pack: EWVisualPack, fx: EWBoardFX) -> void:
@@ -1423,47 +1478,3 @@ func _sync_preview_ghosts(frame: EWPresentationFrame, pack: EWVisualPack) -> voi
 		ghosts_root.add_child(gr)
 		gr.sync_from_state(pb, pst, frame, pack, null, _cam_yaw_rad)
 		_ghost_rigs.append(gr)
-
-
-func _compute_terrain_sig(st: EWState) -> int:
-	var h := st.width * 31 + st.height * 97 + st.ambient_temp * 131
-	for y in range(st.height):
-		for x in range(st.width):
-			var c := st.cell_at(Vector2i(x, y))
-			var t := c.terrain
-			var liq_w := int(c.surface != null and c.surface.substance == EWTypes.Substance.WATER and c.surface.phase == 0)
-			h = hash([h, t.kind, t.material, t.elevation, t.durability, t.burning_fuel, t.temp_conductive_rounds, t.temp_brittle_rounds, t.is_water_source, liq_w])
-	return h
-
-
-func _compute_surface_air_sig(st: EWState) -> int:
-	var h := st.wind * 19
-	for y in range(st.height):
-		for x in range(st.width):
-			var c := st.cell_at(Vector2i(x, y))
-			if c.surface != null:
-				var s := c.surface
-				h = hash([h, x, y, s.substance, s.phase, s.spark, s.blight, s.fuel, s.ice_decay_pulses])
-			if c.air != null:
-				var a := c.air
-				h = hash([h, x, y, 77, a.kind, a.spark, a.blight, a.lifespan])
-	return h
-
-
-func _compute_tactical_sig(frame: EWPresentationFrame) -> int:
-	var st := frame.state
-	return hash([
-		st.compute_hash(),
-		frame.hovered_tile,
-		frame.active_mode,
-		frame.active_skill_id,
-		frame.selected_hero_id,
-		frame.sandbox_edit_mode,
-		frame.reachable_tiles.size(),
-		frame.smart_reachable_tiles.size(),
-		frame.smart_flux_tiles.size(),
-		frame.valid_targets.size(),
-		frame.preview_valid,
-		frame.preview_state.compute_hash() if frame.preview_state != null else 0,
-		frame.intent_now.size(),
-	])
