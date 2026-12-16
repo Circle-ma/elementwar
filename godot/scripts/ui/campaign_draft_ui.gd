@@ -20,10 +20,11 @@ var selected_relic_id: String = ""
 var visual_pack: EWVisualPack = null
 var _card_mats: Dictionary = {} # relic_id -> ShaderMaterial
 var _card_panels: Dictionary = {} # relic_id -> PanelContainer
+var _card_tweens: Dictionary = {} # relic_id -> Tween
 
 
 func build_into(parent_ctrl: Control) -> void:
-	var m := EWTheme.create_modal(parent_ctrl, Vector2(780, 480), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
+	var m := EWTheme.create_modal(parent_ctrl, Vector2(840, 540), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
 	backdrop = m["backdrop"]
 	overlay = m["panel"]
 	overlay.visible = false
@@ -59,7 +60,7 @@ func build_into(parent_ctrl: Control) -> void:
 
 	relics_box = HBoxContainer.new()
 	relics_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	relics_box.add_theme_constant_override("separation", 12)
+	relics_box.add_theme_constant_override("separation", 16)
 	relics_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(relics_box)
 
@@ -88,6 +89,12 @@ func build_into(parent_ctrl: Control) -> void:
 
 
 func set_visible(vis: bool) -> void:
+	if not vis:
+		for tw_raw in _card_tweens.values():
+			var tw: Tween = tw_raw as Tween
+			if tw != null and tw.is_valid():
+				tw.kill()
+		_card_tweens.clear()
 	if backdrop != null:
 		backdrop.visible = vis
 	if overlay != null:
@@ -147,6 +154,7 @@ func open(campaign: EWCampaign, state: EWState, pack: EWVisualPack = null) -> vo
 
 	_card_mats.clear()
 	_card_panels.clear()
+	_card_tweens.clear()
 	for ch in relics_box.get_children():
 		relics_box.remove_child(ch)
 		ch.queue_free()
@@ -155,25 +163,30 @@ func open(campaign: EWCampaign, state: EWState, pack: EWVisualPack = null) -> vo
 	selected_relic_id = offer[0] if not offer.is_empty() else ""
 	for rid in offer:
 		relics_box.add_child(_build_tarot_card(rid))
-	highlight_selection()
+	highlight_selection(false)
 	set_visible(true)
 
 
 func _build_tarot_card(rid: String) -> Control:
 	var rdef: Dictionary = EWTypes.RELICS[rid]
 	var card := PanelContainer.new()
+	card.name = "TarotCard_" + rid
+	card.theme_type_variation = &"PanelTarotCard"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(226, 310)
+	card.custom_minimum_size = Vector2(252, 368)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.set_meta("relic_id", rid)
+	card.resized.connect(func() -> void:
+		card.pivot_offset = card.size * 0.5
+	)
 	_card_panels[rid] = card
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 7)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(vb)
 
-	# 2:3 Thin 3D Papercraft Bas-Relief Tarot Card Illustration + Champagne-Gold Foil Shader
+	# 2:3 Tall Collector's Bas-Relief Tarot Card Illustration (160x240) + Champagne-Gold Foil Glint
 	var vk := "relic." + rid.to_lower()
 	var tex: Texture2D = visual_pack.get_texture(vk) if visual_pack != null else null
 	var etex: Texture2D = visual_pack.get_emission_texture(vk) if visual_pack != null else null
@@ -181,11 +194,26 @@ func _build_tarot_card(rid: String) -> Control:
 		var art_center := CenterContainer.new()
 		art_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(art_center)
+
+		var art_bezel := PanelContainer.new()
+		art_bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bz_sb := StyleBoxFlat.new()
+		bz_sb.bg_color = Color(0.11, 0.14, 0.21, 0.94)
+		bz_sb.border_color = Color(0.84, 0.68, 0.34, 0.92)
+		bz_sb.set_border_width_all(2)
+		bz_sb.set_corner_radius_all(8)
+		bz_sb.set_content_margin_all(2)
+		bz_sb.shadow_color = Color(0.08, 0.06, 0.04, 0.24)
+		bz_sb.shadow_size = 8
+		bz_sb.shadow_offset = Vector2(0, 3)
+		art_bezel.add_theme_stylebox_override("panel", bz_sb)
+		art_center.add_child(art_bezel)
+
 		var art := TextureRect.new()
 		art.texture = tex
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		art.custom_minimum_size = Vector2(132, 196)
+		art.custom_minimum_size = Vector2(160, 240)
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sm := ShaderMaterial.new()
 		sm.shader = SHADER_FOIL
@@ -194,12 +222,12 @@ func _build_tarot_card(rid: String) -> Control:
 			sm.set_shader_parameter("foil_mask", etex)
 		art.material = sm
 		_card_mats[rid] = sm
-		art_center.add_child(art)
+		art_bezel.add_child(art)
 
 	var lbl_name := Label.new()
 	lbl_name.text = String(rdef["name"])
 	lbl_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_name.add_theme_font_size_override("font_size", EWTheme.FONT_BODY)
+	lbl_name.add_theme_font_size_override("font_size", EWTheme.FONT_TITLE)
 	lbl_name.add_theme_color_override("font_color", EWTheme.col("gold"))
 	lbl_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(lbl_name)
@@ -229,20 +257,49 @@ func _build_tarot_card(rid: String) -> Control:
 	card.mouse_entered.connect(func() -> void:
 		if _card_mats.has(rid):
 			(_card_mats[rid] as ShaderMaterial).set_shader_parameter("hover_amount", 1.0)
+		_animate_card_scale(rid, 1.036, 2)
 	)
 	card.mouse_exited.connect(func() -> void:
 		if _card_mats.has(rid):
 			(_card_mats[rid] as ShaderMaterial).set_shader_parameter("hover_amount", 0.0)
+		var base_sc := 1.016 if rid == selected_relic_id else 1.0
+		_animate_card_scale(rid, base_sc, 1 if rid == selected_relic_id else 0)
 	)
 	return card
 
 
-func highlight_selection() -> void:
+func _animate_card_scale(rid: String, target_scale: float, target_z: int) -> void:
+	if not _card_panels.has(rid):
+		return
+	var pnl: PanelContainer = _card_panels[rid] as PanelContainer
+	if not is_instance_valid(pnl) or not pnl.is_inside_tree():
+		return
+	pnl.pivot_offset = pnl.size * 0.5
+	pnl.z_index = target_z
+	if _card_tweens.has(rid):
+		var old_tw: Tween = _card_tweens[rid] as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	var tw := pnl.create_tween()
+	tw.set_ease(Tween.EASE_OUT)
+	tw.set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(pnl, "scale", Vector2(target_scale, target_scale), 0.14)
+	_card_tweens[rid] = tw
+
+
+func highlight_selection(animate: bool = true) -> void:
 	for rid_raw in _card_panels.keys():
 		var rid := String(rid_raw)
 		var pnl: PanelContainer = _card_panels[rid] as PanelContainer
 		var is_sel := rid == selected_relic_id
 		if is_instance_valid(pnl):
-			pnl.theme_type_variation = &"PanelCoach" if is_sel else &"PanelContainer"
+			pnl.theme_type_variation = &"PanelTarotSelected" if is_sel else &"PanelTarotCard"
+			var target_sc := 1.016 if is_sel else 1.0
+			if animate and pnl.is_inside_tree():
+				_animate_card_scale(rid, target_sc, 1 if is_sel else 0)
+			else:
+				pnl.pivot_offset = pnl.size * 0.5
+				pnl.z_index = 1 if is_sel else 0
+				pnl.scale = Vector2(target_sc, target_sc)
 		if _card_mats.has(rid):
 			(_card_mats[rid] as ShaderMaterial).set_shader_parameter("selected_amount", 1.0 if is_sel else 0.0)

@@ -90,6 +90,12 @@ var ui_font: SystemFont
 # UI Node Refs
 var backdrop_rect: ColorRect
 var root_margin: MarginContainer
+var top_chrome_panel: PanelContainer
+var objective_card: PanelContainer
+var squad_card: PanelContainer
+var intent_card: PanelContainer
+var intent_scroll: ScrollContainer
+var bottom_deck_panel: PanelContainer
 var board_view: BoardView
 var scenario_opt: OptionButton
 var btn_tutorial: Button
@@ -157,6 +163,7 @@ func _ready() -> void:
 		DisplayServer.window_set_min_size(Vector2i(960, 540))
 	_setup_theme()
 	_build_ui()
+	resized.connect(func() -> void: EWMainHUD.sync_bottom_dock_width(self))
 	settings.build_modal(self)
 	settings.settings_changed.connect(_on_settings_changed)
 	_on_settings_changed()
@@ -216,7 +223,15 @@ func _sync_board_safe_rect(holder: Control) -> void:
 	_board_holder_ref = holder
 	if board_view != null and holder != null and is_instance_valid(holder):
 		var local_pos := holder.global_position - board_view.global_position
-		board_view.set_safe_rect(Rect2(local_pos, holder.size))
+		var r := Rect2(local_pos, holder.size)
+		# In full-bleed 3D diorama mode, lower flanks & bottom corners are wide open,
+		# so expand safe_rect subtly so the 3D sanctuary zooms in larger and commands center stage!
+		if _active_skin_id == "diorama_3d" and not sandbox_open and board_view.size.x > 600.0:
+			var pad_x := minf(26.0, board_view.size.x * 0.02)
+			var pad_y := minf(10.0, board_view.size.y * 0.012)
+			r = r.grow_individual(pad_x, pad_y, pad_x, pad_y)
+			r = r.intersection(Rect2(Vector2(8.0, 44.0), board_view.size - Vector2(16.0, 52.0)))
+		board_view.set_safe_rect(r)
 
 
 func toggle_visual_skin() -> void:
@@ -607,6 +622,8 @@ func _on_sandbox_toggled(on: bool) -> void:
 	else:
 		board_view.sandbox_edit_mode = false
 		_append_log(EWTheme.bb("cyan", "▶ 返回標準戰術視圖"))
+	if _board_holder_ref != null:
+		call_deferred("_sync_board_safe_rect", _board_holder_ref)
 	_refresh_ui()
 
 
@@ -673,9 +690,11 @@ func _refresh_ui() -> void:
 		not (tut_act in ["PULSE_PREVIEW", "END_TURN", "REWRITE_LAW"])
 	)
 
-	var camp_tag := ("遠征 %d/4 · " % [campaign.stage_index + 1]) if campaign.active else ("學院 · " if tutorial_active else "")
-	lbl_sequence.text = "%s序列 %d" % [camp_tag, state.sequence_rank]
-	lbl_biome.text = "｜ %s" % EWLocale.biome_name(state.ambient_temp)
+	var camp_tag := (("E%d/4·" if EWLocale.is_en() else "遠%d/4·") % [campaign.stage_index + 1]) if campaign.active else (
+		("Acad·" if EWLocale.is_en() else "學院·") if tutorial_active else ""
+	)
+	lbl_sequence.text = "%s%s%d" % [camp_tag, "Seq " if EWLocale.is_en() else "序列 ", state.sequence_rank]
+	lbl_biome.text = "· %s" % EWLocale.biome_name(state.ambient_temp)
 	lbl_biome.tooltip_text = String(EWTypes.BIOME_HINTS.get(state.ambient_temp, ""))
 	var biome_cols := {
 		EWTypes.AmbientTemp.FROST: EWTheme.col("frost"),
@@ -683,29 +702,33 @@ func _refresh_ui() -> void:
 	}
 	lbl_biome.add_theme_color_override("font_color", biome_cols.get(state.ambient_temp, EWTheme.col("success")))
 
-	var beat_steps := ["①預告", "②我方介入", "③世界脈搏", "④敵勢結算"]
+	var beat_steps := ["①Lock", "②Act", "③Pulse", "④Exec"] if EWLocale.is_en() else ["①預告", "②我方介入", "③世界脈搏", "④敵勢結算"]
 	var beat_idx := clampi(state.beat, 0, beat_steps.size() - 1)
-	var b_parts: PackedStringArray = []
-	for bi in range(beat_steps.size()):
-		b_parts.append("【%s】" % beat_steps[bi] if bi == beat_idx else beat_steps[bi])
 	var max_r_txt := "/%d" % state.max_rounds if state.max_rounds > 0 else ""
-	lbl_round_beat.text = "R%d%s  %s" % [state.round, max_r_txt, " › ".join(b_parts)]
-	lbl_wind.text = ("Wind: %s" if EWLocale.is_en() else "風向：%s") % EWLocale.dir_name(state.wind)
-	var orbs := "◆ ".repeat(clampi(state.flux, 0, state.config.max_flux))
-	orbs += "◇ ".repeat(maxi(0, state.config.max_flux - state.flux))
-	lbl_flux.text = "靈能 %s(%d/%d)" % [orbs, state.flux, state.config.max_flux]
+	lbl_round_beat.text = "  R%d%s · %s" % [state.round, max_r_txt, beat_steps[beat_idx]]
+	lbl_round_beat.tooltip_text = " › ".join(PackedStringArray(beat_steps))
+	lbl_wind.text = EWLocale.dir_name(state.wind)
+	lbl_wind.tooltip_text = "Wind Direction" if EWLocale.is_en() else "戰場風向"
+	var orbs := "◆".repeat(clampi(state.flux, 0, state.config.max_flux))
+	orbs += "◇".repeat(maxi(0, state.config.max_flux - state.flux))
+	lbl_flux.text = "%s %d/%d" % [orbs, state.flux, state.config.max_flux]
+	lbl_flux.tooltip_text = "Flux Energy" if EWLocale.is_en() else "小隊靈能 (用於靈步 / 觸媒 / 增幅 / 序列權能)"
 
 	var chime_holder := _find_chime_hero()
 	btn_flip_wind.visible = chime_holder != null
 	if chime_holder != null:
 		btn_flip_wind.disabled = chime_holder.free_wind_used or chime_holder.stunned or chime_holder.frozen or is_animating
 
-	lbl_objective.text = "目標：" + state.objective_text
+	lbl_objective.text = state.objective_text
 	var is_puzzle := state.scenario_id.begins_with("puzzle_") and not tutorial_active
-	btn_hint_toggle.visible = is_puzzle
-	if is_puzzle:
-		btn_hint_toggle.text = "🙈 隱藏解謎提示" if puzzle_hint_revealed else "💡 顯示解謎提示"
-	lbl_hint.visible = puzzle_hint_revealed if is_puzzle else state.hint_text != ""
+	var has_hint := state.hint_text != "" and not tutorial_active
+	btn_hint_toggle.visible = has_hint
+	if has_hint:
+		if is_puzzle:
+			btn_hint_toggle.text = "🙈 隱藏提示" if puzzle_hint_revealed else "💡 解謎提示"
+		else:
+			btn_hint_toggle.text = "🙈 隱藏" if puzzle_hint_revealed else "💡 提示"
+	lbl_hint.visible = puzzle_hint_revealed and has_hint
 	lbl_hint.text = state.hint_text
 
 	_clear_container(hero_cards_box)
@@ -713,34 +736,31 @@ func _refresh_ui() -> void:
 	for i in range(heroes.size()):
 		var h: EWState.BodyEntity = heroes[i]
 		var card := EWInspectorFormatter.format_hero_card(i + 1, h)
-		var btn := _add_bar_btn(
-			hero_cards_box, String(card["text"]), String(card["tooltip"]), false,
-			h.id == selected_hero_id, EWTheme.col("gold"),
-			need_hero_switch and h.id == tut_hero,
+		var med := EWMainHUD.build_hero_medallion(
+			i + 1, h, String(card["tooltip"]),
+			h.id == selected_hero_id, need_hero_switch and h.id == tut_hero, visual_pack,
 			func() -> void:
 				selected_hero_id = h.id
+				if board_view != null:
+					board_view.set_focus_tile(h.pos)
 				_set_mode("MOVE" if not h.moved_this_turn else "IDLE")
 				_refresh_ui()
 		)
-		var port_ico := EWMainHUD.get_scaled_icon(visual_pack, "portrait." + h.archetype.to_lower(), 34)
-		if port_ico != null:
-			btn.icon = port_ico
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.clip_text = true
-		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if h.id == selected_hero_id:
-			btn.theme_type_variation = &"ButtonActive"
+		hero_cards_box.add_child(med)
 
 	_clear_container(intent_list_box)
 	for it in state.intents:
 		var row := EWInspectorFormatter.format_intent_row(state, it)
 		var lb := Label.new()
 		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lb.add_theme_font_size_override("font_size", 12)
+		lb.add_theme_font_size_override("font_size", EWTheme.FONT_MICRO)
 		lb.text = String(row["text"])
 		lb.add_theme_color_override("font_color", row["color"])
 		intent_list_box.add_child(lb)
+	if intent_card != null:
+		intent_card.visible = not state.intents.is_empty()
+	if intent_scroll != null:
+		intent_scroll.custom_minimum_size.y = clampf(float(state.intents.size()) * 42.0, 40.0, 148.0)
 
 	btn_undo.disabled = undo_stack.is_empty() or is_animating
 	btn_reset_turn.disabled = is_animating
@@ -900,8 +920,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			var slot := kc - KEY_1
 			if slot < heroes.size():
 				selected_hero_id = heroes[slot].id
+				if board_view != null:
+					board_view.set_focus_tile(heroes[slot].pos)
 				_set_mode("MOVE" if not heroes[slot].moved_this_turn else "IDLE")
 				_refresh_ui()
+		KEY_COMMA, KEY_BRACKETLEFT:
+			if board_view != null:
+				board_view.adjust_camera_orbit(-8.0)
+		KEY_PERIOD, KEY_BRACKETRIGHT:
+			if board_view != null:
+				board_view.adjust_camera_orbit(8.0)
+		KEY_HOME, KEY_0:
+			if board_view != null:
+				board_view.reset_camera()
+		KEY_MINUS:
+			if board_view != null:
+				board_view.adjust_camera_zoom(0.08)
+		KEY_EQUAL:
+			if board_view != null:
+				board_view.adjust_camera_zoom(-0.08)
 		KEY_M:
 			_set_mode("MOVE")
 		KEY_F:
@@ -949,6 +986,8 @@ func _on_aim_cycle_requested(step: int) -> void:
 
 
 func _on_tile_hovered(coord: Vector2i) -> void:
+	if board_view != null:
+		board_view.set_focus_tile(coord)
 	if input_fsm.apply_natural_auto_aim(state, coord, board_view.valid_targets):
 		board_view.hovered_aim_dir = input_fsm.chosen_dir
 		_refresh_action_bar()
@@ -997,12 +1036,14 @@ func _update_hover_preview() -> void:
 				board_view.secondary_pulse_result = {}
 				board_view.queue_redraw()
 				lbl_preview_info.text = EWInspectorFormatter.format_end_turn_preview(et_res)
+				lbl_preview_info.custom_minimum_size.y = 118.0
 				return
 		board_view.preview_result = {}
 		board_view.preview_cmd = {}
 		board_view.secondary_pulse_result = {}
 		board_view.queue_redraw()
 		lbl_preview_info.text = EWTheme.bb("muted", EWLocale.t("hover_hint"))
+		lbl_preview_info.custom_minimum_size.y = 44.0
 		return
 
 	var res := EWSim.simulate(state, cmd)
@@ -1019,6 +1060,7 @@ func _update_hover_preview() -> void:
 	if bool(res.get("valid", false)):
 		base_txt = EWInspectorFormatter.append_pulse_peek_notes(base_txt, res["state"] as EWState, pulse_peek)
 	lbl_preview_info.text = base_txt
+	lbl_preview_info.custom_minimum_size.y = 114.0
 
 
 func _on_tile_clicked(coord: Vector2i, btn_idx: int) -> void:
@@ -1244,6 +1286,8 @@ func _show_chain_banner(title: String) -> void:
 
 func _update_tile_inspector(coord: Vector2i) -> void:
 	lbl_tile_info.text = EWInspectorFormatter.format_tile_inspector(state, coord)
+	var valid_coord := state != null and state.in_bounds(coord)
+	lbl_tile_info.custom_minimum_size.y = 118.0 if valid_coord else 34.0
 
 
 func _toggle_fullscreen() -> void:
