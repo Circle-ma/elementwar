@@ -441,12 +441,12 @@ func _rebuild_desk_props(w: int, h: int, ambient_temp: int, scenario_id: String 
 	v_trim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	desk_root.add_child(v_trim)
 
-	# Sunken Outer Moat Sheet circling the sanctuary (Water / Molten Slag / Glacial Ice)
+	# Sunken Outer Moat Sheet circling the sanctuary (Water / Controlled Volcanic Magma / Deep Glacial Ice)
 	var moat_mat: ShaderMaterial
 	if is_arid:
-		moat_mat = _make_elem_mat(9, Color(0.96, 0.34, 0.06, 0.96), Color(1.0, 0.84, 0.30), 2.15 if is_boss else 1.75, 1.3, Vector2(0.7, 0.4), -3)
+		moat_mat = _make_elem_mat(9, Color(0.84, 0.24, 0.04, 0.96), Color(1.0, 0.66, 0.18), 1.22 if is_boss else 1.08, 1.2, Vector2(0.7, 0.4), -3)
 	elif is_frost:
-		moat_mat = _make_elem_mat(1, Color(0.16, 0.56, 0.82, 0.90), Color(0.84, 0.97, 1.0), 0.85, 0.8, Vector2(0.6, -0.4), -3)
+		moat_mat = _make_elem_mat(1, Color(0.07, 0.24, 0.48, 0.94), Color(0.62, 0.88, 1.0), 0.44, 0.8, Vector2(0.6, -0.4), -3)
 	else:
 		moat_mat = _make_elem_mat(0, Color(0.03, 0.32, 0.54, 0.92), Color(0.58, 0.90, 0.98), 0.32, 1.0, Vector2(0.8, 0.25), -3)
 		if pack != null and pack.get_texture("mat.water_vellum") != null:
@@ -795,24 +795,26 @@ func _build_temperate_aqueduct_setpieces(
 			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			desk_root.add_child(puff)
 
-	# 2. Sculpted Origami Cypress Spires & Sakura-Blossom Trees framing the terraced periphery!
-	var cyp_mat := _make_stage_mat(Color(0.18, 0.42, 0.24), Color(0.09, 0.24, 0.13), 0.86, 0.0)
-	var blos_mat := _make_stage_mat(Color(0.95, 0.72, 0.76), Color(0.76, 0.44, 0.52), 0.84, 0.0)
-	var trunk_mat := _make_stage_mat(Color(0.36, 0.23, 0.15), Color(0.20, 0.12, 0.08), 0.85, 0.0)
+	# 2. Sculptural Multi-Tiered Folded-Origami Cedar & Sakura Bonsai Trees (ZERO pink blobs / bottom clutter!)
+	var cyp_dark := _make_stage_mat(Color(0.13, 0.32, 0.20), Color(0.06, 0.18, 0.11), 0.86, 0.0)
+	var cyp_lit := _make_stage_mat(Color(0.24, 0.48, 0.28), Color(0.12, 0.28, 0.16), 0.84, 0.0)
+	var blos_deep := _make_stage_mat(Color(0.82, 0.46, 0.54), Color(0.54, 0.24, 0.32), 0.84, 0.0)
+	var blos_top := _make_stage_mat(Color(0.96, 0.80, 0.82), Color(0.76, 0.52, 0.58), 0.80, 0.0)
+	var trunk_mat := _make_stage_mat(Color(0.32, 0.20, 0.13), Color(0.16, 0.10, 0.06), 0.86, 0.0)
 
 	for cp: Vector3 in [
-		Vector3(-2.15, -1.10, -1.45), Vector3(-2.25, -1.10, 0.85),
+		Vector3(-2.15, -1.10, -1.45), Vector3(-2.30, -1.10, 0.65),
 		Vector3(fw + 2.15, -1.10, -1.35), Vector3(fw + 2.25, -1.10, 1.65),
-		Vector3(1.10, -1.10, -2.25), Vector3(fw - 1.25, -1.10, -2.20),
+		Vector3(1.15, -1.10, -2.25), Vector3(fw - 1.25, -1.10, -2.20),
 	]:
-		_add_origami_cypress(cp, cyp_mat, trunk_mat, 1.0 + fmod(absf(cp.x * 0.31 + cp.z * 0.17), 0.45))
+		_add_origami_cypress(cp, cyp_dark, cyp_lit, trunk_mat, terrace_mat, 0.96 + fmod(absf(cp.x * 0.29 + cp.z * 0.17), 0.36))
 
+	# Positioned cleanly on back/east outer sanctuary gardens — ZERO overlap with bottom command dock!
 	for bp: Vector3 in [
-		Vector3(fw + 1.95, -1.08, fh - 0.95),
-		Vector3(-1.95, -1.08, fh - 1.45),
-		Vector3(fw * 0.52, -1.08, -2.25),
+		Vector3(fw + 2.15, -1.08, fh - 1.25),
+		Vector3(fw * 0.50, -1.08, -2.25),
 	]:
-		_add_origami_blossom(bp, blos_mat, trunk_mat)
+		_add_origami_blossom(bp, blos_deep, blos_top, trunk_mat, terrace_mat)
 
 	# Subtle warm aqua caustic bounce under the main waterfall
 	if has_gpu:
@@ -840,58 +842,126 @@ func _build_temperate_aqueduct_setpieces(
 		pass
 
 
-func _add_origami_cypress(base_p: Vector3, leaf_mat: Material, trunk_mat: Material, sc: float) -> void:
+func _add_origami_cypress(
+	base_p: Vector3, dark_mat: Material, lit_mat: Material, trunk_mat: Material, stone_mat: Material, sc: float
+) -> void:
+	## Sculptural Japanese folded-origami tiered cedar with stone planter & wide angled hexagonal boughs!
+	var planter := MeshInstance3D.new()
+	planter.mesh = terrain_builder._get_beveled_box(Vector3(0.56 * sc, 0.18 * sc, 0.56 * sc), 0.03 * sc)
+	planter.material_override = stone_mat
+	planter.position = base_p + Vector3(0.0, 0.09 * sc, 0.0)
+	desk_root.add_child(planter)
+
 	var tr := MeshInstance3D.new()
-	tr.mesh = terrain_builder._get_cyl(0.075 * sc, 0.55 * sc)
+	var trm := CylinderMesh.new()
+	trm.top_radius = 0.055 * sc
+	trm.bottom_radius = 0.105 * sc
+	trm.height = 0.95 * sc
+	trm.radial_segments = 6
+	tr.mesh = trm
 	tr.material_override = trunk_mat
-	tr.position = base_p + Vector3(0.0, 0.26 * sc, 0.0)
+	tr.position = base_p + Vector3(0.0, 0.56 * sc, 0.0)
 	desk_root.add_child(tr)
-	for ti in range(4):
+
+	for ti in range(5):
 		var tier := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
-		cm.top_radius = 0.04 * sc
-		cm.bottom_radius = (0.42 - float(ti) * 0.075) * sc
-		cm.height = (0.64 - float(ti) * 0.06) * sc
+		var r_bot := (0.58 - float(ti) * 0.095) * sc
+		cm.top_radius = (0.14 if ti < 4 else 0.025) * sc
+		cm.bottom_radius = r_bot
+		cm.height = (0.30 - float(ti) * 0.015) * sc
 		cm.radial_segments = 6
 		tier.mesh = cm
-		tier.material_override = leaf_mat
-		tier.position = base_p + Vector3(0.0, (0.64 + float(ti) * 0.42) * sc, 0.0)
+		tier.material_override = lit_mat if (ti % 2 == 1) else dark_mat
+		tier.position = base_p + Vector3(0.0, (0.86 + float(ti) * 0.30) * sc, 0.0)
 		tier.rotation.y = float(ti) * 0.52
 		desk_root.add_child(tier)
 
 
-func _add_origami_blossom(base_p: Vector3, blos_mat: Material, trunk_mat: Material) -> void:
+func _add_origami_blossom(
+	base_p: Vector3, deep_mat: Material, top_mat: Material, trunk_mat: Material, stone_mat: Material
+) -> void:
+	## Sculptural Japanese folded-origami sakura bonsai with faceted hexagonal petal canopies (ZERO spheres!)
+	var planter := MeshInstance3D.new()
+	planter.mesh = terrain_builder._get_beveled_box(Vector3(0.62, 0.20, 0.62), 0.035)
+	planter.material_override = stone_mat
+	planter.position = base_p + Vector3(0.0, 0.10, 0.0)
+	desk_root.add_child(planter)
+
 	var tr := MeshInstance3D.new()
-	tr.mesh = terrain_builder._get_cyl(0.085, 0.85)
+	var trm := CylinderMesh.new()
+	trm.top_radius = 0.055
+	trm.bottom_radius = 0.115
+	trm.height = 1.05
+	trm.radial_segments = 6
+	tr.mesh = trm
 	tr.material_override = trunk_mat
-	tr.position = base_p + Vector3(0.0, 0.42, 0.0)
-	tr.rotation = Vector3(0.10, 0.3, -0.08)
+	tr.position = base_p + Vector3(0.0, 0.62, 0.0)
+	tr.rotation = Vector3(0.12, 0.35, -0.14)
 	desk_root.add_child(tr)
-	var puffs := [
-		[Vector3(0.0, 0.98, 0.0), 0.44],
-		[Vector3(-0.30, 0.86, 0.18), 0.32],
-		[Vector3(0.32, 0.90, -0.15), 0.34],
-		[Vector3(0.08, 1.18, 0.12), 0.28],
+
+	# Forked bough supporting asymmetric folded-origami canopy pads!
+	var bough := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.035
+	bm.bottom_radius = 0.06
+	bm.height = 0.62
+	bm.radial_segments = 6
+	bough.mesh = bm
+	bough.material_override = trunk_mat
+	bough.position = base_p + Vector3(-0.24, 0.88, 0.14)
+	bough.rotation = Vector3(0.32, 0.4, 0.68)
+	desk_root.add_child(bough)
+
+	var pads := [
+		[Vector3(0.04, 1.18, -0.04), 0.56, 0.24, 0.15, deep_mat],
+		[Vector3(0.06, 1.34, -0.02), 0.42, 0.20, 0.68, top_mat],
+		[Vector3(-0.36, 1.02, 0.20), 0.38, 0.18, 0.42, deep_mat],
+		[Vector3(-0.34, 1.15, 0.20), 0.28, 0.15, 0.94, top_mat],
+		[Vector3(0.38, 1.06, -0.18), 0.36, 0.17, 1.15, top_mat],
 	]
-	for pf: Array in puffs:
-		var sp := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = float(pf[1])
-		sm.height = float(pf[1]) * 1.45
-		sm.radial_segments = 7
-		sm.rings = 4
-		sp.mesh = sm
-		sp.material_override = blos_mat
-		sp.position = base_p + (pf[0] as Vector3)
-		desk_root.add_child(sp)
+	for pd: Array in pads:
+		var fan := MeshInstance3D.new()
+		var fm := CylinderMesh.new()
+		fm.top_radius = float(pd[1]) * 0.48
+		fm.bottom_radius = float(pd[1])
+		fm.height = float(pd[2])
+		fm.radial_segments = 6
+		fan.mesh = fm
+		fan.material_override = pd[4] as Material
+		fan.position = base_p + (pd[0] as Vector3)
+		fan.rotation = Vector3(0.06, float(pd[3]), -0.05)
+		desk_root.add_child(fan)
 
 
 func _build_arid_forge_setpieces(
 	fw: float, fh: float, is_boss: bool,
 	arch_mat: Material, terrace_mat: Material, brass_mat: Material, iron_mat: Material, has_gpu: bool
 ) -> void:
-	# 1. Molten Forge Slag Conduits & Pouring Lava-Amber Cascades!
-	var slag_mat := _make_elem_mat(9, Color(1.0, 0.36, 0.06, 0.96), Color(1.0, 0.90, 0.36), 2.55, 2.2, Vector2(0.0, 1.0), 0)
+	# 1. Molten Forge Slag Conduits & Pouring Lava-Amber Cascades + Cooled Basalt Rock Shelves!
+	var slag_mat := _make_elem_mat(9, Color(0.92, 0.30, 0.05, 0.96), Color(1.0, 0.76, 0.24), 1.48, 2.0, Vector2(0.0, 1.0), 0)
+	var basalt_mat := _make_stage_mat(Color(0.13, 0.10, 0.12), Color(0.05, 0.04, 0.05), 0.84, 0.08)
+	var basalt_rocks := [
+		[Vector3(-2.35, -1.52, 1.65), 0.62, 0.34], [Vector3(-2.15, -1.55, 5.20), 0.74, 0.28],
+		[Vector3(-1.85, -1.50, 7.65), 0.68, 0.32], [Vector3(1.55, -1.54, fh + 2.25), 0.76, 0.30],
+		[Vector3(5.45, -1.52, fh + 2.18), 0.68, 0.34], [Vector3(fw + 2.15, -1.52, 6.20), 0.72, 0.32],
+		[Vector3(fw + 2.25, -1.50, 2.40), 0.66, 0.36], [Vector3(2.85, -1.54, -2.25), 0.70, 0.30],
+	]
+	for br: Array in basalt_rocks:
+		var bp: Vector3 = br[0] as Vector3
+		var rad := float(br[1])
+		var bh := float(br[2])
+		var rock := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = rad * 0.78
+		cm.bottom_radius = rad * 1.08
+		cm.height = bh
+		cm.radial_segments = 6
+		rock.mesh = cm
+		rock.material_override = basalt_mat
+		rock.position = bp
+		rock.rotation.y = bp.x * 0.7 + bp.z * 0.5
+		desk_root.add_child(rock)
 	var spouts := [
 		[Vector3(-1.38, -0.58, 3.2), Vector3(0.0, -PI * 0.5, 0.12), 0.62, 2.05],
 		[Vector3(fw + 0.86, 0.04, 3.8), Vector3(0.0, -PI * 0.5, -0.10), 0.56, 3.15],
@@ -1066,7 +1136,33 @@ func _build_frost_shrine_setpieces(
 	crest.rotation.y = -PI * 0.25
 	desk_root.add_child(crest)
 
-	# 3. Frozen Cascading Icicle Falls clinging beneath the North & West sluices!
+	# 3. Frozen Cascading Icicle Falls + Sculpted Fractured Sapphire Ice Floes across the Moat!
+	var floe_mat := _make_stage_mat(Color(0.62, 0.80, 0.94), Color(0.24, 0.44, 0.68), 0.24, 0.05)
+	var floes := [
+		[Vector3(-2.30, -1.54, 2.10), Vector3(1.15, 0.14, 0.82), 0.35],
+		[Vector3(-2.10, -1.54, 5.65), Vector3(1.32, 0.16, 0.94), -0.42],
+		[Vector3(1.85, -1.54, fh + 2.25), Vector3(1.42, 0.15, 0.88), 0.28],
+		[Vector3(5.60, -1.54, fh + 2.18), Vector3(1.24, 0.16, 0.86), -0.55],
+		[Vector3(fw + 2.20, -1.54, 5.45), Vector3(1.05, 0.15, 1.28), 0.48],
+		[Vector3(fw + 2.25, -1.54, 1.85), Vector3(0.95, 0.16, 1.18), -0.25],
+		[Vector3(2.45, -1.54, -2.28), Vector3(1.36, 0.15, 0.78), 0.18],
+	]
+	for fl: Array in floes:
+		var fp: Vector3 = fl[0] as Vector3
+		var fsz: Vector3 = fl[1] as Vector3
+		var floe := MeshInstance3D.new()
+		floe.mesh = terrain_builder._get_beveled_box(fsz, 0.045)
+		floe.material_override = floe_mat
+		floe.position = fp
+		floe.rotation.y = float(fl[2])
+		desk_root.add_child(floe)
+		var ridge := MeshInstance3D.new()
+		ridge.mesh = terrain_builder._get_prism(Vector3(0.32, 0.36, 0.28))
+		ridge.material_override = crys_mat
+		ridge.position = fp + Vector3(0.14, 0.20, -0.08)
+		ridge.rotation = Vector3(0.12, float(fl[2]) * 2.0, -0.15)
+		desk_root.add_child(ridge)
+
 	for ic_x: float in [1.6, 2.2, 2.8, 5.2, 5.8]:
 		var ic := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -1237,12 +1333,12 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 
 	var ay := absf(yaw_rad)
 	var span_x := w * cos(ay) + h * sin(ay)
-	var span_z_proj := (w * sin(ay) + h * cos(ay)) * sin(pitch_rad) + 2.05
-	var dist_y := (span_z_proj * 0.93) / maxf(0.1, 2.0 * tan_half_v * safe_frac_y)
-	var dist_x := (span_x * 0.92) / maxf(0.1, 2.0 * tan_half_v * aspect * safe_frac_x)
-	var dist := clampf(maxf(dist_x, dist_y) * _smooth_zoom, 8.8, 42.0)
+	var span_z_proj := (w * sin(ay) + h * cos(ay)) * sin(pitch_rad) + 2.15
+	var dist_y := (span_z_proj * 1.00) / maxf(0.1, 2.0 * tan_half_v * safe_frac_y)
+	var dist_x := (span_x * 0.98) / maxf(0.1, 2.0 * tan_half_v * aspect * safe_frac_x)
+	var dist := clampf(maxf(dist_x, dist_y) * _smooth_zoom, 9.2, 42.0)
 
-	var board_center := Vector3(w * 0.5, 0.28, h * 0.5) + _smooth_focus_offset
+	var board_center := Vector3(w * 0.5, 0.22, h * 0.5) + _smooth_focus_offset
 	var offset_dir := Vector3(sin(yaw_rad) * cos(pitch_rad), sin(pitch_rad), cos(yaw_rad) * cos(pitch_rad)).normalized()
 	var cam_pos := board_center + offset_dir * dist
 
@@ -1252,7 +1348,8 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 
 	var safe_center := sr.position + sr.size * 0.5
 	var ndc_shift_x := (safe_center.x - vw * 0.5) / (vw * 0.5)
-	var ndc_shift_y := (safe_center.y - vh * 0.5) / (vh * 0.5)
+	# Lift framing cleanly ~5.5% so foreground tile (0,7) clears the bottom command dock by >=12px!
+	var ndc_shift_y := (safe_center.y - vh * 0.5) / (vh * 0.5) - 0.055
 	var half_world_h := dist * tan_half_v
 	var half_world_w := half_world_h * aspect
 
