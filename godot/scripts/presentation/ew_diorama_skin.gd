@@ -21,7 +21,8 @@ var _post_mat: ShaderMaterial = null
 var _host_view: Control = null
 var _safe_rect: Rect2 = Rect2()
 var _view_size: Vector2 = Vector2(1600.0, 900.0)
-var _dof_enabled: bool = false
+var _dof_enabled: bool = true
+var _last_overlay_metrics: Dictionary = {"face_occlusion_count": 0, "face_occlusion_px": 0.0}
 var _parallax_enabled: bool = true
 var _orbit_yaw_deg: float = 0.0
 var _orbit_pitch_deg: float = 0.0
@@ -50,7 +51,7 @@ func attach_to_view(board_view: Control) -> void:
 	subviewport.name = "DioramaSubViewport"
 	subviewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	subviewport.msaa_3d = Viewport.MSAA_2X
-	subviewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	subviewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	subviewport.anisotropic_filtering_level = Viewport.ANISOTROPY_16X
 	subviewport.use_taa = false
 	subviewport.own_world_3d = true
@@ -60,6 +61,7 @@ func attach_to_view(board_view: Control) -> void:
 	stage.name = "EWDioramaStage"
 	stage.set_parallax_enabled(_parallax_enabled)
 	subviewport.add_child(stage)
+	stage.set_dof_enabled(_dof_enabled)
 
 	viewport_rect = TextureRect.new()
 	viewport_rect.name = "DioramaViewportRect"
@@ -100,10 +102,10 @@ func _sync_subviewport_resolution() -> void:
 	var dpi_scale := 1.0
 	if DisplayServer.get_name() != "headless":
 		dpi_scale = clampf(DisplayServer.screen_get_scale(), 1.0, 2.0)
-	# Crisp 1.20x HiDPI SSAA capped at 1920x1080 (+ 2x MSAA + FXAA + 16x AF) for locked 60fps across all biomes!
-	var ss := clampf(maxf(dpi_scale * 0.60, 1.20), 1.15, 1.20)
-	var tw := clampi(int(round(_view_size.x * ss)), 640, 1920)
-	var th := clampi(int(round(_view_size.y * ss)), 360, 1080)
+	# Crisp Retina HiDPI resolution up to 2400x1350 (MSAA_2X, zero blurry FXAA)
+	var ss := clampf(maxf(dpi_scale * 0.75, 1.35), 1.25, 1.50)
+	var tw := clampi(int(round(_view_size.x * ss)), 640, 2400)
+	var th := clampi(int(round(_view_size.y * ss)), 360, 1350)
 	if subviewport.size.x != tw or subviewport.size.y != th:
 		subviewport.size = Vector2i(tw, th)
 
@@ -374,6 +376,21 @@ func screen_delta_to_dir(origin_coord: Vector2i, delta_px: Vector2) -> int:
 	return best_dir
 
 
+func get_last_overlay_metrics() -> Dictionary:
+	return _last_overlay_metrics
+
+
+func get_optical_telemetry() -> Dictionary:
+	var sdfgi_on := false
+	if stage != null and stage.world_env != null and stage.world_env.environment != null:
+		sdfgi_on = stage.world_env.environment.sdfgi_enabled
+	return {
+		"subviewport_size": [subviewport.size.x, subviewport.size.y] if subviewport != null else [0, 0],
+		"dof_enabled": _dof_enabled,
+		"sdfgi_enabled": sdfgi_on,
+	}
+
+
 func render(
 	canvas: CanvasItem,
 	frame: EWPresentationFrame,
@@ -382,4 +399,4 @@ func render(
 	font: Font
 ) -> void:
 	_last_state = frame.state
-	EWDioramaOverlay2D.draw_overlay(canvas, self, frame, pack, fx, font)
+	_last_overlay_metrics = EWDioramaOverlay2D.draw_overlay(canvas, self, frame, pack, fx, font)

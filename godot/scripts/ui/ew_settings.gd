@@ -13,7 +13,7 @@ const CONFIG_SCHEMA: Dictionary = {
 	"stretch_aspect": ["display", "stretch_aspect", "expand"],
 	"ui_scale": ["display", "ui_scale", 1.0],
 	"board_skin": ["display", "board_skin", "diorama_3d"],
-	"post_fx_dof": ["display", "post_fx_dof", false],
+	"post_fx_dof": ["display", "post_fx_dof", true],
 	"camera_parallax": ["display", "camera_parallax", true],
 	"audio_muted": ["audio", "muted", false],
 	"audio_volume": ["audio", "volume", 0.75],
@@ -54,7 +54,7 @@ var anim_speed: float = 1.0
 var screen_shake: bool = true
 var locale: String = "zh_TW"
 var board_skin: String = "diorama_3d"
-var post_fx_dof: bool = false
+var post_fx_dof: bool = true
 var camera_parallax: bool = true
 
 var backdrop: ColorRect

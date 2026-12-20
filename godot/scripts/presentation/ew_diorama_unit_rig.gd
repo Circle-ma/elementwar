@@ -39,8 +39,11 @@ var _use_back: bool = false
 var _flip_h: bool = false
 var _loaded_vk: String = ""
 var _loaded_back: bool = false
+var _loaded_cast: bool = false
+var _cast_pose_t: float = 0.0
 var _last_grid_pos: Vector2i = Vector2i(-1, -1)
 var _spin_time: float = 0.0
+var _last_acted: bool = false
 
 
 static func _get_contact_shadow_texture() -> GradientTexture2D:
@@ -49,8 +52,8 @@ static func _get_contact_shadow_texture() -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.78, 1.0])
 	grad.colors = PackedColorArray([
-		Color(0.03, 0.03, 0.06, 0.76), Color(0.04, 0.04, 0.07, 0.48),
-		Color(0.05, 0.05, 0.08, 0.14), Color(0.05, 0.05, 0.08, 0.0),
+		Color(0.14, 0.25, 0.44, 0.72), Color(0.22, 0.36, 0.58, 0.36),
+		Color(0.32, 0.45, 0.66, 0.10), Color(0.42, 0.52, 0.72, 0.0),
 	])
 	var gt := GradientTexture2D.new()
 	gt.width = 96; gt.height = 96
@@ -73,70 +76,41 @@ func setup(b: EWState.BodyEntity, pack: EWVisualPack, ghost: bool = false) -> vo
 func _build_rig(b: EWState.BodyEntity, pack: EWVisualPack) -> void:
 	var is_boss := archetype == "BOSS_FURNACE"
 	var plinth_r := 0.48 if is_boss else (0.35 if faction != EWTypes.Faction.PROP else 0.31)
-	var show_base := not is_ghost_preview
+	# Bare-footed directly on sunlit snow/stone (ZERO chunky brass hockey-puck pedestals!)
+	# Grounded soft cool-iris contact shadow ellipse + razor-thin halo strictly when selected!
+	plinth_mesh = null
 
-	# 1. Luxury 2-Tiered Brushed Champagne-Brass Plinth + Recessed Velvet Cushion
-	var mt_tex: Texture2D = pack.get_texture("mat.metal_brass") if pack != null else null
-	var mt_nrm: Texture2D = pack.get_normal_texture("mat.metal_brass") if pack != null else null
-	var pmat := EWDioramaTerrainBuilder.make_cardstock_mat(
-		Color(0.88, 0.73, 0.40), Color(0.58, 0.44, 0.20), 0.22, 0.88, mt_tex, mt_nrm,
-		{"tex_scale": 1.1, "rough_tex": EWDioramaTerrainBuilder.get_optional_roughness(pack, "mat.metal_brass")}
-	)
-	plinth_mesh = EWDioramaTerrainBuilder.spawn_mesh(
-		self, EWDioramaTerrainBuilder.make_cyl(plinth_r * 0.96, plinth_r * 1.10, 0.068, 20), pmat, Vector3(0.0, 0.034, 0.0)
-	)
-	plinth_mesh.visible = show_base
-
-	var lip := EWDioramaTerrainBuilder.spawn_mesh(
-		self, EWDioramaTerrainBuilder.make_torus(plinth_r * 0.86, plinth_r * 0.97, 24, 8),
-		pmat, Vector3(0.0, 0.068, 0.0), Vector3.ZERO, true, Vector3(1.0, 0.48, 1.0)
-	)
-	lip.visible = show_base
-
-	var pad_col := Color(0.14, 0.25, 0.42) if faction == EWTypes.Faction.HERO else (
-		Color(0.38, 0.13, 0.19) if faction == EWTypes.Faction.ENEMY else Color(0.26, 0.24, 0.21)
-	)
-	var vel_tex: Texture2D = pack.get_texture("mat.velvet_cloth") if pack != null else null
-	var vel_nrm: Texture2D = pack.get_normal_texture("mat.velvet_cloth") if pack != null else null
-	var pad_opts := {"tex_scale": 1.8, "tex_blend": 0.55} if vel_tex != null else {}
-	var pad_mat := EWDioramaTerrainBuilder.make_cardstock_mat(pad_col, pad_col.darkened(0.30), 0.92, 0.0, vel_tex, vel_nrm, pad_opts)
-	var pad := EWDioramaTerrainBuilder.spawn_mesh(
-		self, EWDioramaTerrainBuilder.make_cyl(plinth_r * 0.86, plinth_r * 0.88, 0.016, 20), pad_mat, Vector3(0.0, 0.070, 0.0), Vector3.ZERO, true
-	)
-	pad.visible = show_base
-
-	# 1b. Grounded Dark Contact Shadow Disc
 	var csm := PlaneMesh.new()
-	csm.size = Vector2(plinth_r * 1.54, plinth_r * 1.54)
+	csm.size = Vector2(plinth_r * 2.45, plinth_r * 2.25)
 	var cs_mat := StandardMaterial3D.new()
 	cs_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cs_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cs_mat.albedo_texture = _get_contact_shadow_texture()
-	cs_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.92)
+	cs_mat.albedo_color = Color(1.0, 1.0, 1.0, 0.88)
 	cs_mat.render_priority = -1
-	contact_shadow_mesh = EWDioramaTerrainBuilder.spawn_mesh(self, csm, cs_mat, Vector3(0.0, 0.081, 0.0), Vector3.ZERO, true)
-	contact_shadow_mesh.visible = show_base
+	contact_shadow_mesh = EWDioramaTerrainBuilder.spawn_mesh(self, csm, cs_mat, Vector3(0.0, 0.014, 0.0), Vector3.ZERO, true)
+	contact_shadow_mesh.visible = not is_ghost_preview
 
-	# Selection / Active Faction Halo Ring
-	var rmat := EWDioramaTerrainBuilder.make_element_mat(8, Color(1.0, 0.86, 0.30, 0.92), Color(1.0, 0.98, 0.80, 1.0), 1.75)
+	# Selection / Active Faction Thin Champagne-Gold Halo Ring
+	var rmat := EWDioramaTerrainBuilder.make_element_mat(8, Color(0.92, 0.76, 0.34, 0.90), Color(1.0, 0.96, 0.76, 1.0), 0.72)
 	ring_mesh = EWDioramaTerrainBuilder.spawn_mesh(
-		self, EWDioramaTerrainBuilder.make_torus(plinth_r * 1.05, plinth_r * 1.24, 28, 10), rmat, Vector3(0.0, 0.062, 0.0), Vector3.ZERO, true
+		self, EWDioramaTerrainBuilder.make_torus(plinth_r * 1.12, plinth_r * 1.20, 32, 8), rmat, Vector3(0.0, 0.018, 0.0), Vector3.ZERO, true
 	)
 	ring_mesh.visible = false
 
-	# 2. Hidden SHADOWS_ONLY 3D Capsule Proxy
-	var world_h := pack.get_world_height(visual_key, 1.85 if is_boss else 1.02) * (1.28 if is_boss else 1.40) if pack != null else 1.35
+	# 2. Hidden SHADOWS_ONLY 3D Capsule Proxy (proportional breathing room for dense clusters)
+	var world_h := pack.get_world_height(visual_key, 1.72 if is_boss else 1.00) * (1.18 if is_boss else 1.22) if pack != null else 1.22
 	var cap := CapsuleMesh.new()
-	cap.radius = 0.30 if is_boss else 0.20
-	cap.height = maxf(0.55, world_h * 0.84)
+	cap.radius = 0.32 if is_boss else 0.23
+	cap.height = maxf(0.60, world_h * 0.90)
 	shadow_proxy = EWDioramaTerrainBuilder.spawn_mesh(self, cap, null, Vector3(0.0, 0.07 + cap.height * 0.46, 0.0))
 	shadow_proxy.cast_shadow = (
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_ghost_preview else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	)
 
-	# 3. Animated Visual Pivot
+	# 3. Animated Visual Pivot (resting cleanly at floor level!)
 	visual_pivot = Node3D.new()
-	visual_pivot.position = Vector3(0.0, 0.072, 0.0)
+	visual_pivot.position = Vector3(0.0, 0.012, 0.0)
 	add_child(visual_pivot)
 
 	if pack != null and pack.get_unit_texture(visual_key) != null:
@@ -174,29 +148,36 @@ func _build_figurine_quad(pack: EWVisualPack, world_h: float) -> void:
 	_apply_sprite_textures(pack, visual_key, false, world_h)
 
 
-func _apply_sprite_textures(pack: EWVisualPack, vk: String, back: bool, world_h: float) -> void:
+func _apply_sprite_textures(pack: EWVisualPack, vk: String, back: bool, world_h: float, use_cast: bool = false) -> void:
 	if sprite_quad == null or sprite_mat == null or pack == null:
 		return
-	var tex := pack.get_unit_texture(vk, back)
+	var tex: Texture2D = pack.get_cast_texture(vk) if use_cast else null
+	if tex == null:
+		tex = pack.get_unit_texture(vk, back)
+		use_cast = false
 	if tex == null:
 		return
 	_loaded_vk = vk
 	_loaded_back = back
-	var aspect := maxf(1.0, float(tex.get_width())) / maxf(1.0, float(tex.get_height()))
+	_loaded_cast = use_cast
+	var aspect := maxf(0.4, float(tex.get_width()) / maxf(1.0, float(tex.get_height())))
 	sprite_quad.mesh = EWDioramaTerrainBuilder.make_quad(Vector2(world_h * aspect, world_h))
-	sprite_quad.position = Vector3(0.0, world_h * 0.49, 0.0)
+	sprite_quad.position = Vector3(0.0, world_h * 0.495, 0.0)
 	sprite_mat.set_shader_parameter("albedo_tex", tex)
-	var ntex := pack.get_normal_texture(vk, back)
+	var ntex := null if use_cast else pack.get_normal_texture(vk, back)
 	sprite_mat.set_shader_parameter("use_normal_map", ntex != null)
 	if ntex != null:
 		sprite_mat.set_shader_parameter("normal_tex", ntex)
-	var etex := pack.get_emission_texture(vk, back)
+	var etex := null if use_cast else pack.get_emission_texture(vk, back)
 	if etex != null:
 		sprite_mat.set_shader_parameter("emission_tex", etex)
-	var dtex := pack.get_depth_texture(vk, back)
-	sprite_mat.set_shader_parameter("use_depth_map", dtex != null)
-	if dtex != null:
-		sprite_mat.set_shader_parameter("depth_tex", dtex)
+	sprite_mat.set_shader_parameter("use_depth_map", false)
+	sprite_mat.set_shader_parameter("parallax_depth", 0.0)
+
+
+func trigger_cast_pose(dur: float = 0.48) -> void:
+	_cast_pose_t = maxf(_cast_pose_t, dur)
+	_squash_t = maxf(_squash_t, 0.55)
 
 
 func _build_procedural_3d_model(b: EWState.BodyEntity, world_h: float) -> void:
@@ -298,9 +279,17 @@ func sync_from_state(
 			target_vk = "enemy.boss_furnace_vent"
 		if boss_ring_node != null:
 			boss_ring_node.visible = not is_vent
-	if sprite_quad != null and pack != null and (_loaded_vk != target_vk or _loaded_back != _use_back):
+	if b.faction == EWTypes.Faction.HERO and b.acted_this_turn and not _last_acted and not is_ghost_preview:
+		trigger_cast_pose(0.46)
+	_last_acted = b.acted_this_turn
+	var want_cast := _cast_pose_t > 0.0 and pack != null and pack.get_cast_texture(target_vk) != null
+	if sprite_quad != null and pack != null and (_loaded_vk != target_vk or _loaded_back != _use_back or _loaded_cast != want_cast):
 		var is_b := archetype == "BOSS_FURNACE"
-		_apply_sprite_textures(pack, target_vk, _use_back, pack.get_world_height(target_vk, 1.85 if is_b else 1.02) * (1.28 if is_b else 1.40))
+		_apply_sprite_textures(
+			pack, target_vk, _use_back,
+			pack.get_world_height(target_vk, 1.72 if is_b else 1.00) * (1.18 if is_b else 1.22),
+			want_cast
+		)
 
 	var is_sel := b.id == frame.selected_hero_id
 	var is_act_e := b.id == frame.active_enemy_id
@@ -367,6 +356,8 @@ func tick_motion(delta: float, anim_time: float) -> void:
 	else:
 		position = position.lerp(_target_world, clampf(delta * 16.0, 0.0, 1.0))
 
+	if _cast_pose_t > 0.0:
+		_cast_pose_t = maxf(0.0, _cast_pose_t - delta)
 	if _squash_t > 0.0:
 		_squash_t = maxf(0.0, _squash_t - delta * 4.5)
 	if visual_pivot != null:

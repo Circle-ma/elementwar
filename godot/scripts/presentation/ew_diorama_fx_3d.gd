@@ -7,14 +7,25 @@ extends Node3D
 
 const MAX_SHARDS: int = 180
 const MAX_AMBIENT: int = 56
+const VFX_SHEETS: Dictionary = {
+	"fire": "res://assets/papercraft/vfx/vfx_fire_sheet.png",
+	"ice": "res://assets/papercraft/vfx/vfx_ice_sheet.png",
+	"spark": "res://assets/papercraft/vfx/vfx_spark_sheet.png",
+	"smoke": "res://assets/papercraft/vfx/vfx_smoke_sheet.png",
+}
 
 var _bolts_root: Node3D = null
 var _rings_root: Node3D = null
+var _flip_root: Node3D = null
 var _shards_mm: MultiMeshInstance3D = null
 var _ambient_mm: MultiMeshInstance3D = null
+var _sheet_cache: Dictionary = {}
 
 var _bolts: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
+var _flipbooks: Array[Dictionary] = []
+var _flashes: Array[Dictionary] = []
+var _hitstop_t: float = 0.0
 var _shards: Array[Dictionary] = []
 var _ambient: Array[Dictionary] = []
 var _last_ambient_biome: int = -99
@@ -27,6 +38,8 @@ func _ready() -> void:
 	add_child(_bolts_root)
 	_rings_root = Node3D.new()
 	add_child(_rings_root)
+	_flip_root = Node3D.new()
+	add_child(_flip_root)
 	_setup_shard_multimesh()
 	_setup_ambient_multimesh()
 
@@ -99,6 +112,17 @@ func clear() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	_rings.clear()
+	for fb: Dictionary in _flipbooks:
+		var fn: Node = fb.get("node", null) as Node
+		if is_instance_valid(fn):
+			fn.queue_free()
+	_flipbooks.clear()
+	for fl: Dictionary in _flashes:
+		var ln: Node = fl.get("light", null) as Node
+		if is_instance_valid(ln):
+			ln.queue_free()
+	_flashes.clear()
+	_hitstop_t = 0.0
 	_shards.clear()
 	if _shards_mm != null:
 		_hide_all_mm(_shards_mm.multimesh)
@@ -128,7 +152,9 @@ func play_timeline(state: EWState, timeline: Dictionary) -> void:
 						_queue_bolt(state, pair[0] as Vector2i, pair[1] as Vector2i, Color(1.0, 0.90, 0.28), 0.48, delay)
 				if state.in_bounds(org):
 					_queue_ring(state, org, Color(1.0, 0.88, 0.25), 1.65, 0.44, delay)
+					_queue_flipbook(state, org, "spark", 1.75, 0.50, delay, Color(1.0, 0.90, 0.42))
 					_spawn_confetti(state, org, Color(1.0, 0.90, 0.34), Color(0.68, 0.48, 1.0), 18, delay)
+					_queue_hitstop(0.05)
 			"SPARK_CHARGE":
 				for pair in ev.get("edges", []):
 					if pair is Array and (pair as Array).size() == 2:
@@ -137,31 +163,38 @@ func play_timeline(state: EWState, timeline: Dictionary) -> void:
 				for t in ev.get("tiles", []):
 					if t is Vector2i and state.in_bounds(t as Vector2i):
 						_queue_ring(state, t as Vector2i, Color(1.0, 0.42, 0.10), 1.35, 0.46, delay)
+						_queue_flipbook(state, t as Vector2i, "fire", 1.65, 0.52, delay, Color(1.0, 0.52, 0.16))
 						_spawn_confetti(state, t as Vector2i, Color(1.0, 0.46, 0.14), Color(1.0, 0.88, 0.34), 10, delay)
+				_queue_hitstop(0.055)
 			"MAGNET_SNAP":
 				var fp: Vector2i = ev.get("from", Vector2i(-1, -1))
 				var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
 				if state.in_bounds(fp) and state.in_bounds(tp):
 					_queue_bolt(state, fp, tp, Color(0.32, 0.86, 1.0), 0.45, delay)
+					_queue_flipbook(state, tp, "spark", 1.25, 0.42, delay, Color(0.42, 0.88, 1.0))
 					_spawn_confetti(state, tp, Color(0.38, 0.88, 1.0), Color(0.92, 0.80, 0.48), 12, delay)
 			"SHARD_WAVE":
 				var sf: Vector2i = ev.get("from", Vector2i(-1, -1))
 				var st_p: Vector2i = ev.get("to", Vector2i(-1, -1))
 				if state.in_bounds(sf) and state.in_bounds(st_p):
 					_queue_bolt(state, sf, st_p, Color(0.55, 0.96, 1.0), 0.40, delay)
+					_queue_flipbook(state, st_p, "ice", 1.55, 0.48, delay, Color(0.36, 0.92, 1.0))
 					_spawn_confetti(state, st_p, Color(0.38, 0.92, 1.0), Color(0.96, 0.99, 1.0), 14, delay)
 			"BRITTLE_BURST", "SHATTER":
 				var bp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(bp):
 					var col := Color(0.42, 0.92, 1.0) if et == "SHATTER" else Color(1.0, 0.42, 0.72)
 					_queue_ring(state, bp, col, 1.15, 0.36, delay)
+					_queue_flipbook(state, bp, "ice", 1.45, 0.46, delay, col)
 					_spawn_confetti(state, bp, col, Color(0.98, 0.95, 0.90), 16, delay)
 			"DEATH", "PIT_KILL", "DROP_SLAM":
 				var dp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(dp):
 					var col := Color(0.96, 0.24, 0.42) if et != "DROP_SLAM" else Color(0.98, 0.76, 0.32)
 					_queue_ring(state, dp, col, 1.10, 0.36, delay)
+					_queue_flipbook(state, dp, "smoke", 1.45, 0.56, delay, col)
 					_spawn_confetti(state, dp, col, Color(0.92, 0.84, 0.62), 16, delay)
+					_queue_hitstop(0.05)
 			"RESONANCE_CHAIN", "OVERWATCH_TRIGGER", "LAW_REWRITE":
 				var rp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(rp):
@@ -226,7 +259,84 @@ func _spawn_confetti(state: EWState, c: Vector2i, col_a: Color, col_b: Color, co
 		})
 
 
+func _queue_hitstop(dur: float) -> void:
+	if DisplayServer.get_name() != "headless":
+		_hitstop_t = maxf(_hitstop_t, dur)
+
+
+func _get_sheet_tex(kind: String) -> Texture2D:
+	if _sheet_cache.has(kind):
+		return _sheet_cache[kind] as Texture2D
+	var p := String(VFX_SHEETS.get(kind, ""))
+	if p != "" and ResourceLoader.exists(p):
+		var t := load(p) as Texture2D
+		if t != null:
+			_sheet_cache[kind] = t
+			return t
+	return null
+
+
+func _queue_flipbook(state: EWState, c: Vector2i, kind: String, sz: float, dur: float, delay: float, light_col: Color) -> void:
+	if _flip_root == null or DisplayServer.get_name() == "headless":
+		return
+	var tex := _get_sheet_tex(kind)
+	if tex == null:
+		return
+	var spr := Sprite3D.new()
+	spr.texture = tex
+	spr.hframes = 4
+	spr.vframes = 4
+	spr.frame = 0
+	spr.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	spr.pixel_size = sz / 256.0
+	spr.position = _tile_fx_pos(state, c, 0.68)
+	spr.shaded = false
+	spr.no_depth_test = false
+	spr.modulate = Color(1.0, 1.0, 1.0, 0.96)
+	spr.visible = false
+	_flip_root.add_child(spr)
+	_flipbooks.append({"node": spr, "delay": delay, "life": dur, "max_life": dur})
+	if _flashes.size() < 4:
+		var omni := EWDioramaTerrainBuilder.spawn_omni_light(_flip_root, spr.position, light_col, 3.8, 4.4, 1.4)
+		omni.visible = false
+		_flashes.append({"light": omni, "base": 3.8, "delay": delay, "life": dur * 0.72, "max_life": dur * 0.72})
+
+
 func tick(delta: float, ambient_temp: int, wind: int) -> void:
+	if _hitstop_t > 0.0:
+		_hitstop_t = maxf(0.0, _hitstop_t - delta)
+		delta *= 0.14
+	for i in range(_flipbooks.size() - 1, -1, -1):
+		var fb: Dictionary = _flipbooks[i]
+		var fd := float(fb["delay"])
+		if fd > 0.0:
+			fb["delay"] = fd - delta
+			continue
+		var spr: Sprite3D = fb["node"] as Sprite3D
+		fb["life"] = float(fb["life"]) - delta
+		if float(fb["life"]) <= 0.0:
+			if is_instance_valid(spr):
+				spr.queue_free()
+			_flipbooks.remove_at(i)
+			continue
+		spr.visible = true
+		var prog := clampf(1.0 - float(fb["life"]) / maxf(0.01, float(fb["max_life"])), 0.0, 0.999)
+		spr.frame = mini(15, int(prog * 16.0))
+	for i in range(_flashes.size() - 1, -1, -1):
+		var fl: Dictionary = _flashes[i]
+		var ld := float(fl["delay"])
+		if ld > 0.0:
+			fl["delay"] = ld - delta
+			continue
+		var lgt: OmniLight3D = fl["light"] as OmniLight3D
+		fl["life"] = float(fl["life"]) - delta
+		if float(fl["life"]) <= 0.0:
+			if is_instance_valid(lgt):
+				lgt.queue_free()
+			_flashes.remove_at(i)
+			continue
+		lgt.visible = true
+		lgt.light_energy = float(fl["base"]) * clampf(float(fl["life"]) / maxf(0.01, float(fl["max_life"])), 0.0, 1.0)
 	# 1. Update 3D zigzag bolts
 	for i in range(_bolts.size() - 1, -1, -1):
 		var b: Dictionary = _bolts[i]

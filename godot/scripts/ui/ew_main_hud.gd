@@ -224,7 +224,7 @@ static func _build_top_capsules(main: MainController, root_vbox: VBoxContainer) 
 
 	main.scenario_opt = OptionButton.new()
 	main.scenario_opt.name = "ScenarioSelector"
-	EWTheme.configure_bounded_option(main.scenario_opt, 148.0)
+	EWTheme.configure_bounded_option(main.scenario_opt, 176.0)
 	main.scenario_opt.add_theme_font_size_override("font_size", EWTheme.FONT_SMALL)
 	main.scenario_opt.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	main.rebuild_scenario_dropdown()
@@ -315,7 +315,7 @@ static func _build_top_capsules(main: MainController, root_vbox: VBoxContainer) 
 
 static func _build_left_cluster(main: MainController, mid_h: HBoxContainer) -> void:
 	var left_col := _mk_box(mid_h, true, 5, "LeftCluster", true, -1, Control.SIZE_EXPAND_FILL)
-	left_col.custom_minimum_size = Vector2(198, 0)
+	left_col.custom_minimum_size = Vector2(216, 0)
 
 	# (a) Compact Objective Crest + Inline Hint
 	main.objective_card = _mk_panel(left_col, "ObjectiveCard", &"PanelFloat", -1, Control.SIZE_SHRINK_BEGIN, true)
@@ -324,7 +324,8 @@ static func _build_left_cluster(main: MainController, mid_h: HBoxContainer) -> v
 	_mk_lbl(obj_row, "✦", EWTheme.FONT_CAPTION, "gold")
 
 	main.lbl_objective = _mk_lbl(obj_row, "", EWTheme.FONT_CAPTION, "text", "LblObjective")
-	EWTheme.configure_clipped_label(main.lbl_objective, true)
+	EWTheme.configure_wrapped_label(main.lbl_objective)
+	main.lbl_objective.custom_minimum_size = Vector2(1, 0)
 
 	main.btn_hint_toggle = _mk_btn(
 		obj_row, "💡", "展開 / 收合戰術與解謎提示",
@@ -369,7 +370,7 @@ static func build_hero_medallion(
 	var btn := Button.new()
 	btn.name = "BtnHero_" + h.id
 	btn.tooltip_text = tooltip_txt
-	btn.custom_minimum_size = Vector2(0, 44)
+	btn.custom_minimum_size = Vector2(0, 54)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.pressed.connect(on_press)
 	btn.theme_type_variation = (
@@ -379,33 +380,35 @@ static func build_hero_medallion(
 	var pad := MarginContainer.new()
 	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for side: Array in [["margin_left", 4], ["margin_right", 5], ["margin_top", 3], ["margin_bottom", 3]]:
+	for side: Array in [["margin_left", 4], ["margin_right", 5], ["margin_top", 2], ["margin_bottom", 2]]:
 		pad.add_theme_constant_override(String(side[0]), int(side[1]))
 	btn.add_child(pad)
 
-	var row := _mk_box(pad, false, 6, "", true)
+	var is_light := EWTheme.active_mode == EWTheme.Mode.ATELIER_LIGHT
+	var row := _mk_box(pad, false, 7, "", true)
 	var pframe := _mk_panel(row, "", &"", -1, Control.SIZE_SHRINK_CENTER)
 	pframe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pframe.custom_minimum_size = Vector2(36, 36)
+	pframe.custom_minimum_size = Vector2(50, 50)
 	pframe.add_theme_stylebox_override("panel", EWTheme.make_box(
-		Color(0.08, 0.10, 0.15, 0.92), EWTheme.col("gold") if is_selected else Color(0.76, 0.64, 0.38, 0.68),
+		Color(0.95, 0.93, 0.88, 0.96) if is_light else Color(0.08, 0.10, 0.15, 0.92),
+		EWTheme.col("gold") if is_selected else (Color(0.70, 0.56, 0.28, 0.72) if is_light else Color(0.76, 0.64, 0.38, 0.68)),
 		2 if is_selected else 1, 6, 1, 1
 	))
 
-	var port_ico := get_scaled_icon(vpack, "portrait." + h.archetype.to_lower(), 34)
+	var port_ico := get_scaled_icon(vpack, "portrait." + h.archetype.to_lower(), 46)
 	if port_ico != null:
 		var tr := TextureRect.new()
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tr.texture = port_ico
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.custom_minimum_size = Vector2(32, 32)
+		tr.custom_minimum_size = Vector2(46, 46)
 		pframe.add_child(tr)
 
-	var info_v := _mk_box(row, true, 2, "", true, Control.SIZE_EXPAND_FILL, Control.SIZE_SHRINK_CENTER)
+	var info_v := _mk_box(row, true, 3, "", true, Control.SIZE_EXPAND_FILL, Control.SIZE_SHRINK_CENTER)
 	var top_r := _mk_box(info_v, false, 3, "", true)
 
-	var lbl_n := _mk_lbl(top_r, "[%d] %s" % [slot_num, h.display_name.split("·")[0]], EWTheme.FONT_SMALL)
+	var lbl_n := _mk_lbl(top_r, "%d %s" % [slot_num, h.display_name.split("·")[0].strip_edges()], EWTheme.FONT_SMALL)
 	lbl_n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_n.add_theme_color_override("font_color", EWTheme.col("gold") if is_selected else EWTheme.col("text"))
 	EWTheme.configure_clipped_label(lbl_n, true)
@@ -421,18 +424,22 @@ static func build_hero_medallion(
 	var bot_r := _mk_box(info_v, false, 4, "", true)
 	var bar_bg := _mk_panel(bot_r, "", &"", -1, Control.SIZE_SHRINK_CENTER)
 	bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_bg.custom_minimum_size = Vector2(50, 7)
-	bar_bg.add_theme_stylebox_override("panel", EWTheme.make_box(Color(0.05, 0.07, 0.11, 0.90), Color.TRANSPARENT, 0, 3, 1, 1))
+	bar_bg.custom_minimum_size = Vector2(56, 7)
+	bar_bg.add_theme_stylebox_override("panel", EWTheme.make_box(
+		Color(0.20, 0.25, 0.32, 0.24) if is_light else Color(0.05, 0.07, 0.11, 0.90), Color.TRANSPARENT, 0, 3, 1, 1
+	))
 
 	var hp_ratio := clampf(float(h.hp) / float(maxi(1, h.max_hp)), 0.0, 1.0)
 	var bar_fill_holder := Control.new()
 	bar_fill_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_fill_holder.custom_minimum_size = Vector2(48, 5)
+	bar_fill_holder.custom_minimum_size = Vector2(54, 5)
 	bar_bg.add_child(bar_fill_holder)
 	var bar_fill := ColorRect.new()
 	bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar_fill.color = Color(0.20, 0.78, 0.46) if hp_ratio > 0.45 else Color(0.92, 0.30, 0.28)
-	bar_fill.size = Vector2(48.0 * hp_ratio, 5.0)
+	bar_fill.color = Color(0.18, 0.64, 0.36) if (is_light and hp_ratio > 0.45) else (
+		Color(0.20, 0.78, 0.46) if hp_ratio > 0.45 else Color(0.84, 0.24, 0.22)
+	)
+	bar_fill.size = Vector2(54.0 * hp_ratio, 5.0)
 	bar_fill_holder.add_child(bar_fill)
 
 	var stat_txt := "%d/%d%s" % [h.hp, h.max_hp, (" 🛡%d" % h.armor) if h.armor > 0 else ""]
@@ -615,16 +622,16 @@ static func _build_bottom_dock(main: MainController, root_vbox: VBoxContainer) -
 	bot_h.add_child(VSeparator.new())
 	var ctrl_h := _mk_box(bot_h, false, 5, "TurnControls", false, -1, Control.SIZE_SHRINK_CENTER)
 
-	main.btn_undo = _mk_btn(ctrl_h, "[Z] 悔棋", "免費悔棋一步 [Z]", main.on_undo, "BtnUndo", EWTheme.FONT_CAPTION)
+	main.btn_undo = _mk_btn(ctrl_h, "悔棋", "免費悔棋一步 [Z]", main.on_undo, "BtnUndo", EWTheme.FONT_CAPTION)
 	main.btn_reset_turn = _mk_btn(
-		ctrl_h, "[R] 重置本輪", "重置本回合至回合初 [R]", main.on_reset_turn, "BtnResetTurn", EWTheme.FONT_CAPTION
+		ctrl_h, "重置", "重置本回合至回合初 [R]", main.on_reset_turn, "BtnResetTurn", EWTheme.FONT_CAPTION
 	)
 	main.btn_end_turn = _mk_btn(
-		ctrl_h, "[Space] 結束回合 → 脈搏",
-		"懸停可預演本回合 Beat 3 世界脈搏＋Beat 4 敵勢結算完整結果",
+		ctrl_h, "結束回合",
+		"結束回合 [Space] → 脈搏與敵勢結算（懸停可預演完整結果）",
 		main.on_end_turn, "BtnEndTurn", EWTheme.FONT_SMALL, &"ButtonEndTurn"
 	)
-	main.btn_end_turn.custom_minimum_size = Vector2(174, 32)
+	main.btn_end_turn.custom_minimum_size = Vector2(118, 42)
 	main.btn_end_turn.mouse_entered.connect(func() -> void:
 		main.end_turn_hovered = true
 		main.update_hover_preview()
@@ -667,8 +674,8 @@ static func refresh_action_bar(main: MainController) -> void:
 
 	var mv_active := main.active_mode == "MOVE"
 	_add_action_btn(
-		main.action_bar, "[M] 移 %d" % EWQueries.get_body_move_budget(h),
-		"直接點選棋盤淡藍格即可移動；短按右鍵取消；右鍵/中鍵拖曳旋轉俯仰；Shift+拖曳平移；滾輪縮放；[Home] 復位",
+		main.action_bar, "移動 %d" % EWQueries.get_body_move_budget(h),
+		"[M] 直接點選棋盤淡藍格即可移動；短按右鍵取消；右鍵/中鍵拖曳旋轉俯仰；Shift+拖曳平移；滾輪縮放；[Home] 復位",
 		func() -> void: main.set_mode("MOVE"), "BtnActionMove",
 		{
 			"disabled": locked or h.moved_this_turn, "active": mv_active, "active_col": EWTheme.col("cyan"),
@@ -678,8 +685,8 @@ static func refresh_action_bar(main: MainController) -> void:
 	)
 	var fs_active := main.active_mode == "FLUX_SHIFT"
 	_add_action_btn(
-		main.action_bar, "[F] 靈步 ◆",
-		"消耗 1 靈能額外微調 1 格（移動後也可直接點選相鄰金框格！）",
+		main.action_bar, "靈步 ◆",
+		"[F] 消耗 1 靈能額外微調 1 格（移動後也可直接點選相鄰金框格！）",
 		func() -> void: main.set_mode("FLUX_SHIFT"), "BtnActionFluxShift",
 		{
 			"disabled": locked or st.flux < 1, "active": fs_active,
@@ -711,8 +718,8 @@ static func refresh_action_bar(main: MainController) -> void:
 		var hk: String = hotkeys[i] if i < hotkeys.size() else ""
 		var sname := EWLocale.skill_name(sid)
 		var label := (
-			"[%s] %s ×%d ◆" % [hk, sname.replace(" [速投·1靈]", "").replace(" [1◆]", ""), h.catalysts_left]
-			if is_cat else "[%s] %s" % [hk, sname]
+			"%s×%d ◆" % [sname.replace(" [速投·1靈]", "").replace(" [1◆]", ""), h.catalysts_left]
+			if is_cat else sname
 		)
 		var can_use := not locked and (
 			h.catalysts_left > 0 and not h.catalyst_used_this_turn and st.flux >= 1
@@ -721,7 +728,7 @@ static func refresh_action_bar(main: MainController) -> void:
 		var is_sel: bool = main.active_mode == "SKILL" and main.active_skill_id == sid
 		var sb := _add_action_btn(
 			main.action_bar, label,
-			"%s · %s\n%s" % [String(sk["verb"]), String(sk["desc"]), String(sk["empower_desc"])],
+			"[%s] %s · %s\n%s" % [hk, String(sk["verb"]), String(sk["desc"]), String(sk["empower_desc"])],
 			func() -> void: main.set_mode("SKILL", sid), "BtnSkill_" + sid,
 			{
 				"disabled": not can_use, "active": is_sel,
@@ -730,7 +737,7 @@ static func refresh_action_bar(main: MainController) -> void:
 				"variation": &"ButtonActive" if is_sel else &"",
 			}
 		)
-		var coin_ico := get_scaled_icon(vpack, String(sk.get("visual_key", "")), 22)
+		var coin_ico := get_scaled_icon(vpack, String(sk.get("visual_key", "")), 42)
 		if coin_ico != null:
 			sb.icon = coin_ico
 
@@ -739,8 +746,8 @@ static func refresh_action_bar(main: MainController) -> void:
 		var ow_verb: int = int(EWTypes.HERO_OVERWATCH_VERB.get(h.archetype, EWTypes.Verb.SPARK))
 		var ow_active := main.active_mode == "OVERWATCH"
 		_add_action_btn(
-			main.action_bar, "[T] 延時·%s ◆" % EWTypes.VERB_NAMES[ow_verb],
-			"序列7：耗1靈免主行動（駐留2輪），敵方踏入、推入、增援現身或出手時即時攔截！",
+			main.action_bar, "延時·%s ◆" % EWTypes.VERB_NAMES[ow_verb],
+			"[T] 序列7：耗1靈免主行動（駐留2輪），敵方踏入、推入、增援現身或出手時即時攔截！",
 			func() -> void: main.set_mode("OVERWATCH"), "BtnActionOverwatch",
 			{
 				"disabled": locked or st.overwatch_used_this_turn or st.flux < 1, "active": ow_active,
@@ -751,8 +758,8 @@ static func refresh_action_bar(main: MainController) -> void:
 	if st.sequence_rank <= 6:
 		var lw_active := main.active_mode == "REWRITE_LAW"
 		_add_action_btn(
-			main.action_bar, "[L] 轉律 ◆",
-			"序列6：每輪1次免主行動，耗1靈於英雄4格內臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！",
+			main.action_bar, "轉律 ◆",
+			"[L] 序列6：每輪1次免主行動，耗1靈於英雄4格內臨時改寫一格材質（導電牆／易碎破壁／鍍金屬）1輪！",
 			func() -> void: main.set_mode("REWRITE_LAW"), "BtnActionRewriteLaw",
 			{
 				"disabled": locked or st.law_rewrite_used or st.flux < 1, "active": lw_active,
@@ -911,6 +918,16 @@ static func build_agent_ui_snapshot(main: MainController) -> Dictionary:
 	if not layout_fits:
 		defects.append("RootMargin min_size %s exceeds viewport %s" % [min_sz, vp_size])
 
+	var truncated_labels: Array[String] = []
+	_collect_truncated_controls(main, truncated_labels)
+	var overlay_metrics: Dictionary = {"face_occlusion_count": 0, "face_occlusion_px": 0.0}
+	var optical_metrics: Dictionary = {"subviewport_size": [0, 0], "dof_enabled": false, "sdfgi_enabled": false}
+	if main.board_view != null and main.board_view.skin is EWDioramaSkin:
+		var ds: EWDioramaSkin = main.board_view.skin as EWDioramaSkin
+		overlay_metrics = ds.get_last_overlay_metrics()
+		optical_metrics = ds.get_optical_telemetry()
+	var ogg_cnt: int = int(main.audio.call("get_loaded_ogg_count")) if (main.audio != null and main.audio.has_method("get_loaded_ogg_count")) else 0
+
 	var st := main.state
 	var cam_info: Dictionary = main.board_view.get_camera_orbit() if main.board_view != null else {}
 	return {
@@ -918,6 +935,12 @@ static func build_agent_ui_snapshot(main: MainController) -> Dictionary:
 		"viewport": {"w": snappedf(vp_size.x, 0.1), "h": snappedf(vp_size.y, 0.1)},
 		"root_min_size": {"w": snappedf(min_sz.x, 0.1), "h": snappedf(min_sz.y, 0.1)},
 		"layout_fits": layout_fits,
+		"truncated_labels": truncated_labels,
+		"truncated_count": truncated_labels.size(),
+		"face_occlusion_count": int(overlay_metrics.get("face_occlusion_count", 0)),
+		"face_occlusion_px": snappedf(float(overlay_metrics.get("face_occlusion_px", 0.0)), 0.1),
+		"optical": optical_metrics,
+		"audio_ogg_count": ogg_cnt,
 		"hud_metrics": {
 			"viewport_area": snappedf(vp_area, 1.0),
 			"hud_panel_area": snappedf(hud_area, 1.0),
@@ -961,3 +984,31 @@ static func build_agent_ui_snapshot(main: MainController) -> Dictionary:
 		"controls": controls,
 		"board_geometry": main.board_view.get_grid_geometry() if main.board_view != null else {},
 	}
+
+
+static func _collect_truncated_controls(node: Node, out: Array[String]) -> void:
+	if node is Control:
+		var c: Control = node as Control
+		if not c.is_visible_in_tree():
+			return
+		var f: Font = c.get_theme_font("font")
+		var fs: int = c.get_theme_font_size("font_size")
+		if c is Label:
+			var lb: Label = c as Label
+			if lb.text != "":
+				if lb.text.contains("...") or lb.text.contains("…"):
+					out.append("%s:%s" % [lb.name, lb.text])
+				elif lb.autowrap_mode == TextServer.AUTOWRAP_OFF and lb.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING:
+					if f != null and lb.size.x > 4.0 and f.get_string_size(lb.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > lb.size.x + 3.0:
+						out.append("%s:%s" % [lb.name, lb.text])
+		elif c is Button:
+			var bt: Button = c as Button
+			if bt.text != "":
+				if bt.text.contains("...") or bt.text.contains("…"):
+					out.append("%s:%s" % [bt.name, bt.text])
+				elif bt.clip_text and f != null and bt.size.x > 4.0:
+					var pad_w := 34.0 if (bt is OptionButton) else (float(bt.icon.get_width()) + 20.0 if bt.icon != null else 16.0)
+					if f.get_string_size(bt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > maxf(4.0, bt.size.x - pad_w) + 3.0:
+						out.append("%s:%s" % [bt.name, bt.text])
+	for ch in node.get_children():
+		_collect_truncated_controls(ch, out)

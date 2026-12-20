@@ -120,11 +120,8 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	if DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
-		await process_frame
-		await RenderingServer.frame_post_draw
-		await process_frame
-		await RenderingServer.frame_post_draw
+		for _sf in range(16):
+			await RenderingServer.frame_post_draw
 
 	var snap: Dictionary = main.call("get_agent_ui_snapshot")
 	snap["display_driver"] = DisplayServer.get_name()

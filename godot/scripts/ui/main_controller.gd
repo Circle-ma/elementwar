@@ -73,7 +73,7 @@ var is_animating: bool = false
 var session_epoch: int = 0
 var current_scenario_idx: int = 0
 
-var ui_font: SystemFont
+var ui_font: Font
 
 # UI Node Refs
 var root_margin: MarginContainer
@@ -176,6 +176,8 @@ func _setup_theme() -> void:
 
 func on_settings_changed() -> void:
 	settings.apply_to_runtime(self, audio, board_view)
+	if audio != null and audio.has_method("sync_volume_state"):
+		audio.call("sync_volume_state")
 	_apply_skin_setting(settings.board_skin)
 	_syncing_chrome = true
 	if btn_mute != null:
@@ -544,8 +546,10 @@ func rebuild_scenario_dropdown() -> void:
 	scenario_entries.clear()
 	scenario_opt.clear()
 	for sc in EWScenarios.get_scenario_list():
+		var raw_t: String = String(sc["title"]).split("(")[0].strip_edges().replace("戰役 ", "")
+		var tag_s: String = String(sc["tag"]).replace("遠征·", "")
 		scenario_entries.append({"kind": "BUILTIN", "id": sc["id"], "title": sc["title"]})
-		scenario_opt.add_item("[%s] %s" % [sc["tag"], sc["title"]])
+		scenario_opt.add_item("[%s] %s" % [tag_s, raw_t])
 	for cl in EWStorage.list_custom_levels():
 		scenario_entries.append({"kind": "FILE", "path": cl["path"], "title": cl["title"]})
 		scenario_opt.add_item("[自訂] %s" % cl["title"])
@@ -571,6 +575,8 @@ func load_scenario(idx: int) -> void:
 
 func apply_loaded_state(new_st: EWState) -> void:
 	_reset_stage_chrome(new_st)
+	if audio != null and audio.has_method("set_biome_bgm"):
+		audio.call("set_biome_bgm", state.ambient_temp)
 	app_flow.begin_stage(state, tutorial_active)
 	editor_snapshot = state.clone() if sandbox_open else null
 	append_log(EWTheme.bb("gold", "=== 載入：%s (序列 %d) ===" % [state.scenario_title, state.sequence_rank]))

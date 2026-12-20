@@ -8,11 +8,41 @@ extends Node
 
 const SAMPLE_RATE: int = 22050
 const POOL_SIZE: int = 8
+const BGM_PATHS: Dictionary = {
+	EWTypes.AmbientTemp.FROST: "res://assets/audio/bgm_frost.ogg",
+}
+const AMB_PATHS: Dictionary = {
+	EWTypes.AmbientTemp.FROST: "res://assets/audio/amb_frost_wind.ogg",
+}
+const SFX_OGG_PATHS: Dictionary = {
+	"click": "res://assets/audio/sfx_click.ogg",
+	"move": "res://assets/audio/sfx_move.ogg",
+	"push": "res://assets/audio/sfx_push.ogg",
+	"frost": "res://assets/audio/sfx_frost.ogg",
+	"spark": "res://assets/audio/sfx_spark.ogg",
+	"overload": "res://assets/audio/sfx_overload.ogg",
+	"fire": "res://assets/audio/sfx_fire.ogg",
+	"flashover": "res://assets/audio/sfx_flashover.ogg",
+	"water": "res://assets/audio/sfx_water.ogg",
+	"blight": "res://assets/audio/sfx_blight.ogg",
+	"magnet": "res://assets/audio/sfx_magnet.ogg",
+	"flux": "res://assets/audio/sfx_flux.ogg",
+	"resonance": "res://assets/audio/sfx_chime.ogg",
+	"overwatch": "res://assets/audio/sfx_chime.ogg",
+	"law": "res://assets/audio/sfx_chime.ogg",
+	"chain": "res://assets/audio/sfx_chime.ogg",
+	"victory": "res://assets/audio/sfx_victory.ogg",
+	"defeat": "res://assets/audio/sfx_defeat.ogg",
+}
 
 var enabled: bool = true
 var muted: bool = false
 var master_volume: float = 0.75
 var _players: Array[AudioStreamPlayer] = []
+var _bgm_player: AudioStreamPlayer = null
+var _amb_player: AudioStreamPlayer = null
+var _active_biome_bgm: int = -999
+var _loaded_ogg_count: int = 0
 var _streams: Dictionary = {}
 var _custom_streams: Dictionary = {} # User/asset overrides that take precedence over synth defaults
 var _scheduled: Array[Dictionary] = []
@@ -29,7 +59,17 @@ func _ready() -> void:
 		p.volume_db = _base_volume_db()
 		add_child(p)
 		_players.append(p)
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.name = "BGMPlayer"
+	_bgm_player.volume_db = _base_volume_db() - 10.0
+	add_child(_bgm_player)
+	_amb_player = AudioStreamPlayer.new()
+	_amb_player.name = "AmbientPlayer"
+	_amb_player.volume_db = _base_volume_db() - 12.0
+	add_child(_amb_player)
 	_build_bank()
+	_load_ogg_overrides()
+	sync_volume_state()
 	set_process(true)
 
 
@@ -39,9 +79,104 @@ func _exit_tree() -> void:
 		if is_instance_valid(p):
 			p.stop()
 			p.stream = null
+	for lp in [_bgm_player, _amb_player]:
+		if is_instance_valid(lp):
+			lp.stop()
+			lp.stream = null
+	_bgm_player = null
+	_amb_player = null
 	_players.clear()
 	_streams.clear()
 	_custom_streams.clear()
+
+
+func _load_ogg_stream(res_path: String, loop_on: bool) -> AudioStream:
+	if res_path == "":
+		return null
+	var st: AudioStream = null
+	if ResourceLoader.exists(res_path):
+		var res: Resource = load(res_path)
+		if res is AudioStream:
+			st = res as AudioStream
+	if st == null:
+		var abs_p := ProjectSettings.globalize_path(res_path)
+		if EWStorage.file_exists(abs_p):
+			st = AudioStreamOggVorbis.load_from_file(abs_p)
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = loop_on
+	return st
+
+
+func _load_ogg_overrides() -> void:
+	_loaded_ogg_count = 0
+	var seen_paths: Dictionary = {}
+	for raw_k in SFX_OGG_PATHS.keys():
+		var skey: String = String(raw_k)
+		var rp: String = String(SFX_OGG_PATHS[raw_k])
+		var st := _load_ogg_stream(rp, false)
+		if st != null:
+			_streams[skey] = st
+			if not seen_paths.has(rp):
+				seen_paths[rp] = true
+				_loaded_ogg_count += 1
+	for raw_k in _custom_streams.keys():
+		_streams[raw_k] = _custom_streams[raw_k]
+	for b_k in BGM_PATHS.keys():
+		var bp := String(BGM_PATHS[b_k])
+		if EWStorage.file_exists(ProjectSettings.globalize_path(bp)) and not seen_paths.has(bp):
+			seen_paths[bp] = true
+			_loaded_ogg_count += 1
+	for a_k in AMB_PATHS.keys():
+		var ap := String(AMB_PATHS[a_k])
+		if EWStorage.file_exists(ProjectSettings.globalize_path(ap)) and not seen_paths.has(ap):
+			seen_paths[ap] = true
+			_loaded_ogg_count += 1
+
+
+func get_loaded_ogg_count() -> int:
+	if _loaded_ogg_count > 0:
+		return _loaded_ogg_count
+	var cnt := 0
+	var seen: Dictionary = {}
+	for d: Dictionary in [SFX_OGG_PATHS, BGM_PATHS, AMB_PATHS]:
+		for k in d.keys():
+			var p := String(d[k])
+			if not seen.has(p) and EWStorage.file_exists(ProjectSettings.globalize_path(p)):
+				seen[p] = true
+				cnt += 1
+	return cnt
+
+
+func sync_volume_state() -> void:
+	var silent := muted or master_volume <= 0.001
+	var base_db := _base_volume_db()
+	if is_instance_valid(_bgm_player):
+		_bgm_player.volume_db = -80.0 if silent else (base_db - 9.0)
+		_bgm_player.stream_paused = silent
+	if is_instance_valid(_amb_player):
+		_amb_player.volume_db = -80.0 if silent else (base_db - 13.0)
+		_amb_player.stream_paused = silent
+
+
+func set_biome_bgm(ambient_temp: int) -> void:
+	if not enabled or _active_biome_bgm == ambient_temp:
+		return
+	_active_biome_bgm = ambient_temp
+	if is_instance_valid(_bgm_player):
+		var bp := String(BGM_PATHS.get(ambient_temp, ""))
+		var bst := _load_ogg_stream(bp, true) if bp != "" else null
+		_bgm_player.stop()
+		_bgm_player.stream = bst
+		if bst != null:
+			_bgm_player.play()
+	if is_instance_valid(_amb_player):
+		var ap := String(AMB_PATHS.get(ambient_temp, ""))
+		var ast := _load_ogg_stream(ap, true) if ap != "" else null
+		_amb_player.stop()
+		_amb_player.stream = ast
+		if ast != null:
+			_amb_player.play()
+	sync_volume_state()
 
 
 func _process(delta: float) -> void:

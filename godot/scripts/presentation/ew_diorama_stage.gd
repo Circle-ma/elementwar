@@ -7,8 +7,8 @@ extends Node3D
 ## 3D unit rig pool, preview ghosts, and real-time 3D VFX. Strictly read-only vs EWState.
 
 const BASE_YAW_DEG: float = -32.0
-const BASE_PITCH_DEG: float = 34.0
-const CAMERA_FOV_DEG: float = 26.0
+const BASE_PITCH_DEG: float = 35.0
+const CAMERA_FOV_DEG: float = 24.5
 
 var camera: Camera3D = null
 var sun_light: DirectionalLight3D = null
@@ -116,35 +116,44 @@ func _setup_environment() -> void:
 	env.ambient_light_sky_contribution = 0.88
 	env.ambient_light_energy = 0.18
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.94
-	env.tonemap_white = 4.6
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 0.88
+	env.tonemap_white = 6.0
 	env.adjustment_enabled = has_gpu
-	env.adjustment_contrast = 1.14
-	env.adjustment_saturation = 1.14
+	env.adjustment_contrast = 1.24
+	env.adjustment_saturation = 1.06
 	env.glow_enabled = has_gpu
-	env.glow_intensity = 0.32
-	env.glow_strength = 0.56
-	env.glow_bloom = 0.08
-	env.glow_hdr_threshold = 1.42
+	env.glow_intensity = 0.22
+	env.glow_strength = 0.45
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.58
 	env.ssao_enabled = has_gpu
-	env.ssao_radius = 0.64
-	env.ssao_intensity = 3.10
-	env.ssao_power = 1.95
-	env.ssil_enabled = false
+	env.ssao_radius = 0.58
+	env.ssao_intensity = 2.75
+	env.ssao_power = 1.80
+	env.ssil_enabled = has_gpu
+	env.ssil_radius = 1.5
+	env.ssil_intensity = 1.15
+	env.ssr_enabled = has_gpu
+	env.ssr_max_steps = 40
+	env.sdfgi_enabled = false
+	env.sdfgi_min_cell_size = 0.20
+	env.sdfgi_cascades = 3
+	env.sdfgi_bounce_feedback = 0.32
+	env.sdfgi_use_occlusion = true
 	env.fog_enabled = has_gpu
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.76, 0.66, 0.54)
-	env.fog_light_energy = 0.65
-	env.fog_depth_begin = 22.0
-	env.fog_depth_end = 56.0
-	env.fog_density = 0.65
+	env.fog_light_color = Color(0.84, 0.90, 0.96)
+	env.fog_light_energy = 0.55
+	env.fog_depth_begin = 34.0
+	env.fog_depth_end = 78.0
+	env.fog_density = 0.18
 	env.volumetric_fog_enabled = has_gpu
-	env.volumetric_fog_density = 0.015
-	env.volumetric_fog_albedo = Color(1.0, 0.92, 0.78)
-	env.volumetric_fog_emission = Color(0.18, 0.14, 0.09)
-	env.volumetric_fog_emission_energy = 0.26
-	env.volumetric_fog_anisotropy = 0.56
+	env.volumetric_fog_density = 0.0032
+	env.volumetric_fog_albedo = Color(0.95, 0.97, 1.0)
+	env.volumetric_fog_emission = Color(0.08, 0.10, 0.14)
+	env.volumetric_fog_emission_energy = 0.08
+	env.volumetric_fog_anisotropy = 0.45
 	env.volumetric_fog_length = 42.0
 	world_env.environment = env
 	add_child(world_env)
@@ -164,11 +173,11 @@ func _add_dir_light(l_name: String, col: Color, energy: float, rot_deg: Vector3,
 func _setup_lights() -> void:
 	var has_gpu := DisplayServer.get_name() != "headless"
 	sun_light = _add_dir_light("SunLight", Color(1.0, 0.90, 0.72), 2.05, Vector3(-38.0, -36.0, 0.0), has_gpu)
-	sun_light.shadow_blur = 1.45
-	sun_light.shadow_bias = 0.014
-	sun_light.shadow_normal_bias = 0.35
-	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun_light.directional_shadow_max_distance = 24.0
+	sun_light.shadow_bias = 0.008
+	sun_light.shadow_normal_bias = 0.22
+	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun_light.directional_shadow_max_distance = 58.0
+	sun_light.shadow_blur = 2.0
 	fill_light = _add_dir_light("SkyFillLight", Color(0.42, 0.66, 1.0), 0.22, Vector3(-24.0, 142.0, 0.0))
 	rim_light = _add_dir_light("SanctuaryRimLight", Color(1.0, 0.88, 0.66), 0.34, Vector3(-22.0, 28.0, 0.0))
 
@@ -190,10 +199,13 @@ func set_dof_enabled(on: bool) -> void:
 		return
 	if on:
 		var attr := CameraAttributesPractical.new()
+		attr.dof_blur_near_enabled = true
+		attr.dof_blur_near_distance = 22.1
+		attr.dof_blur_near_transition = 3.2
 		attr.dof_blur_far_enabled = true
-		attr.dof_blur_far_distance = 27.0
-		attr.dof_blur_far_transition = 12.0
-		attr.dof_blur_amount = 0.048
+		attr.dof_blur_far_distance = 26.2
+		attr.dof_blur_far_transition = 4.2
+		attr.dof_blur_amount = 0.28
 		camera.attributes = attr
 	else:
 		camera.attributes = null
@@ -263,12 +275,14 @@ func _apply_biome_atmosphere(ambient_temp: int, scenario_id: String = "") -> voi
 		}
 	elif ambient_temp == EWTypes.AmbientTemp.FROST:
 		p = {
-			"bg": Color(0.07, 0.13, 0.24), "sky_top": Color(0.06, 0.18, 0.44), "sky_hor": Color(0.54, 0.74, 0.94),
-			"gnd_bot": Color(0.04, 0.08, 0.16), "gnd_hor": Color(0.18, 0.30, 0.48),
-			"amb": 0.18, "fog": Color(0.40, 0.58, 0.78), "vfog_alb": Color(0.66, 0.84, 1.0),
-			"vfog_em": Color(0.06, 0.13, 0.24), "vfog_den": 0.015,
-			"sun_c": Color(0.90, 0.96, 1.0), "sun_e": 1.72, "sun_r": Vector3(-36.0, -30.0, 0.0),
-			"fill_c": Color(0.24, 0.56, 0.96), "fill_e": 0.20, "rim_c": Color(0.56, 0.88, 1.0), "rim_e": 0.38,
+			"bg": Color(0.76, 0.84, 0.94), "bg_mode": Environment.BG_SKY,
+			"sky_top": Color(0.14, 0.36, 0.78), "sky_hor": Color(0.46, 0.66, 0.92),
+			"gnd_bot": Color(0.20, 0.34, 0.58), "gnd_hor": Color(0.38, 0.54, 0.76),
+			"amb": 0.10, "fog": Color(0.74, 0.84, 0.95), "vfog_alb": Color(0.88, 0.94, 1.0),
+			"vfog_em": Color(0.03, 0.06, 0.12), "vfog_den": 0.0012,
+			"sun_c": Color(1.0, 0.96, 0.88), "sun_e": 2.55, "sun_r": Vector3(-28.0, -56.0, 0.0),
+			"fill_c": Color(0.22, 0.48, 0.96), "fill_e": 0.14, "rim_c": Color(0.68, 0.88, 1.0), "rim_e": 0.10,
+			"sdfgi": true,
 		}
 	else:
 		p = {
@@ -280,7 +294,12 @@ func _apply_biome_atmosphere(ambient_temp: int, scenario_id: String = "") -> voi
 			"fill_c": Color(0.32, 0.56, 0.94), "fill_e": 0.18, "rim_c": Color(1.0, 0.86, 0.60), "rim_e": 0.32,
 		}
 	var env := world_env.environment
+	var has_gpu := DisplayServer.get_name() != "headless"
+	env.background_mode = int(p.get("bg_mode", Environment.BG_COLOR))
 	env.background_color = p["bg"]
+	env.sdfgi_enabled = has_gpu and bool(p.get("sdfgi", false))
+	env.ssil_enabled = has_gpu and bool(p.get("sdfgi", false))
+	env.ssr_enabled = has_gpu and bool(p.get("sdfgi", false))
 	if _sky_mat != null:
 		_sky_mat.sky_top_color = p["sky_top"]
 		_sky_mat.sky_horizon_color = p["sky_hor"]
@@ -328,7 +347,11 @@ func _rebuild_desk_props(w: int, h: int, ambient_temp: int, scenario_id: String 
 	var is_boss := scenario_id == "boss_furnace"
 	var has_gpu := DisplayServer.get_name() != "headless"
 
-	var stone_vk := "mat.stone_arid" if is_arid else ("mat.stone_frost" if is_frost else "mat.stone_temperate")
+	if is_frost:
+		EWDioramaFrostKit.spawn_frost_sanctuary_periphery(desk_root, fw, fh, pack, has_gpu, _lantern_lights)
+		return
+
+	var stone_vk := "mat.stone_arid" if is_arid else "mat.stone_temperate"
 	var wall_vk := "mat.stone_wall" if (pack != null and pack.get_texture("mat.stone_wall") != null) else stone_vk
 	var st_tex: Texture2D = pack.get_texture(wall_vk) if pack != null else null
 	var st_nrm: Texture2D = pack.get_normal_texture(wall_vk) if pack != null else null
@@ -811,6 +834,15 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 		+ up_v * ((((safe_center.y - vh * 0.5) / (vh * 0.5)) - 0.055) * half_world_h) \
 		+ right_v * (shake_px.x * 0.014) - up_v * (shake_px.y * 0.014)
 	camera.look_at_from_position(target + offset_dir * dist, target, Vector3.UP)
+	# Dynamic Rack Focus: tight macro tilt-shift band around board center for creamy near/far bokeh
+	if _dof_enabled and camera.attributes is CameraAttributesPractical:
+		var attr := camera.attributes as CameraAttributesPractical
+		var focus_d := camera.global_position.distance_to(board_center)
+		attr.dof_blur_near_distance = maxf(2.0, focus_d - 1.9)
+		attr.dof_blur_near_transition = 3.2
+		attr.dof_blur_far_distance = focus_d + 2.2
+		attr.dof_blur_far_transition = 4.2
+		attr.dof_blur_amount = 0.28
 
 
 func _sync_hover_reticle(st: EWState, hovered: Vector2i, is_sandbox: bool) -> void:

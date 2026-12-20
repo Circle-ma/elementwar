@@ -13,7 +13,7 @@ uniform sampler2D depth_tex : hint_default_white, filter_linear_mipmap_anisotrop
 
 uniform bool use_normal_map = false;
 uniform bool use_depth_map = false;
-uniform float parallax_depth : hint_range(0.0, 0.08) = 0.024;
+uniform float parallax_depth : hint_range(0.0, 0.08) = 0.0;
 uniform bool flip_h = false;
 uniform vec4 biome_tint : source_color = vec4(1.0, 0.99, 0.96, 1.0);
 uniform vec4 rim_tint : source_color = vec4(1.0, 0.92, 0.74, 1.0);
@@ -108,8 +108,8 @@ void fragment() {
 	vec3 col = tex.rgb * biome_tint.rgb;
 	col *= mix(1.0, v_relief_ao, use_depth_map ? 0.55 : 0.20);
 
-	// Deep grounded foot-to-plinth contact AO uniting figurine base with velvet shadow disc
-	float foot_ao = mix(1.0, 0.64, smoothstep(0.86, 0.995, UV.y));
+	// Soft grounded foot-to-floor contact AO uniting bare feet with sunlit snow/stone
+	float foot_ao = mix(1.0, 0.84, smoothstep(0.88, 0.995, UV.y));
 	col *= foot_ao;
 
 	// Subtle desaturation when hero has already spent main action this turn
@@ -160,6 +160,7 @@ void fragment() {
 	ROUGHNESS = clamp(0.80 - wet_amount * 0.56 - oiled_amount * 0.52, 0.12, 0.90);
 	METALLIC = oiled_amount * 0.26;
 	EMISSION = em_mask + extra_em + flash_color.rgb * (flash_amount * 0.55);
+	BACKLIGHT = rim_tint.rgb * 0.14;
 
 	if (use_normal_map) {
 		vec3 nm = texture(normal_tex, uv).rgb;

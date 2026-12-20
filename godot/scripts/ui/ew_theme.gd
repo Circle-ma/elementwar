@@ -26,15 +26,15 @@ const FONT_MICRO := 10
 const MODAL_PAD := 20
 
 const TOKENS_LIGHT: Dictionary = {
-	"bg": Color(0.88, 0.84, 0.76), "text": Color(0.95, 0.93, 0.88),
-	"subtle": Color(0.80, 0.78, 0.72), "muted": Color(0.63, 0.61, 0.56),
-	"gold": Color(0.96, 0.80, 0.42), "amber": Color(1.0, 0.66, 0.34),
-	"cyan": Color(0.48, 0.88, 0.98), "sky": Color(0.62, 0.84, 0.96),
-	"success": Color(0.42, 0.90, 0.58), "danger": Color(0.98, 0.50, 0.44),
-	"purple": Color(0.84, 0.68, 0.98), "fire": Color(1.0, 0.56, 0.28),
-	"frost": Color(0.46, 0.90, 1.0), "spark": Color(1.0, 0.86, 0.36),
-	"blight": Color(0.48, 0.92, 0.42), "rift": Color(1.0, 0.52, 0.66),
-	"brittle": Color(0.98, 0.56, 0.76),
+	"bg": Color(0.965, 0.945, 0.902), "text": Color(0.106, 0.153, 0.220),
+	"subtle": Color(0.24, 0.31, 0.40), "muted": Color(0.42, 0.47, 0.54),
+	"gold": Color(0.56, 0.35, 0.04), "amber": Color(0.72, 0.34, 0.04),
+	"cyan": Color(0.05, 0.44, 0.64), "sky": Color(0.12, 0.40, 0.62),
+	"success": Color(0.09, 0.47, 0.25), "danger": Color(0.74, 0.14, 0.24),
+	"purple": Color(0.40, 0.22, 0.62), "fire": Color(0.80, 0.28, 0.06),
+	"frost": Color(0.04, 0.46, 0.68), "spark": Color(0.60, 0.38, 0.02),
+	"blight": Color(0.12, 0.50, 0.20), "rift": Color(0.74, 0.12, 0.30),
+	"brittle": Color(0.72, 0.16, 0.40),
 }
 
 const TOKENS_IVORY: Dictionary = {
@@ -104,15 +104,57 @@ static func apply_bound_colors(node: Node) -> void:
 		apply_bound_colors(ch)
 
 
-static func create_ui_font() -> SystemFont:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray([
-		"PingFang TC", "Heiti TC", "STHeiti", "Hiragino Sans GB",
-		"Noto Sans CJK TC", "Microsoft JhengHei", "Sans-Serif"
+const UI_FRAME_9SLICE := "res://assets/papercraft/ui/ui_frame_gold_9slice.png"
+const FONT_NOTO_SERIF := "res://assets/fonts/NotoSerifTC_subset.ttf"
+const FONT_CINZEL := "res://assets/fonts/Cinzel.ttf"
+
+static var _cached_ui_font: Font = null
+static var _cached_frame_tex: Texture2D = null
+
+
+static func create_ui_font() -> Font:
+	if _cached_ui_font != null:
+		return _cached_ui_font
+	var sys_f := SystemFont.new()
+	sys_f.font_names = PackedStringArray([
+		"Songti TC", "Hiragino Mincho ProN", "PingFang TC", "Noto Serif CJK TC", "Sans-Serif"
 	])
-	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-	f.hinting = TextServer.HINTING_LIGHT
-	return f
+	sys_f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	sys_f.hinting = TextServer.HINTING_LIGHT
+	if ResourceLoader.exists(FONT_NOTO_SERIF):
+		var noto := load(FONT_NOTO_SERIF) as FontFile
+		if noto != null:
+			var fbs: Array[Font] = []
+			if ResourceLoader.exists(FONT_CINZEL):
+				var cin := load(FONT_CINZEL) as FontFile
+				if cin != null:
+					fbs.append(cin)
+			fbs.append(sys_f)
+			noto.fallbacks = fbs
+			_cached_ui_font = noto
+			return noto
+	_cached_ui_font = sys_f
+	return sys_f
+
+
+static func _make_ivory_9slice(pad_v: int, pad_h: int) -> StyleBox:
+	if _cached_frame_tex == null and ResourceLoader.exists(UI_FRAME_9SLICE):
+		_cached_frame_tex = load(UI_FRAME_9SLICE) as Texture2D
+	if _cached_frame_tex == null:
+		return make_box(Color(0.968, 0.946, 0.900, 0.94), Color(0.77, 0.62, 0.34, 0.88), 1, 10, pad_v, pad_h, 8)
+	var sb := StyleBoxTexture.new()
+	sb.texture = _cached_frame_tex
+	sb.texture_margin_left = 18.0
+	sb.texture_margin_right = 18.0
+	sb.texture_margin_top = 18.0
+	sb.texture_margin_bottom = 18.0
+	sb.content_margin_left = float(pad_h + 4)
+	sb.content_margin_right = float(pad_h + 4)
+	sb.content_margin_top = float(pad_v + 2)
+	sb.content_margin_bottom = float(pad_v + 2)
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	return sb
 
 
 static func build_theme(font: Font, mode: int = Mode.ATELIER_LIGHT) -> Theme:
@@ -135,128 +177,130 @@ static func _build_mode_theme(font: Font, dark: bool) -> Theme:
 	th.set_color("font_disabled_color", "Button", Color(0.56, 0.62, 0.72, 0.72) if dark else Color(0.62, 0.62, 0.66, 0.72))
 
 	var r_btn := 6 if dark else 7
-	var g_float := Color(0.068, 0.084, 0.122, 0.86) if dark else Color(0.078, 0.084, 0.114, 0.76)
-	var g_cap := Color(0.056, 0.070, 0.106, 0.88) if dark else Color(0.068, 0.075, 0.104, 0.80)
-	var g_dock := Color(0.062, 0.078, 0.118, 0.90) if dark else Color(0.064, 0.072, 0.102, 0.82)
-	var g_modal := Color(0.060, 0.078, 0.126, 0.98) if dark else Color(0.072, 0.080, 0.112, 0.95)
-	var b_hair := Color(0.28, 0.34, 0.46, 0.84) if dark else Color(0.84, 0.70, 0.38, 0.76)
-	var b_rich := Color(0.95, 0.78, 0.35) if dark else Color(0.92, 0.76, 0.40, 0.92)
+	var g_float := Color(0.068, 0.084, 0.122, 0.86) if dark else Color(0.968, 0.946, 0.900, 0.92)
+	var g_cap := Color(0.056, 0.070, 0.106, 0.88) if dark else Color(0.974, 0.954, 0.912, 0.94)
+	var g_dock := Color(0.062, 0.078, 0.118, 0.90) if dark else Color(0.974, 0.954, 0.912, 0.95)
+	var g_modal := Color(0.060, 0.078, 0.126, 0.98) if dark else Color(0.984, 0.966, 0.926, 0.98)
+	var b_hair := Color(0.28, 0.34, 0.46, 0.84) if dark else Color(0.76, 0.61, 0.32, 0.86)
+	var b_rich := Color(0.95, 0.78, 0.35) if dark else Color(0.78, 0.56, 0.18, 0.95)
 
 	if not dark:
-		th.set_color("font_hover_color", "Button", Color(1.0, 0.97, 0.88))
-		th.set_color("font_pressed_color", "Button", Color(1.0, 0.92, 0.64))
+		th.set_color("font_hover_color", "Button", Color(0.06, 0.10, 0.18))
+		th.set_color("font_pressed_color", "Button", Color(0.04, 0.08, 0.16))
+		th.set_color("font_disabled_color", "Button", Color(0.52, 0.50, 0.46, 0.68))
 		for ctl: String in ["OptionButton", "CheckButton", "CheckBox", "LineEdit", "PopupMenu"]:
 			th.set_color("font_color", ctl, txt)
-		th.set_color("font_hover_color", "OptionButton", Color(1.0, 0.97, 0.88))
-		th.set_color("font_hover_color", "PopupMenu", Color(1.0, 0.94, 0.72))
-		th.set_stylebox("panel", "PopupMenu", make_box(g_modal, b_rich, 1, 9, 6, 8, 12))
-		th.set_stylebox("hover", "PopupMenu", make_box(Color(0.18, 0.17, 0.22, 0.95), b_rich, 1, 5, 4, 6))
-		_set_separator_sb(th, "HSeparator", Color(0.84, 0.70, 0.38, 0.30), true)
-		_set_separator_sb(th, "VSeparator", Color(0.84, 0.70, 0.38, 0.34), false)
+		th.set_color("font_hover_color", "OptionButton", Color(0.06, 0.10, 0.18))
+		th.set_color("font_hover_color", "PopupMenu", Color(0.06, 0.10, 0.18))
+		th.set_stylebox("panel", "PopupMenu", make_box(g_modal, b_rich, 1, 9, 6, 8, 10))
+		th.set_stylebox("hover", "PopupMenu", make_box(Color(0.94, 0.87, 0.70, 0.95), b_rich, 1, 5, 4, 6))
+		_set_separator_sb(th, "HSeparator", Color(0.76, 0.62, 0.34, 0.36), true)
+		_set_separator_sb(th, "VSeparator", Color(0.76, 0.62, 0.34, 0.42), false)
 
-	var p_sh := 10 if dark else 12
-	th.set_stylebox("panel", "PanelContainer", make_box(g_float, b_hair, 1, 10, 6, 8, p_sh))
-	_register_panel_var(th, "PanelStrip", make_box(g_cap, b_hair, 1, 11 if dark else 12, 3, 8, p_sh))
-	_register_panel_var(th, "PanelRibbon", make_box(g_cap, b_hair, 1, 12 if dark else 13, 3, 9, p_sh))
-	_register_panel_var(th, "PanelFloat", make_box(g_float, b_hair, 1, 10, 5, 8, p_sh))
-	_register_panel_var(th, "PanelDock", make_box(g_dock, Color(0.40, 0.48, 0.64, 0.88) if dark else b_rich, 1, 13 if dark else 14, 5, 10, 12 if dark else 16, 2))
-	_register_panel_var(th, "PanelModal", make_box(g_modal, b_rich, 2, 12 if dark else 14, 16, 18 if dark else 20, 18 if dark else 22, -1 if dark else 3))
+	var p_sh := 10 if dark else 8
+	th.set_stylebox("panel", "PanelContainer", make_box(g_float, b_hair, 1, 10, 6, 8, p_sh) if dark else _make_ivory_9slice(6, 9))
+	_register_panel_var(th, "PanelStrip", make_box(g_cap, b_hair, 1, 11, 3, 8, p_sh) if dark else _make_ivory_9slice(3, 9))
+	_register_panel_var(th, "PanelRibbon", make_box(g_cap, b_hair, 1, 12, 3, 9, p_sh) if dark else _make_ivory_9slice(4, 10))
+	_register_panel_var(th, "PanelFloat", make_box(g_float, b_hair, 1, 10, 5, 8, p_sh) if dark else _make_ivory_9slice(6, 9))
+	_register_panel_var(th, "PanelDock", make_box(g_dock, Color(0.40, 0.48, 0.64, 0.88), 1, 13, 5, 10, 12, 2) if dark else _make_ivory_9slice(6, 12))
+	_register_panel_var(th, "PanelModal", make_box(g_modal, b_rich, 2, 12, 16, 18, 18, -1) if dark else _make_ivory_9slice(16, 20))
 	_register_panel_var(th, "PanelModalInfo", make_box(Color(0.055, 0.075, 0.120, 0.98) if dark else g_modal,
-		Color(0.45, 0.82, 1.0) if dark else Color(0.42, 0.82, 0.98, 0.92), 2, 12 if dark else 14, 16, 18 if dark else 20, 18 if dark else 22, -1 if dark else 3))
+		Color(0.45, 0.82, 1.0) if dark else Color(0.18, 0.56, 0.74, 0.92), 2, 12, 16, 18, 12, 3))
 	_register_panel_var(th, "PanelModalSuccess", make_box(Color(0.060, 0.088, 0.135, 0.98) if dark else g_modal,
-		Color(0.45, 0.95, 0.62) if dark else Color(0.40, 0.88, 0.56, 0.92), 2, 12 if dark else 14, 18, 18 if dark else 20, 18 if dark else 22, -1 if dark else 3))
-	_register_panel_var(th, "PanelCoach", make_box(Color(0.075, 0.105, 0.165, 0.96) if dark else Color(0.10, 0.11, 0.15, 0.90),
-		Color(0.96, 0.80, 0.32) if dark else b_rich, 2, 10, 7, 10, 12 if dark else 14, -1 if dark else 2))
-	_register_panel_var(th, "PanelBanner", make_box(Color(0.14, 0.09, 0.03, 0.96) if dark else Color(0.10, 0.08, 0.06, 0.94),
-		Color(1.0, 0.86, 0.32) if dark else b_rich, 2, 11 if dark else 12, 9, 20, 16 if dark else 18, -1 if dark else 2))
+		Color(0.45, 0.95, 0.62) if dark else Color(0.18, 0.58, 0.34, 0.92), 2, 12, 18, 18, 12, 3))
+	_register_panel_var(th, "PanelCoach", make_box(Color(0.075, 0.105, 0.165, 0.96) if dark else g_modal,
+		Color(0.96, 0.80, 0.32) if dark else b_rich, 2, 10, 7, 10, 10, 2))
+	_register_panel_var(th, "PanelBanner", make_box(Color(0.14, 0.09, 0.03, 0.96) if dark else g_modal,
+		Color(1.0, 0.86, 0.32) if dark else b_rich, 2, 11, 9, 20, 12, 2))
 	_register_panel_var(th, "PanelTarotCard", make_box(Color(0.085, 0.104, 0.156, 0.96) if dark else Color(0.985, 0.966, 0.922, 0.97),
-		Color(0.36, 0.42, 0.56, 0.88) if dark else Color(0.75, 0.61, 0.34, 0.88), 1, 12, 10, 10, 12, 2 if dark else 3))
+		Color(0.36, 0.42, 0.56, 0.88) if dark else Color(0.75, 0.61, 0.34, 0.88), 1, 12, 10, 10, 12, 3))
 	_register_panel_var(th, "PanelTarotSelected", make_box(Color(0.12, 0.15, 0.23, 0.98) if dark else Color(0.996, 0.968, 0.885, 0.99),
-		Color(1.0, 0.86, 0.36) if dark else Color(0.84, 0.60, 0.14), 2, 12, 10, 10, 16 if dark else 18, 3 if dark else 4))
+		Color(1.0, 0.86, 0.36) if dark else Color(0.84, 0.60, 0.14), 2, 12, 10, 10, 16, 4))
 
-	var btn_hov := make_box(Color(0.185, 0.232, 0.322) if dark else Color(0.20, 0.21, 0.27, 0.95),
-		Color(0.92, 0.78, 0.44) if dark else Color(0.94, 0.78, 0.42, 0.94), 1, r_btn, 4, 8, 0 if dark else 5, -1 if dark else 2)
-	var btn_dis := make_box(Color(0.082, 0.092, 0.122, 0.72) if dark else Color(0.10, 0.11, 0.14, 0.54),
-		Color(0.17, 0.19, 0.24) if dark else Color(0.36, 0.35, 0.34, 0.45), 1, r_btn, 4, 8)
+	var btn_hov := make_box(Color(0.185, 0.232, 0.322) if dark else Color(0.975, 0.922, 0.785, 0.98),
+		Color(0.92, 0.78, 0.44) if dark else Color(0.78, 0.56, 0.18), 1, r_btn, 4, 8, 0 if dark else 4, 2)
+	var btn_dis := make_box(Color(0.082, 0.092, 0.122, 0.72) if dark else Color(0.92, 0.90, 0.85, 0.62),
+		Color(0.17, 0.19, 0.24) if dark else Color(0.76, 0.72, 0.64, 0.45), 1, r_btn, 4, 8)
 	_apply_btn_boxes(th, "Button", {
-		"normal": make_box(Color(0.125, 0.152, 0.212, 0.94) if dark else Color(0.13, 0.145, 0.195, 0.86),
-			Color(0.30, 0.36, 0.47) if dark else Color(0.76, 0.64, 0.38, 0.58), 1, r_btn, 4, 8, 0 if dark else 2, -1 if dark else 2),
+		"normal": make_box(Color(0.125, 0.152, 0.212, 0.94) if dark else Color(0.992, 0.980, 0.948, 0.95),
+			Color(0.30, 0.36, 0.47) if dark else Color(0.77, 0.64, 0.38, 0.72), 1, r_btn, 4, 8, 0 if dark else 2, 2),
 		"hover": btn_hov,
-		"pressed": make_box(Color(0.26, 0.32, 0.44) if dark else Color(0.26, 0.24, 0.20, 0.98),
-			Color(1.0, 0.88, 0.46) if dark else Color(1.0, 0.86, 0.48), 1 if dark else 2, r_btn, 4, 8),
+		"pressed": make_box(Color(0.26, 0.32, 0.44) if dark else Color(0.94, 0.86, 0.66, 1.0),
+			Color(1.0, 0.88, 0.46) if dark else Color(0.70, 0.48, 0.12), 2, r_btn, 4, 8),
 		"disabled": btn_dis,
-		"focus": make_box(Color(0.125, 0.152, 0.212, 0.0) if dark else Color(0, 0, 0, 0),
-			Color(0.85, 0.72, 0.42, 0.65) if dark else Color(0.92, 0.76, 0.38, 0.65), 1, r_btn, 4, 8),
+		"focus": make_box(Color(0, 0, 0, 0),
+			Color(0.85, 0.72, 0.42, 0.65) if dark else Color(0.78, 0.58, 0.22, 0.65), 1, r_btn, 4, 8),
 	})
 
 	_register_btn_var(th, "ButtonEndTurn", {
-		"normal": make_box(Color(0.19, 0.15, 0.07, 0.96) if dark else Color(0.22, 0.16, 0.08, 0.96),
-			Color(0.92, 0.76, 0.34) if dark else Color(0.94, 0.76, 0.36), 2, 8 if dark else 9, 5, 11, 6 if dark else 8, 2 if dark else 3),
-		"hover": make_box(Color(0.28, 0.22, 0.09) if dark else Color(0.30, 0.22, 0.10, 0.99),
-			Color(1.0, 0.90, 0.46) if dark else Color(1.0, 0.86, 0.48), 2, 8 if dark else 9, 5, 11, 8 if dark else 10, 2 if dark else 3),
-		"pressed": make_box(Color(0.34, 0.26, 0.10) if dark else Color(0.38, 0.28, 0.12, 1.0),
-			Color(1.0, 0.95, 0.62) if dark else Color(1.0, 0.94, 0.64), 2, 8 if dark else 9, 5, 11, 0 if dark else 4, -1 if dark else 2),
-		"disabled": make_box(Color(0.12, 0.13, 0.18, 0.78) if dark else Color(0.16, 0.15, 0.14, 0.78),
-			Color(0.42, 0.40, 0.34, 0.65) if dark else Color(0.68, 0.58, 0.36, 0.66), 1, 8 if dark else 9, 5, 11),
+		"normal": make_box(Color(0.19, 0.15, 0.07, 0.96) if dark else Color(0.11, 0.18, 0.31, 0.97),
+			Color(0.92, 0.76, 0.34) if dark else Color(0.86, 0.69, 0.32), 2, 9, 5, 13, 6, 3),
+		"hover": make_box(Color(0.28, 0.22, 0.09) if dark else Color(0.16, 0.26, 0.43, 0.99),
+			Color(1.0, 0.90, 0.46) if dark else Color(0.96, 0.82, 0.44), 2, 9, 5, 13, 8, 3),
+		"pressed": make_box(Color(0.34, 0.26, 0.10) if dark else Color(0.20, 0.31, 0.50, 1.0),
+			Color(1.0, 0.95, 0.62) if dark else Color(1.0, 0.90, 0.58), 2, 9, 5, 13, 4, 2),
+		"disabled": make_box(Color(0.12, 0.13, 0.18, 0.78) if dark else Color(0.42, 0.44, 0.48, 0.62),
+			Color(0.42, 0.40, 0.34, 0.65) if dark else Color(0.68, 0.62, 0.46, 0.66), 1, 9, 5, 13),
 	}, {
-		"font_color": gold if dark else Color(1.0, 0.92, 0.64),
+		"font_color": gold if dark else Color(0.99, 0.92, 0.66),
 		"font_hover_color": Color(1.0, 0.97, 0.80),
 		"font_pressed_color": Color.WHITE,
-		"font_disabled_color": Color(0.76, 0.70, 0.50, 0.80) if dark else Color(0.84, 0.76, 0.56, 0.82),
+		"font_disabled_color": Color(0.84, 0.80, 0.70, 0.80),
 	})
 	_register_btn_var(th, "ButtonSequence", {
-		"normal": make_box(Color(0.16, 0.11, 0.24) if dark else Color(0.18, 0.13, 0.26, 0.90),
-			Color(0.68, 0.46, 0.94) if dark else Color(0.72, 0.52, 0.94, 0.88), 1, r_btn, 4, 8, 0 if dark else 2, -1 if dark else 2),
-		"hover": make_box(Color(0.24, 0.16, 0.36) if dark else Color(0.26, 0.18, 0.38, 0.96),
-			Color(0.88, 0.68, 1.0) if dark else Color(0.88, 0.70, 1.0), 2, r_btn, 4, 8, 0 if dark else 5, -1 if dark else 2),
+		"normal": make_box(Color(0.16, 0.11, 0.24) if dark else Color(0.95, 0.91, 0.98, 0.94),
+			Color(0.68, 0.46, 0.94) if dark else Color(0.56, 0.38, 0.76, 0.85), 1, r_btn, 4, 8, 0 if dark else 2, 2),
+		"hover": make_box(Color(0.24, 0.16, 0.36) if dark else Color(0.92, 0.86, 0.98, 0.98),
+			Color(0.88, 0.68, 1.0) if dark else Color(0.48, 0.28, 0.72), 2, r_btn, 4, 8, 0 if dark else 4, 2),
 		"disabled": btn_dis,
 	})
 	_register_btn_var(th, "ButtonGhost", {
-		"normal": make_box(Color(0.095, 0.115, 0.162, 0.72) if dark else Color(0.14, 0.15, 0.20, 0.45),
-			Color(0.24, 0.28, 0.38, 0.72) if dark else Color(0.76, 0.64, 0.38, 0.32), 1, r_btn, 3, 6),
-		"hover": make_box(Color(0.155, 0.190, 0.265) if dark else Color(0.22, 0.22, 0.28, 0.88),
-			Color(0.60, 0.70, 0.86) if dark else Color(0.92, 0.76, 0.40, 0.88), 1, r_btn, 3, 6, 0 if dark else 3),
-		"pressed": make_box(Color(0.18, 0.26, 0.36) if dark else Color(0.16, 0.28, 0.36, 0.92),
-			Color(0.48, 0.88, 1.0) if dark else Color(0.46, 0.86, 0.98), 1, r_btn, 3, 6),
-		"disabled": make_box(Color(0.10, 0.11, 0.15, 0.30), Color(0.42, 0.40, 0.38, 0.28), 1, r_btn, 3, 6),
+		"normal": make_box(Color(0.095, 0.115, 0.162, 0.72) if dark else Color(0.96, 0.93, 0.87, 0.42),
+			Color(0.24, 0.28, 0.38, 0.72) if dark else Color(0.76, 0.64, 0.38, 0.35), 1, r_btn, 3, 6),
+		"hover": make_box(Color(0.155, 0.190, 0.265) if dark else Color(0.97, 0.92, 0.79, 0.92),
+			Color(0.60, 0.70, 0.86) if dark else Color(0.78, 0.58, 0.20, 0.90), 1, r_btn, 3, 6, 0 if dark else 2),
+		"pressed": make_box(Color(0.18, 0.26, 0.36) if dark else Color(0.86, 0.93, 0.97, 0.96),
+			Color(0.48, 0.88, 1.0) if dark else Color(0.16, 0.54, 0.74), 1, r_btn, 3, 6),
+		"disabled": make_box(Color(0.10, 0.11, 0.15, 0.30) if dark else Color(0.90, 0.88, 0.84, 0.35),
+			Color(0.42, 0.40, 0.38, 0.28) if dark else Color(0.72, 0.68, 0.60, 0.28), 1, r_btn, 3, 6),
 	})
 	_register_btn_var(th, "ButtonHeroCard", {
-		"normal": make_box(Color(0.105, 0.128, 0.185, 0.84) if dark else Color(0.11, 0.12, 0.165, 0.72),
-			Color(0.26, 0.32, 0.44, 0.80) if dark else Color(0.76, 0.64, 0.38, 0.44), 1, 7 if dark else 8, 3, 5, 0 if dark else 2, -1 if dark else 2),
-		"hover": make_box(Color(0.155, 0.192, 0.275, 0.96) if dark else Color(0.17, 0.18, 0.24, 0.90),
-			Color(0.82, 0.70, 0.40) if dark else Color(0.92, 0.76, 0.40, 0.88), 1, 7 if dark else 8, 3, 5, 0 if dark else 5, -1 if dark else 2),
-		"pressed": make_box(Color(0.20, 0.25, 0.36) if dark else Color(0.22, 0.20, 0.16, 0.94),
-			Color(0.95, 0.82, 0.42) if dark else Color(0.98, 0.82, 0.42), 2, 7 if dark else 8, 3, 5),
+		"normal": make_box(Color(0.105, 0.128, 0.185, 0.84) if dark else Color(0.99, 0.975, 0.94, 0.92),
+			Color(0.26, 0.32, 0.44, 0.80) if dark else Color(0.78, 0.65, 0.40, 0.62), 1, 8, 3, 5, 0 if dark else 2, 2),
+		"hover": make_box(Color(0.155, 0.192, 0.275, 0.96) if dark else Color(0.98, 0.94, 0.84, 0.98),
+			Color(0.82, 0.70, 0.40) if dark else Color(0.80, 0.58, 0.20), 1, 8, 3, 5, 0 if dark else 4, 2),
+		"pressed": make_box(Color(0.20, 0.25, 0.36) if dark else Color(0.95, 0.88, 0.70, 1.0),
+			Color(0.95, 0.82, 0.42) if dark else Color(0.76, 0.52, 0.14), 2, 8, 3, 5),
 	})
 	_register_btn_var(th, "ButtonHeroCardActive", {
-		"normal": make_box(Color(0.165, 0.210, 0.310, 0.96) if dark else Color(0.20, 0.175, 0.12, 0.90),
-			Color(0.96, 0.82, 0.40) if dark else Color(0.96, 0.80, 0.40, 0.96), 2, 7 if dark else 8, 3, 5, 6, -1 if dark else 2),
-		"hover": make_box(Color(0.20, 0.25, 0.36, 0.98) if dark else Color(0.25, 0.22, 0.14, 0.95),
-			Color(1.0, 0.88, 0.48) if dark else Color(1.0, 0.86, 0.48), 2, 7 if dark else 8, 3, 5, 6 if dark else 7, -1 if dark else 2),
+		"normal": make_box(Color(0.165, 0.210, 0.310, 0.96) if dark else Color(0.995, 0.962, 0.870, 0.98),
+			Color(0.96, 0.82, 0.40) if dark else Color(0.82, 0.58, 0.14), 2, 8, 3, 5, 5, 2),
+		"hover": make_box(Color(0.20, 0.25, 0.36, 0.98) if dark else Color(1.0, 0.97, 0.89, 1.0),
+			Color(1.0, 0.88, 0.48) if dark else Color(0.86, 0.64, 0.16), 2, 8, 3, 5, 6, 2),
 	})
-	var glow_hov := make_box(Color(0.32, 0.27, 0.10) if dark else Color(0.34, 0.26, 0.10, 1.0),
-		Color(1.0, 0.94, 0.48) if dark else Color(1.0, 0.92, 0.50), 2, r_btn, 4, 8, 0 if dark else 8, -1 if dark else 2)
+	var glow_hov := make_box(Color(0.32, 0.27, 0.10) if dark else Color(0.99, 0.92, 0.66, 1.0),
+		Color(1.0, 0.94, 0.48) if dark else Color(0.86, 0.60, 0.12), 2, r_btn, 4, 8, 6, 2)
 	_register_btn_var(th, "ButtonTutorialGlow", {
-		"normal": make_box(Color(0.24, 0.20, 0.08) if dark else Color(0.26, 0.20, 0.08, 0.96),
-			Color(1.0, 0.88, 0.28) if dark else Color(1.0, 0.84, 0.34), 2, r_btn, 4, 8, 0 if dark else 6, -1 if dark else 2),
+		"normal": make_box(Color(0.24, 0.20, 0.08) if dark else Color(0.99, 0.94, 0.76, 0.98),
+			Color(1.0, 0.88, 0.28) if dark else Color(0.84, 0.58, 0.14), 2, r_btn, 4, 8, 5, 2),
 		"hover": glow_hov, "pressed": glow_hov,
-	}, {"font_color": Color(1.0, 0.94, 0.55) if dark else Color(1.0, 0.94, 0.62)})
+	}, {"font_color": Color(1.0, 0.94, 0.55) if dark else Color(0.36, 0.20, 0.02)})
 	_register_btn_var(th, "ButtonActive", {
-		"normal": make_box(Color(0.18, 0.23, 0.33) if dark else Color(0.24, 0.20, 0.12, 0.94),
-			Color(0.95, 0.82, 0.42) if dark else Color(0.96, 0.80, 0.38), 2, r_btn, 4, 8, 0 if dark else 5, -1 if dark else 2),
+		"normal": make_box(Color(0.18, 0.23, 0.33) if dark else Color(0.98, 0.93, 0.78, 0.98),
+			Color(0.95, 0.82, 0.42) if dark else Color(0.82, 0.56, 0.14), 2, r_btn, 4, 8, 4, 2),
 		"hover": btn_hov,
 	})
 	_register_btn_var(th, "ButtonCard", {
-		"normal": make_box(Color(0.10, 0.12, 0.18) if dark else Color(0.11, 0.125, 0.175, 0.92),
-			Color(0.32, 0.38, 0.50) if dark else Color(0.76, 0.64, 0.38, 0.58), 1, 9 if dark else 11, 12, 12, 0 if dark else 6, -1 if dark else 2),
-		"hover": make_box(Color(0.16, 0.20, 0.30) if dark else Color(0.17, 0.19, 0.26, 0.98),
-			Color(0.72, 0.84, 1.0) if dark else Color(0.94, 0.78, 0.42), 2, 9 if dark else 11, 12, 12, 0 if dark else 10, -1 if dark else 3),
+		"normal": make_box(Color(0.10, 0.12, 0.18) if dark else Color(0.99, 0.975, 0.94, 0.96),
+			Color(0.32, 0.38, 0.50) if dark else Color(0.76, 0.62, 0.34, 0.82), 1, 11, 12, 12, 0 if dark else 4, 2),
+		"hover": make_box(Color(0.16, 0.20, 0.30) if dark else Color(0.985, 0.93, 0.80, 0.99),
+			Color(0.72, 0.84, 1.0) if dark else Color(0.80, 0.56, 0.16), 2, 11, 12, 12, 0 if dark else 8, 3),
 	})
 	_register_btn_var(th, "ButtonCardFeatured", {
-		"normal": make_box(Color(0.12, 0.15, 0.22) if dark else Color(0.17, 0.15, 0.11, 0.96),
-			Color(1.0, 0.88, 0.36) if dark else Color(0.94, 0.78, 0.38), 2, 9 if dark else 11, 12, 12, 0 if dark else 8, -1 if dark else 3),
-		"hover": make_box(Color(0.18, 0.22, 0.32) if dark else Color(0.23, 0.20, 0.13, 1.0),
-			Color(1.0, 0.92, 0.48) if dark else Color(1.0, 0.88, 0.48), 2, 9 if dark else 11, 12, 12, 0 if dark else 12, -1 if dark else 3),
+		"normal": make_box(Color(0.12, 0.15, 0.22) if dark else Color(0.995, 0.96, 0.86, 0.98),
+			Color(1.0, 0.88, 0.36) if dark else Color(0.84, 0.58, 0.14), 2, 11, 12, 12, 0 if dark else 6, 3),
+		"hover": make_box(Color(0.18, 0.22, 0.32) if dark else Color(1.0, 0.96, 0.82, 1.0),
+			Color(1.0, 0.92, 0.48) if dark else Color(0.88, 0.62, 0.14), 2, 11, 12, 12, 0 if dark else 10, 3),
 	})
 
 	_register_label_var(th, "LabelSection", FONT_CAPTION, sub)
@@ -356,7 +400,7 @@ static func _register_btn_var(th: Theme, var_name: String, boxes: Dictionary, co
 	_apply_btn_boxes(th, var_name, boxes, colors)
 
 
-static func _register_panel_var(th: Theme, var_name: String, sb: StyleBoxFlat) -> void:
+static func _register_panel_var(th: Theme, var_name: String, sb: StyleBox) -> void:
 	th.set_type_variation(var_name, "PanelContainer")
 	th.set_stylebox("panel", var_name, sb)
 

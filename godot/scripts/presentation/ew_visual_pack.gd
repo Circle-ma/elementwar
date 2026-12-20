@@ -220,6 +220,10 @@ func get_unit_texture(visual_key: String, back: bool = false) -> Texture2D:
 	return get_texture(visual_key)
 
 
+func get_cast_texture(visual_key: String) -> Texture2D:
+	return _get_entry_tex(visual_key, "cast_texture")
+
+
 func get_normal_texture(visual_key: String, back: bool = false) -> Texture2D:
 	return _get_entry_tex(visual_key, "normal", "back_normal", back)
 

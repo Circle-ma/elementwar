@@ -32,6 +32,9 @@ uniform vec2 vignette_center = vec2(4.0, 4.0);
 uniform float vignette_radius : hint_range(2.0, 40.0) = 13.0;
 uniform float banner_sway : hint_range(0.0, 0.35) = 0.0;
 uniform vec2 banner_wind = vec2(1.0, 0.2);
+uniform float frost_continuous_mode : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 backlight_tint : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float backlight_strength : hint_range(0.0, 1.0) = 0.0;
 
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_strength : hint_range(0.0, 8.0) = 0.0;
@@ -105,7 +108,7 @@ void fragment() {
 	float n_broad = fbm2(wp_uv * (grain_scale * 0.16)) - 0.5;
 	float micro = n_fine * 0.55 + n_broad * 0.45;
 
-	vec3 col = mix(base_color.rgb, edge_color.rgb, is_side * 0.78);
+	vec3 col = mix(base_color.rgb, edge_color.rgb, is_side * ((frost_continuous_mode >= 0.5) ? 0.72 : 0.78));
 	if (use_albedo_tex) {
 		vec3 tex_c = texture(albedo_tex, tuv).rgb;
 		vec3 blended = tex_c * mix(vec3(1.0), base_color.rgb * 1.12, 0.70);
@@ -128,7 +131,7 @@ void fragment() {
 	float seam_ao = 1.0;
 	float groove_lip = 0.0;
 	float carved_rough_boost = 0.0;
-	if (mortar_ao > 0.001) {
+	if (mortar_ao > 0.001 && frost_continuous_mode < 0.5) {
 		vec2 ft = fract(v_world_pos.xz);
 		vec2 f_tile = abs(ft - vec2(0.5));
 		float border_d = max(f_tile.x, f_tile.y);
@@ -166,8 +169,8 @@ void fragment() {
 	float wear_mask = clamp(is_bevel * (0.68 + 0.32 * value_noise(wp_uv * 9.5)) + groove_lip * 0.42, 0.0, 1.0);
 	col += mix(vec3(0.045, 0.042, 0.038), vec3(0.18, 0.15, 0.10), metallic_val) * wear_mask * (bevel_highlight * 5.4 + edge_wear * 2.4);
 
-	// Sculpted multi-course ashlar stone block masonry along vertical block faces!
-	if (is_side > 0.35 && metallic_val < 0.25) {
+	// Sculpted multi-course ashlar stone block masonry along vertical block faces (skipped on Frost alabaster!)
+	if (is_side > 0.35 && metallic_val < 0.25 && frost_continuous_mode < 0.5) {
 		float course_y = v_world_pos.y * 4.4;
 		float row_idx = floor(course_y);
 		float fy = fract(course_y);
@@ -179,6 +182,11 @@ void fragment() {
 		float ashlar_g = clamp(h_mortar + v_mortar * 0.85, 0.0, 1.0);
 		col *= mix(0.92 + block_h * 0.14, 0.58, ashlar_g * is_side * 0.82);
 		seam_ao *= mix(1.0, 0.68, ashlar_g * is_side);
+	} else if (is_side > 0.35 && frost_continuous_mode >= 0.5) {
+		// Clean cool glacier-blue cardstock ply risers with faint single bevel seam
+		float ply_line = 1.0 - smoothstep(0.015, 0.06, abs(fract(v_world_pos.y * 2.0) - 0.5));
+		col = mix(col, edge_color.rgb * 0.94, is_side * 0.52);
+		col += vec3(0.04, 0.05, 0.06) * ply_line * is_side;
 	}
 
 	float base_ao = 1.0 - ao_strength * smoothstep(0.45, -0.85, v_world_pos.y) * (0.35 + is_side * 0.65);
@@ -204,6 +212,7 @@ void fragment() {
 	RIM = (1.0 - metallic_val) * 0.14;
 	RIM_TINT = 0.55;
 	EMISSION = emission_color.rgb * emission_strength;
+	BACKLIGHT = backlight_tint.rgb * backlight_strength;
 
 	if (use_normal_tex) {
 		NORMAL_MAP = texture(normal_tex, tuv).rgb;

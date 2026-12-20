@@ -112,7 +112,8 @@
       "back_normal": "res://assets/papercraft/units/hero_frost_alchemist_back_n.png",
       "back_emission": "res://assets/papercraft/units/hero_frost_alchemist_back_e.png",
       "depth": "res://assets/papercraft/units/hero_frost_alchemist_front_d.png",
-      "back_depth": "res://assets/papercraft/units/hero_frost_alchemist_back_d.png"
+      "back_depth": "res://assets/papercraft/units/hero_frost_alchemist_back_d.png",
+      "cast_texture": "res://assets/papercraft/units/hero_frost_alchemist_cast.png"
     },
     "hero.pyro_gale": {
       "kind": "unit",
@@ -128,7 +129,8 @@
       "back_normal": "res://assets/papercraft/units/hero_pyro_gale_back_n.png",
       "back_emission": "res://assets/papercraft/units/hero_pyro_gale_back_e.png",
       "depth": "res://assets/papercraft/units/hero_pyro_gale_front_d.png",
-      "back_depth": "res://assets/papercraft/units/hero_pyro_gale_back_d.png"
+      "back_depth": "res://assets/papercraft/units/hero_pyro_gale_back_d.png",
+      "cast_texture": "res://assets/papercraft/units/hero_pyro_gale_cast.png"
     },
     "hero.storm_forger": {
       "kind": "unit",
@@ -144,7 +146,8 @@
       "back_normal": "res://assets/papercraft/units/hero_storm_forger_back_n.png",
       "back_emission": "res://assets/papercraft/units/hero_storm_forger_back_e.png",
       "depth": "res://assets/papercraft/units/hero_storm_forger_front_d.png",
-      "back_depth": "res://assets/papercraft/units/hero_storm_forger_back_d.png"
+      "back_depth": "res://assets/papercraft/units/hero_storm_forger_back_d.png",
+      "cast_texture": "res://assets/papercraft/units/hero_storm_forger_cast.png"
     },
     "mat.desk_atelier": {
       "kind": "material",

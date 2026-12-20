@@ -189,11 +189,11 @@ static func biome_palette(ambient_temp: int) -> Dictionary:
 		}
 	if ambient_temp == EWTypes.AmbientTemp.FROST:
 		return {
-			"stone": Color(0.53, 0.65, 0.78), "stone_alt": Color(0.41, 0.53, 0.68), "stone_edge": Color(0.16, 0.25, 0.40),
-			"wood": Color(0.40, 0.30, 0.24), "wood_edge": Color(0.24, 0.17, 0.13),
-			"metal": Color(0.34, 0.45, 0.60), "metal_edge": Color(0.18, 0.26, 0.38),
-			"moss": Color(0.28, 0.62, 0.68), "pit": Color(0.06, 0.15, 0.28),
-			"gold": Color(0.84, 0.74, 0.48), "shadow_tint": Color(0.22, 0.36, 0.60),
+			"stone": Color(0.95, 0.97, 1.0), "stone_alt": Color(0.92, 0.95, 0.99), "stone_edge": Color(0.58, 0.70, 0.86),
+			"wood": Color(0.56, 0.42, 0.31), "wood_edge": Color(0.32, 0.22, 0.16),
+			"metal": Color(0.46, 0.56, 0.70), "metal_edge": Color(0.24, 0.32, 0.44),
+			"moss": Color(0.36, 0.70, 0.74), "pit": Color(0.12, 0.36, 0.58),
+			"gold": Color(0.86, 0.73, 0.44), "shadow_tint": Color(0.42, 0.56, 0.78),
 		}
 	return {
 		"stone": Color(0.73, 0.68, 0.57), "stone_alt": Color(0.61, 0.56, 0.46), "stone_edge": Color(0.30, 0.27, 0.23),
@@ -246,6 +246,7 @@ func rebuild_terrain(root: Node3D, state: EWState, pack: EWVisualPack = null) ->
 		"mt_nrm": pack.get_normal_texture("mat.metal_brass") if pack != null else null,
 		"mt_rgh": get_optional_roughness(pack, "mat.metal_brass"),
 		"biome": state.ambient_temp,
+		"pack": pack,
 	}
 
 	var gold_mat := cardstock_mat(
@@ -256,17 +257,23 @@ func rebuild_terrain(root: Node3D, state: EWState, pack: EWVisualPack = null) ->
 	var moss_mat := cardstock_mat("moss_%d" % state.ambient_temp, pal["moss"], (pal["moss"] as Color).darkened(0.26), 0.88, 0.0)
 	var daisy_mat := cardstock_mat("daisy", Color(0.99, 0.96, 0.90), Color(0.88, 0.82, 0.70), 0.80, 0.0)
 	var pit_mat := cardstock_mat("pit_%d" % state.ambient_temp, pal["pit"], (pal["pit"] as Color).darkened(0.32), 0.72, 0.0)
+	var is_frost_b := state.ambient_temp == EWTypes.AmbientTemp.FROST
 	var rim_mat := cardstock_mat(
-		"frame_%d" % state.ambient_temp, pal["stone_edge"], (pal["stone_edge"] as Color).darkened(0.28),
+		"frame_%d" % state.ambient_temp,
+		Color(0.92, 0.95, 0.99) if is_frost_b else (pal["stone_edge"] as Color),
+		Color(0.60, 0.72, 0.87) if is_frost_b else (pal["stone_edge"] as Color).darkened(0.28),
 		0.80, 0.0, mats_ctx["wl_tex"] as Texture2D, mats_ctx["wl_nrm"] as Texture2D,
-		{"tex_scale": 0.42, "normal_depth": 0.80, "rough_tex": mats_ctx["wl_rgh"]}
+		{"tex_scale": 0.42, "normal_depth": 0.45 if is_frost_b else 0.80, "rough_tex": mats_ctx["wl_rgh"], "tex_blend": 0.48 if is_frost_b else 0.88}
 	)
+	if is_frost_b:
+		rim_mat.set_shader_parameter("frost_continuous_mode", 1.0)
 
 	var fw := float(state.width)
 	var fh := float(state.height)
 	spawn_mesh(root, get_box(Vector3(fw + 0.36, 0.18, fh + 0.36)), pit_mat, Vector3(fw * 0.5, ELEV_PIT_Y - 0.10, fh * 0.5), Vector3.ZERO, true)
 	spawn_mesh(root, get_beveled_box(Vector3(fw + 0.60, 0.30, fh + 0.60), 0.055), rim_mat, Vector3(fw * 0.5, ELEV_PIT_Y - 0.20, fh * 0.5))
-	spawn_mesh(root, get_beveled_box(Vector3(fw + 0.70, 0.065, fh + 0.70), 0.020), gold_mat, Vector3(fw * 0.5, ELEV_PIT_Y - 0.30, fh * 0.5))
+	if not is_frost_b:
+		spawn_mesh(root, get_beveled_box(Vector3(fw + 0.70, 0.065, fh + 0.70), 0.020), gold_mat, Vector3(fw * 0.5, ELEV_PIT_Y - 0.30, fh * 0.5))
 
 	for y in range(state.height):
 		for x in range(state.width):
@@ -288,10 +295,13 @@ func _build_pit_ledge(root: Node3D, c: Vector2i, state: EWState, pal: Dictionary
 	if state.ambient_temp == EWTypes.AmbientTemp.ARID:
 		var m_lava := element_mat("pit_lava", 9, Color(0.96, 0.34, 0.06, 0.94), Color(1.0, 0.84, 0.34), 1.65, Vector2(0.4, 0.6))
 		spawn_mesh(root, get_plane(0.96), m_lava, pos - Vector3(0.0, 0.005, 0.0), Vector3.ZERO, true)
-	else:
-		var glow_col := Color(0.14, 0.52, 0.78, 0.42) if state.ambient_temp == EWTypes.AmbientTemp.FROST else Color(0.06, 0.34, 0.48, 0.46)
-		var m_mist := element_mat("pit_mist_%d" % state.ambient_temp, 0, pal["pit"], glow_col, 0.32, Vector2(0.5, 0.3))
-		spawn_mesh(root, get_plane(0.96), m_mist, pos, Vector3.ZERO, true)
+	if state.ambient_temp == EWTypes.AmbientTemp.FROST:
+		var m_frost_pit := element_mat("pit_frost", 1, Color(0.16, 0.64, 0.88, 0.92), Color(0.88, 0.98, 1.0), 0.48, Vector2(0.5, 0.3))
+		spawn_mesh(root, get_plane(0.99), m_frost_pit, pos, Vector3.ZERO, true)
+		return
+	var glow_col := Color(0.06, 0.34, 0.48, 0.46)
+	var m_mist := element_mat("pit_mist_%d" % state.ambient_temp, 0, pal["pit"], glow_col, 0.32, Vector2(0.5, 0.3))
+	spawn_mesh(root, get_plane(0.96), m_mist, pos, Vector3.ZERO, true)
 
 
 func _build_floor_tile(
@@ -331,12 +341,24 @@ func _build_floor_tile(
 	var bot_y := ELEV_PIT_Y
 	var cx := float(c.x) + 0.5
 	var cz := float(c.y) + 0.5
+	var is_frost := int(mats_ctx["biome"]) == EWTypes.AmbientTemp.FROST
 	var mat := cardstock_mat(
 		key, base_c, edge_c, rough, metal, tex, nrm,
-		{"tex_scale": t_scale, "normal_depth": n_depth * 1.18, "rough_tex": rgh, "tile_var": 0.095, "mortar": 0.38}
+		{
+			"tex_scale": 0.32 if is_frost else t_scale,
+			"normal_depth": (0.38 if is_frost else n_depth * 1.18),
+			"tex_blend": (0.52 if is_frost else 0.88),
+			"rough_tex": rgh,
+			"tile_var": 0.020 if is_frost else 0.095,
+			"mortar": 0.0 if is_frost else 0.38,
+		}
 	)
+	if is_frost and t.material == EWTypes.TerrainMaterial.STONE:
+		mat.set_shader_parameter("frost_continuous_mode", 1.0)
+		mat.set_shader_parameter("backlight_tint", Color(0.74, 0.88, 1.0))
+		mat.set_shader_parameter("backlight_strength", 0.14)
 	var ashlar_mat := mat
-	if t.material == EWTypes.TerrainMaterial.STONE:
+	if t.material == EWTypes.TerrainMaterial.STONE and not is_frost:
 		ashlar_mat = cardstock_mat(
 			"fl_ash_%d_%d" % [int(mats_ctx["biome"]), int(checker)],
 			base_c.darkened(0.08), edge_c, 0.80, 0.0,
@@ -364,13 +386,24 @@ func _build_floor_tile(
 			if not _has_liquid(state, c + (curb[0] as Vector2i), EWTypes.Substance.WATER, t.elevation):
 				spawn_mesh(root, get_beveled_box(curb[1] as Vector3, 0.024), mat, curb[2] as Vector3)
 	else:
-		var lower_h := maxf(0.18, (top_y - bot_y) - 0.155)
-		spawn_mesh(root, get_box(Vector3(0.986, lower_h, 0.986)), ashlar_mat, Vector3(cx, bot_y + lower_h * 0.5, cz))
-		spawn_mesh(root, get_beveled_box(Vector3(0.964, 0.155, 0.964), 0.046), mat, Vector3(cx, top_y - 0.0775, cz))
+		if is_frost and t.material == EWTypes.TerrainMaterial.STONE:
+			var slab_h := maxf(0.18, top_y - bot_y)
+			spawn_mesh(root, get_box(Vector3(1.002, slab_h, 1.002)), mat, Vector3(cx, bot_y + slab_h * 0.5, cz))
+			if ((c.x + c.y) % 2 == 0) or t.elevation >= 2:
+				var hl_mat := EWDioramaFrostKit.make_gold_hairline_decal_mat()
+				spawn_mesh(root, get_plane(0.96), hl_mat, Vector3(cx, top_y + 0.006, cz), Vector3.ZERO, true)
+		else:
+			var lower_h := maxf(0.18, (top_y - bot_y) - 0.155)
+			spawn_mesh(root, get_box(Vector3(0.986, lower_h, 0.986)), ashlar_mat, Vector3(cx, bot_y + lower_h * 0.5, cz))
+			spawn_mesh(root, get_beveled_box(Vector3(0.964, 0.155, 0.964), 0.046), mat, Vector3(cx, top_y - 0.0775, cz))
 
 	if t.elevation >= 2:
-		spawn_mesh(root, get_beveled_box(Vector3(0.992, 0.072, 0.992), 0.020), ashlar_mat, Vector3(cx, top_y - 0.215, cz))
-		spawn_mesh(root, get_beveled_box(Vector3(0.988, 0.044, 0.988), 0.014), gold_mat, Vector3(cx, top_y - 0.162, cz))
+		if is_frost:
+			spawn_mesh(root, get_beveled_box(Vector3(0.992, 0.056, 0.992), 0.018), mat, Vector3(cx, top_y - 0.195, cz))
+			spawn_mesh(root, get_beveled_box(Vector3(0.990, 0.022, 0.990), 0.008), gold_mat, Vector3(cx, top_y - 0.155, cz))
+		else:
+			spawn_mesh(root, get_beveled_box(Vector3(0.992, 0.072, 0.992), 0.020), ashlar_mat, Vector3(cx, top_y - 0.215, cz))
+			spawn_mesh(root, get_beveled_box(Vector3(0.988, 0.044, 0.988), 0.014), gold_mat, Vector3(cx, top_y - 0.162, cz))
 
 	if t.material == EWTypes.TerrainMaterial.METAL or t.temp_conductive_rounds > 0:
 		var inlay_m := gold_mat if t.temp_conductive_rounds == 0 else element_mat("law_cond", 6, Color(0.28, 0.90, 1.0, 0.9), Color(1.0, 0.95, 0.55), 0.88)
@@ -384,7 +417,7 @@ func _build_floor_tile(
 		spawn_mesh(root, get_cyl(0.15, 0.08), src_m, Vector3(cx, vy + 0.035, cz))
 
 	var h := (c.x * 73 + c.y * 37 + t.elevation * 13) % 15
-	if not is_recessed_water and t.material == EWTypes.TerrainMaterial.STONE and h <= 2:
+	if not is_frost and not is_recessed_water and t.material == EWTypes.TerrainMaterial.STONE and h <= 2:
 		var base_p := Vector3(cx + (0.35 if (h % 2 == 0) else -0.35), top_y + 0.012, cz + (0.35 if (c.x % 2 == 0) else -0.35))
 		for li in range(3):
 			var ang := float(h) * 0.7 + float(li) * 2.1
@@ -393,7 +426,7 @@ func _build_floor_tile(
 		if h == 0:
 			spawn_mesh(root, get_cyl(0.036, 0.022), daisy_mat, base_p + Vector3(0.0, 0.04, 0.0))
 			spawn_mesh(root, get_cyl(0.016, 0.028), gold_mat, base_p + Vector3(0.0, 0.045, 0.0))
-	elif not is_recessed_water and t.material == EWTypes.TerrainMaterial.STONE and (h == 5 or h == 11):
+	elif not is_frost and not is_recessed_water and t.material == EWTypes.TerrainMaterial.STONE and (h == 5 or h == 11):
 		for sx: float in [-0.36, 0.36]:
 			for sz: float in [-0.36, 0.36]:
 				spawn_mesh(root, get_beveled_box(Vector3(0.068, 0.014, 0.068), 0.005), gold_mat, Vector3(cx + sx, top_y + 0.004, cz + sz))
@@ -456,6 +489,10 @@ func _build_bridge_tile(
 	)
 	var cx := float(c.x) + 0.5
 	var cz := float(c.y) + 0.5
+	if int(mats_ctx["biome"]) == EWTypes.AmbientTemp.FROST:
+		var fbank := EWDioramaFrostKit.make_frost_material_bank(mats_ctx.get("pack", null) as EWVisualPack)
+		if EWDioramaFrostKit.spawn_frost_bridge(root, cx, ELEV_FLOOR1_Y, cz, fbank):
+			return
 	for gz: float in [-0.30, 0.30]:
 		spawn_mesh(root, get_beveled_box(Vector3(0.96, 0.11, 0.10), 0.014), beam_mat, Vector3(cx, ELEV_FLOOR1_Y - 0.13, cz + gz))
 		for gx: float in [-0.36, 0.36]:
@@ -493,6 +530,10 @@ func _build_wall_tile(
 	var cx := float(c.x) + 0.5; var cz := float(c.y) + 0.5
 	var top_y := ELEV_FLOOR2_Y + WALL_HEIGHT * 0.55
 	var h := top_y - ELEV_PIT_Y
+	if int(mats_ctx["biome"]) == EWTypes.AmbientTemp.FROST and t.material == EWTypes.TerrainMaterial.STONE:
+		var fbank := EWDioramaFrostKit.make_frost_material_bank(mats_ctx.get("pack", null) as EWVisualPack)
+		if EWDioramaFrostKit.spawn_frost_wall(root, cx, ELEV_FLOOR1_Y - 0.12, cz, fbank):
+			return
 	spawn_mesh(root, get_beveled_box(Vector3(0.98, 0.30, 0.98), 0.038), mat, Vector3(cx, ELEV_FLOOR1_Y + 0.06, cz))
 	spawn_mesh(root, get_beveled_box(Vector3(0.86, h, 0.86), 0.036), mat, Vector3(cx, ELEV_PIT_Y + h * 0.5, cz))
 	spawn_mesh(root, get_beveled_box(Vector3(0.92, 0.09, 0.92), 0.020), mat, Vector3(cx, ELEV_FLOOR2_Y + 0.04, cz))
@@ -558,14 +599,35 @@ func _build_surface_tile(
 		var w_nrm: Texture2D = surf_texs["w_nrm"] as Texture2D
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(sx, sz); pm.subdivide_width = 2; pm.subdivide_depth = 2
-		var m_water := element_mat("water_canal", 0, Color(0.04, 0.42, 0.68, 0.90), Color(0.68, 0.94, 1.0), 0.34, wind_v, w_tex, w_nrm, -2)
+		var is_frost_w := state.ambient_temp == EWTypes.AmbientTemp.FROST
+		var m_water := element_mat(
+			"water_canal_frost" if is_frost_w else "water_canal", 0,
+			Color(0.10, 0.62, 0.82, 0.96) if is_frost_w else Color(0.04, 0.42, 0.68, 0.90),
+			Color(0.86, 0.98, 1.0) if is_frost_w else Color(0.68, 0.94, 1.0),
+			0.55 if is_frost_w else 0.34, wind_v, w_tex, w_nrm, -2
+		)
 		spawn_mesh(root, pm, m_water, Vector3(cx + off.x, water_y, cz + off.z), Vector3.ZERO, true)
 		var m_caust := element_mat("water_caust", 0, Color(0.14, 0.66, 0.88, 0.42), Color(0.88, 0.98, 1.0), 0.45, -wind_v * 0.6, w_tex, w_nrm, -3)
 		spawn_mesh(root, get_plane(minf(sx, sz) * 0.90), m_caust, Vector3(cx + off.x, water_y - 0.038, cz + off.z), Vector3.ZERO, true)
 	elif s.substance == EWTypes.Substance.WATER and s.phase == -1:
-		var m_ice := element_mat("ice_surf", 1, Color(0.24, 0.84, 0.98, 0.86), Color(0.95, 0.99, 1.0), 0.92, wind_v, null, null, -1)
+		var is_frost_i := state.ambient_temp == EWTypes.AmbientTemp.FROST
+		var m_ice := element_mat(
+			"ice_surf_frost" if is_frost_i else "ice_surf", 1,
+			Color(0.10, 0.62, 0.82, 0.96) if is_frost_i else Color(0.24, 0.84, 0.98, 0.86),
+			Color(0.86, 0.98, 1.0) if is_frost_i else Color(0.95, 0.99, 1.0),
+			0.55 if is_frost_i else 0.92, wind_v, null, null, -1
+		)
 		var thick := 0.058 if s.ice_decay_pulses != 1 else 0.032
 		spawn_mesh(root, get_beveled_box(Vector3(0.90, thick, 0.90), 0.020), m_ice, Vector3(cx, top_y + thick * 0.5, cz))
+		if is_frost_i:
+			var snow_lip_m := cardstock_mat("ice_snow_lip", Color(0.95, 0.97, 1.0), Color(0.68, 0.78, 0.92), 0.84, 0.0)
+			for lip: Array in [
+				[Vector3(0.94, 0.038, 0.06), Vector3(cx, top_y + 0.019, cz - 0.44)],
+				[Vector3(0.94, 0.038, 0.06), Vector3(cx, top_y + 0.019, cz + 0.44)],
+				[Vector3(0.06, 0.038, 0.84), Vector3(cx - 0.44, top_y + 0.019, cz)],
+				[Vector3(0.06, 0.038, 0.84), Vector3(cx + 0.44, top_y + 0.019, cz)],
+			]:
+				spawn_mesh(root, get_beveled_box(lip[0] as Vector3, 0.012), snow_lip_m, lip[1] as Vector3)
 		for sp: Array in [
 			[Vector3(-0.31, 0.11, -0.29), Vector3(0.18, 0.24, 0.18), Vector3(0.16, 0.55, -0.18)],
 			[Vector3(0.29, 0.09, -0.27), Vector3(0.14, 0.19, 0.14), Vector3(-0.14, 1.45, 0.20)],
@@ -573,9 +635,12 @@ func _build_surface_tile(
 		]:
 			spawn_mesh(root, get_prism(sp[1] as Vector3), m_ice, wpos + (sp[0] as Vector3), sp[2] as Vector3)
 	elif s.substance == EWTypes.Substance.OIL and s.phase == 0:
+		var is_frost_o := state.ambient_temp == EWTypes.AmbientTemp.FROST
 		var m_oil := element_mat(
-			"oil_lacq", 2, Color(0.025, 0.020, 0.022, 0.98), Color(0.54, 0.32, 0.12),
-			0.18, wind_v, surf_texs["o_tex"] as Texture2D, surf_texs["o_nrm"] as Texture2D, -2
+			"oil_lacq_frost" if is_frost_o else "oil_lacq", 2,
+			Color(0.14, 0.16, 0.24, 0.92) if is_frost_o else Color(0.025, 0.020, 0.022, 0.98),
+			Color(0.68, 0.54, 0.28) if is_frost_o else Color(0.54, 0.32, 0.12),
+			0.22 if is_frost_o else 0.18, wind_v, surf_texs["o_tex"] as Texture2D, surf_texs["o_nrm"] as Texture2D, -2
 		)
 		spawn_mesh(root, get_plane(0.96), m_oil, Vector3(cx, top_y + 0.022, cz), Vector3(0.0, float((c.x * 19 + c.y * 31) % 7) * 0.45, 0.0), true)
 		for od: Array in [[Vector2i(1, 0), Vector3(0.36, 0.021, 0.0)], [Vector2i(0, 1), Vector3(0.0, 0.021, 0.36)]]:
@@ -631,8 +696,14 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 	if st == null:
 		return
 
-	var move_tiles: Dictionary = frame.reachable_tiles if not frame.reachable_tiles.is_empty() else frame.smart_reachable_tiles
-	var m_move := element_mat("tac_move", 6, Color(0.14, 0.62, 0.92, 0.84), Color(0.76, 0.96, 1.0), 0.48, Vector2.RIGHT, null, null, -1)
+	var is_explicit_move := not frame.reachable_tiles.is_empty()
+	var move_tiles: Dictionary = frame.reachable_tiles if is_explicit_move else frame.smart_reachable_tiles
+	var m_move := element_mat(
+		"tac_move" if is_explicit_move else "tac_move_idle", 6,
+		Color(0.14, 0.62, 0.92, 0.84) if is_explicit_move else Color(0.42, 0.68, 0.86, 0.28),
+		Color(0.76, 0.96, 1.0) if is_explicit_move else Color(0.84, 0.76, 0.56),
+		0.48 if is_explicit_move else 0.14, Vector2.RIGHT, null, null, -1
+	)
 	for raw_p in move_tiles.keys():
 		if raw_p is Vector2i and st.in_bounds(raw_p as Vector2i):
 			_add_ground_inlay(root, st, raw_p as Vector2i, m_move, 0.88, 0.036)
@@ -661,15 +732,15 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 			spawn_mesh(root, get_torus(0.28, 0.33), m_sp_ring, coord_to_world(sp.pos, ty + 0.10), Vector3.ZERO, true)
 			spawn_mesh(root, get_torus(0.16, 0.19), m_sp_ring, coord_to_world(sp.pos, ty + 0.19), Vector3.ZERO, true)
 
-	var m_int := element_mat("tac_intent", 6, Color(0.88, 0.18, 0.34, 0.72), Color(1.0, 0.80, 0.62), 0.56, Vector2.RIGHT, null, null, -1)
+	var m_int := element_mat("tac_intent", 6, Color(0.86, 0.22, 0.34, 0.42), Color(1.0, 0.80, 0.62), 0.34, Vector2.RIGHT, null, null, -1)
 	var m_cancel := element_mat("tac_cancel", 6, Color(0.16, 0.80, 0.44, 0.80), Color(0.78, 1.0, 0.84), 0.62, Vector2.RIGHT, null, null, -1)
 	var m_mag := element_mat("tac_mag", 6, Color(0.18, 0.72, 0.96, 0.78), Color(0.82, 0.97, 1.0), 0.60, Vector2.RIGHT, null, null, -1)
 	var m_oilp := element_mat("tac_oilp", 6, Color(0.92, 0.48, 0.14, 0.78), Color(1.0, 0.86, 0.48), 0.60, Vector2.RIGHT, null, null, -1)
-	var m_arc_red := element_mat("arc_silk_red", 8, Color(0.90, 0.22, 0.34, 0.40), Color(1.0, 0.82, 0.48), 0.76, Vector2.RIGHT, null, null, 2)
-	var m_arc_red_hi := element_mat("arc_silk_red_hi", 8, Color(0.96, 0.20, 0.36, 0.82), Color(1.0, 0.88, 0.58), 1.15, Vector2.RIGHT, null, null, 2)
-	var m_arc_grn := element_mat("arc_silk_grn", 8, Color(0.16, 0.80, 0.44, 0.68), Color(0.78, 1.0, 0.84), 0.96, Vector2.RIGHT, null, null, 2)
-	var m_arc_mag := element_mat("arc_silk_mag", 8, Color(0.18, 0.76, 0.98, 0.56), Color(0.84, 0.98, 1.0), 0.92, Vector2.RIGHT, null, null, 2)
-	var m_arc_oil := element_mat("arc_silk_oil", 8, Color(0.94, 0.52, 0.16, 0.56), Color(1.0, 0.88, 0.52), 0.88, Vector2.RIGHT, null, null, 2)
+	var m_arc_red := element_mat("arc_silk_red", 8, Color(0.86, 0.20, 0.32, 0.36), Color(1.0, 0.74, 0.56), 0.52, Vector2.RIGHT, null, null, 2)
+	var m_arc_red_hi := element_mat("arc_silk_red_hi", 8, Color(0.94, 0.16, 0.32, 0.94), Color(1.0, 0.88, 0.58), 1.35, Vector2.RIGHT, null, null, 2)
+	var m_arc_grn := element_mat("arc_silk_grn", 8, Color(0.14, 0.78, 0.42, 0.84), Color(0.78, 1.0, 0.84), 1.05, Vector2.RIGHT, null, null, 2)
+	var m_arc_mag := element_mat("arc_silk_mag", 8, Color(0.14, 0.68, 0.96, 0.78), Color(0.84, 0.98, 1.0), 1.05, Vector2.RIGHT, null, null, 2)
+	var m_arc_oil := element_mat("arc_silk_oil", 8, Color(0.90, 0.46, 0.12, 0.78), Color(1.0, 0.86, 0.48), 0.98, Vector2.RIGHT, null, null, 2)
 
 	var count := mini(st.intents.size(), frame.intent_now.size())
 	for i in range(count):
@@ -685,7 +756,7 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 			is_focused = true
 		var use_m := m_cancel if canceled else m_int
 		var use_arc := m_arc_grn if canceled else (m_arc_red_hi if is_focused else m_arc_red)
-		var arc_w := 0.034 if (is_focused or canceled) else 0.022
+		var arc_w := 0.044 if (is_focused or canceled) else 0.018
 
 		for t_raw in tiles:
 			if t_raw is Vector2i and st.in_bounds(t_raw as Vector2i):
