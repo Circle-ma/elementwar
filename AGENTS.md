@@ -19,7 +19,7 @@
 │   ├── rules/AGENTS.md       # Workspace agent rules
 │   └── skills/               # elementwars-toolchain, godot-expert, godot-getting-started, godot-playtest-and-debug
 ├── tools/
-│   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package
+│   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package | export
 │   ├── repo_check.py         # 21-check static DAG, headless/zero-IO/zero-sfx core purity, relic hygiene, services/UI/presentation boundaries, cross-private, debug-print, remove_body, UID, MCP parity, file-budget, portability & JSON audit (<0.1s)
 │   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 20 EW tools live)
 │   └── hooks/                # Portable git pre-commit & pre-push hooks (`./tools/ew_dev.sh install-hooks`)
@@ -82,8 +82,10 @@
 ./tools/ew_dev.sh test --filter=relic --json      # Sub-second single-test JSON feedback
 ./tools/ew_dev.sh doctor --json                   # Pure JSON workspace & toolchain health check
 ./tools/ew_dev.sh install-hooks                   # Install portable git pre-commit & pre-push hooks
+./tools/ew_dev.sh export [all|mac|win]            # Compile standalone macOS .app & Windows .exe (+ ZIPs) in dist/
 ```
 - **Auto-Commit & Push**: After `./tools/ew_dev.sh check` passes on code/config/level changes, commit with a descriptive message and `git push origin main`.
+- **Auto-Export After Major Changes**: After every major gameplay, visual, audio, or UI milestone passes `./tools/ew_dev.sh check`, run `./tools/ew_dev.sh export` to rebuild standalone macOS (`dist/mac/ELEMENT WARS v5.app` + `dist/ELEMENT-WARS-v5-macOS.zip`) and Windows (`dist/windows/ELEMENT-WARS-v5.exe` + `dist/ELEMENT-WARS-v5-Windows.zip`) release builds (`dist/` stays gitignored).
 
 ### B. Pure-JSON Headless AI Agent CLI & Persistent JSONL REPL (`EWAgentTools`)
 All JSON flags accept inline strings, `@path/to/file.json`, or `-` (stdin):

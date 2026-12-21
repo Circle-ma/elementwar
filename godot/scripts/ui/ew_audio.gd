@@ -128,15 +128,17 @@ func _load_ogg_overrides() -> void:
 		_streams[raw_k] = _custom_streams[raw_k]
 	for b_k in BGM_PATHS.keys():
 		var bp := String(BGM_PATHS[b_k])
-		if EWStorage.file_exists(ProjectSettings.globalize_path(bp)) and not seen_paths.has(bp):
+		if not seen_paths.has(bp) and (ResourceLoader.exists(bp) or EWStorage.file_exists(ProjectSettings.globalize_path(bp))):
 			seen_paths[bp] = true
 			_loaded_ogg_count += 1
-	if EWStorage.file_exists(ProjectSettings.globalize_path(BOSS_BGM_PATH)) and not seen_paths.has(BOSS_BGM_PATH):
+	if not seen_paths.has(BOSS_BGM_PATH) and (
+		ResourceLoader.exists(BOSS_BGM_PATH) or EWStorage.file_exists(ProjectSettings.globalize_path(BOSS_BGM_PATH))
+	):
 		seen_paths[BOSS_BGM_PATH] = true
 		_loaded_ogg_count += 1
 	for a_k in AMB_PATHS.keys():
 		var ap := String(AMB_PATHS[a_k])
-		if EWStorage.file_exists(ProjectSettings.globalize_path(ap)) and not seen_paths.has(ap):
+		if not seen_paths.has(ap) and (ResourceLoader.exists(ap) or EWStorage.file_exists(ProjectSettings.globalize_path(ap))):
 			seen_paths[ap] = true
 			_loaded_ogg_count += 1
 
@@ -149,10 +151,12 @@ func get_loaded_ogg_count() -> int:
 	for d: Dictionary in [SFX_OGG_PATHS, BGM_PATHS, AMB_PATHS]:
 		for k in d.keys():
 			var p := String(d[k])
-			if not seen.has(p) and EWStorage.file_exists(ProjectSettings.globalize_path(p)):
+			if not seen.has(p) and (ResourceLoader.exists(p) or EWStorage.file_exists(ProjectSettings.globalize_path(p))):
 				seen[p] = true
 				cnt += 1
-	if not seen.has(BOSS_BGM_PATH) and EWStorage.file_exists(ProjectSettings.globalize_path(BOSS_BGM_PATH)):
+	if not seen.has(BOSS_BGM_PATH) and (
+		ResourceLoader.exists(BOSS_BGM_PATH) or EWStorage.file_exists(ProjectSettings.globalize_path(BOSS_BGM_PATH))
+	):
 		cnt += 1
 	return cnt
 

@@ -49,6 +49,7 @@ Commands:
   audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
   smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
   package       Build a clean shareable ZIP archive in dist/ELEMENT-WARS-v5-playtest.zip
+  export        Compile standalone release builds: export [all|mac|win] -> dist/{mac,windows} + ZIPs
   lint          Run gdlint static analysis on godot/scripts and godot/tests
   format        Format GDScript files cleanly with gdformat (pass --check to verify only)
   boot          Verify Main.tscn headless parse & boot cleanly
@@ -105,6 +106,66 @@ package_playtest() {
   (cd "$stage_root" && zip -qr "$out_zip" "ELEMENT-WARS-v5")
   rm -rf "$stage_root"
   echo "Packaged clean playtest archive: $out_zip ($(du -h "$out_zip" | awk '{print $1}'))"
+}
+
+export_builds() {
+  local target="${1:-all}"
+  require_godot
+  local gver_full gver_tpl tpl_dir
+  gver_full="$("$GODOT_BIN" --version 2>/dev/null | head -n 1)"
+  gver_tpl="$(printf '%s' "$gver_full" | sed -E 's/^([0-9]+\.[0-9]+(\.[0-9]+)?\.[a-zA-Z0-9]+).*/\1/')"
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    tpl_dir="$HOME/Library/Application Support/Godot/export_templates/$gver_tpl"
+  else
+    tpl_dir="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/$gver_tpl"
+  fi
+  if [[ ! -d "$tpl_dir" ]]; then
+    echo "ERROR: Godot export templates not found at $tpl_dir (detected version: $gver_full)" >&2
+    exit 1
+  fi
+  if [[ "$target" != "all" && "$target" != "mac" && "$target" != "win" ]]; then
+    echo "Usage: ./tools/ew_dev.sh export [all|mac|win]" >&2
+    exit 1
+  fi
+
+  if [[ "$target" == "all" || "$target" == "mac" ]]; then
+    echo "[export 1/2] Exporting macOS Universal release build..."
+    local mac_dir="$DIST_DIR/mac"
+    local mac_app="$mac_dir/ELEMENT WARS v5.app"
+    local mac_zip="$DIST_DIR/ELEMENT-WARS-v5-macOS.zip"
+    rm -rf "$mac_app" "$mac_zip"
+    mkdir -p "$mac_dir"
+    "$GODOT_BIN" --headless --path "$GODOT_DIR" --export-release "macOS" "$mac_app"
+    if [[ ! -d "$mac_app" ]]; then
+      echo "ERROR: macOS export did not produce $mac_app" >&2
+      exit 1
+    fi
+    if command -v ditto >/dev/null 2>&1; then
+      ditto -c -k --sequesterRsrc --keepParent "$mac_app" "$mac_zip"
+    else
+      (cd "$mac_dir" && zip -qry "$mac_zip" "ELEMENT WARS v5.app")
+    fi
+    echo "  >> macOS app: $mac_app ($(du -sh "$mac_app" | awk '{print $1}'))"
+    echo "  >> macOS zip: $mac_zip ($(du -h "$mac_zip" | awk '{print $1}'))"
+  fi
+
+  if [[ "$target" == "all" || "$target" == "win" ]]; then
+    echo "[export 2/2] Exporting Windows Desktop x86_64 standalone .exe..."
+    local win_dir="$DIST_DIR/windows"
+    local win_exe="$win_dir/ELEMENT-WARS-v5.exe"
+    local win_zip="$DIST_DIR/ELEMENT-WARS-v5-Windows.zip"
+    rm -f "$win_exe" "$win_zip"
+    mkdir -p "$win_dir"
+    "$GODOT_BIN" --headless --path "$GODOT_DIR" --export-release "Windows Desktop" "$win_exe"
+    if [[ ! -f "$win_exe" ]]; then
+      echo "ERROR: Windows export did not produce $win_exe" >&2
+      exit 1
+    fi
+    (cd "$win_dir" && zip -q "$win_zip" "ELEMENT-WARS-v5.exe")
+    echo "  >> Windows exe: $win_exe ($(du -h "$win_exe" | awk '{print $1}'))"
+    echo "  >> Windows zip: $win_zip ($(du -h "$win_zip" | awk '{print $1}'))"
+  fi
+  echo "=== STANDALONE EXPORT COMPLETE ==="
 }
 
 run_snap() {
@@ -340,6 +401,9 @@ case "$cmd" in
     ;;
   package)
     package_playtest
+    ;;
+  export)
+    export_builds "${1:-all}"
     ;;
   check)
     echo "[1/6] Static Repo, DAG, Portability & MCP Audit..."
