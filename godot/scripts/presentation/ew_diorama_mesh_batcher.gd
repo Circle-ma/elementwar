@@ -1,37 +1,55 @@
 class_name EWDioramaMeshBatcher
 extends RefCounted
 
-## ELEMENT WARS v5 - Read-Only Static 3D Mesh Batcher for 60fps Forward+ Dioramas
-## Universally merges PrimitiveMesh (Box/Cylinder/Sphere/Torus/Prism) and custom ArrayMesh
-## static MeshInstance3D nodes sharing the same Material & shadow mode into minimal draw calls
-## with exact transformed normals, UVs, vertex colors, and tangents (zero dropped geometry!).
+## ELEMENT WARS v5 - High-Performance Recursive Static 3D Mesh Batcher & Zero-Alloc Signatures
+## Merges direct or nested (.glb) static MeshInstance3D nodes sharing the same Material, shadow mode,
+## GI mode & layers into minimal ArrayMesh draw calls with exact transformed normals, UVs, colors & tangents.
+
+const FNV_OFFSET: int = -3750763034362895579
+const FNV_PRIME: int = 1099511628211
 
 
 static func batch_static_children(root: Node3D) -> void:
+	_batch_impl(root, false)
+
+
+static func batch_static_subtree(root: Node3D) -> void:
+	_batch_impl(root, true)
+
+
+static func _batch_impl(root: Node3D, recursive: bool) -> void:
 	if root == null or not is_instance_valid(root):
 		return
 	var groups: Dictionary = {} # key -> Array[MeshInstance3D]
-	for ch in root.get_children():
-		if not (ch is MeshInstance3D):
+	var candidates: Array[MeshInstance3D] = []
+	if recursive:
+		_collect_recursive(root, candidates)
+	else:
+		for ch in root.get_children():
+			if ch is MeshInstance3D:
+				var mi := ch as MeshInstance3D
+				if mi.get_child_count() == 0:
+					candidates.append(mi)
+
+	for mi: MeshInstance3D in candidates:
+		if mi.mesh == null or bool(mi.get_meta("no_batch", false)):
 			continue
-		var mi := ch as MeshInstance3D
-		if mi.mesh == null or mi.get_child_count() > 0:
+		var mat := _effective_material(mi)
+		if _is_animated_material(mat):
 			continue
-		if bool(mi.get_meta("no_batch", false)):
-			continue
-		if _is_animated_material(mi.material_override):
-			continue
-		var mat_id := mi.material_override.get_instance_id() if mi.material_override != null else 0
-		var key := "%d_%d_%d" % [mat_id, int(mi.cast_shadow), int(mi.layers)]
+		var mat_id := mat.get_instance_id() if mat != null else 0
+		var key := "%d_%d_%d_%d" % [mat_id, int(mi.cast_shadow), int(mi.layers), int(mi.gi_mode)]
 		if not groups.has(key):
 			groups[key] = []
 		(groups[key] as Array).append(mi)
 
+	var removed_any := false
 	for key_raw in groups.keys():
 		var bucket: Array = groups[key_raw]
 		if bucket.size() < 2:
 			continue
 		var first_mi := bucket[0] as MeshInstance3D
+		var shared_mat := _effective_material(first_mi)
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var tri_verts := 0
@@ -41,7 +59,7 @@ static func batch_static_children(root: Node3D) -> void:
 			var src_mesh := src.mesh
 			if src_mesh == null or src_mesh.get_surface_count() <= 0:
 				continue
-			var xf := src.transform
+			var xf := _relative_transform(src, root) if recursive else src.transform
 			var det := xf.basis.determinant()
 			if absf(det) < 0.000001:
 				continue
@@ -73,10 +91,7 @@ static func batch_static_children(root: Node3D) -> void:
 					for vi: int in [i0, i1, i2]:
 						st.set_color(cols[vi] if has_col else Color.WHITE)
 						st.set_uv(uvs[vi] if has_uv else Vector2.ZERO)
-						if has_n:
-							st.set_normal((n_basis * norms[vi]).normalized())
-						else:
-							st.set_normal(Vector3.UP)
+						st.set_normal((n_basis * norms[vi]).normalized() if has_n else Vector3.UP)
 						st.add_vertex(xf * verts[vi])
 					tri_verts += 3
 			if not valid_bucket:
@@ -90,14 +105,73 @@ static func batch_static_children(root: Node3D) -> void:
 		var batch_node := MeshInstance3D.new()
 		batch_node.name = "Batch_" + String(key_raw)
 		batch_node.mesh = merged_mesh
-		batch_node.material_override = first_mi.material_override
+		batch_node.material_override = shared_mat
 		batch_node.cast_shadow = first_mi.cast_shadow
 		batch_node.layers = first_mi.layers
+		batch_node.gi_mode = first_mi.gi_mode
 		root.add_child(batch_node)
 		for raw_mi in bucket:
 			var old_mi := raw_mi as MeshInstance3D
-			root.remove_child(old_mi)
+			var par := old_mi.get_parent()
+			if par != null:
+				par.remove_child(old_mi)
 			old_mi.queue_free()
+		removed_any = true
+
+	if recursive and removed_any:
+		_prune_empty_shells(root)
+
+
+static func _collect_recursive(node: Node, out: Array[MeshInstance3D]) -> void:
+	for ch in node.get_children():
+		if bool(ch.get_meta("no_batch", false)):
+			continue
+		if ch is MeshInstance3D:
+			var mi := ch as MeshInstance3D
+			if mi.get_child_count() == 0:
+				out.append(mi)
+				continue
+		_collect_recursive(ch, out)
+
+
+static func _relative_transform(node: Node3D, root: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != root:
+		if cur is Node3D:
+			xf = (cur as Node3D).transform * xf
+		cur = cur.get_parent()
+	return xf
+
+
+static func _effective_material(mi: MeshInstance3D) -> Material:
+	if mi.material_override != null:
+		return mi.material_override
+	if mi.mesh != null and mi.mesh.get_surface_count() > 0:
+		var sm := mi.get_surface_override_material(0)
+		return sm if sm != null else mi.mesh.surface_get_material(0)
+	return null
+
+
+static func _prune_empty_shells(root: Node3D) -> void:
+	for ch in root.get_children():
+		_prune_node_if_empty(ch)
+
+
+static func _prune_node_if_empty(node: Node) -> bool:
+	if bool(node.get_meta("no_batch", false)):
+		return false
+	if node is MeshInstance3D or node is Light3D or node is ReflectionProbe or node is Camera3D:
+		return false
+	for ch in node.get_children():
+		_prune_node_if_empty(ch)
+	if node.get_child_count() == 0:
+		var par := node.get_parent()
+		if par != null:
+			par.remove_child(node)
+		node.queue_free()
+		return true
+	return false
 
 
 static func _is_animated_material(mat: Material) -> bool:
@@ -110,28 +184,40 @@ static func _is_animated_material(mat: Material) -> bool:
 	return false
 
 
+static func _mix(h: int, v: int) -> int:
+	return (h ^ v) * FNV_PRIME
+
+
 static func compute_terrain_sig(st: EWState) -> int:
-	var h := st.width * 31 + st.height * 97 + st.ambient_temp * 131
+	var h := _mix(_mix(_mix(FNV_OFFSET, st.width), st.height), st.ambient_temp)
 	for y in range(st.height):
 		for x in range(st.width):
 			var c := st.cell_at(Vector2i(x, y))
 			var t := c.terrain
 			var liq_w := int(c.surface != null and c.surface.substance == EWTypes.Substance.WATER and c.surface.phase == 0)
-			h = hash([h, t.kind, t.material, t.elevation, t.durability, t.burning_fuel, t.temp_conductive_rounds, t.temp_brittle_rounds, t.is_water_source, liq_w])
+			var packed := (
+				t.kind | (t.material << 3) | (t.elevation << 6) | (t.durability << 9)
+				| (t.burning_fuel << 13) | (t.temp_conductive_rounds << 17)
+				| (t.temp_brittle_rounds << 21) | (int(t.is_water_source) << 25) | (liq_w << 26)
+			)
+			h = _mix(h, packed)
 	return h
 
 
 static func compute_surface_air_sig(st: EWState) -> int:
-	var h := st.wind * 19
+	var h := _mix(_mix(FNV_OFFSET, st.wind), st.ambient_temp)
 	for y in range(st.height):
 		for x in range(st.width):
 			var c := st.cell_at(Vector2i(x, y))
+			var idx := (y << 5) | x
 			if c.surface != null:
 				var s := c.surface
-				h = hash([h, x, y, s.substance, s.phase, s.spark, s.blight, s.fuel, s.ice_decay_pulses])
+				var sp := idx | (s.substance << 10) | ((s.phase + 2) << 13) | (s.spark << 16) | (s.blight << 18) | (s.fuel << 20) | (s.ice_decay_pulses << 24)
+				h = _mix(h, sp)
 			if c.air != null:
 				var a := c.air
-				h = hash([h, x, y, 77, a.kind, a.spark, a.blight, a.lifespan])
+				var ap := idx | (1 << 29) | (a.kind << 10) | (a.spark << 13) | (a.blight << 15) | (a.lifespan << 18)
+				h = _mix(h, ap)
 	return h
 
 
@@ -147,10 +233,17 @@ static func compute_tactical_sig(frame: EWPresentationFrame) -> int:
 			hit = true
 		if hit:
 			intent_focus_mask |= (1 << i)
-	return hash([
-		st.compute_hash(), intent_focus_mask, frame.active_mode, frame.active_skill_id,
-		frame.selected_hero_id, frame.sandbox_edit_mode, frame.reachable_tiles.size(),
-		frame.smart_reachable_tiles.size(), frame.smart_flux_tiles.size(), frame.valid_targets.size(),
-		frame.preview_valid, frame.preview_state.compute_hash() if frame.preview_state != null else 0,
-		frame.intent_now.size(),
-	])
+	var h := _mix(FNV_OFFSET, st.compute_hash())
+	h = _mix(h, intent_focus_mask)
+	h = _mix(h, frame.active_mode.hash())
+	h = _mix(h, frame.active_skill_id.hash())
+	h = _mix(h, frame.selected_hero_id.hash())
+	h = _mix(h, int(frame.sandbox_edit_mode))
+	h = _mix(h, frame.reachable_tiles.size())
+	h = _mix(h, frame.smart_reachable_tiles.size())
+	h = _mix(h, frame.smart_flux_tiles.size())
+	h = _mix(h, frame.valid_targets.size())
+	h = _mix(h, int(frame.preview_valid))
+	h = _mix(h, frame.preview_state.compute_hash() if frame.preview_state != null else 0)
+	h = _mix(h, frame.intent_now.size())
+	return h

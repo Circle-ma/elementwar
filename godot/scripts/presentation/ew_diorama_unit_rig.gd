@@ -16,7 +16,6 @@ var archetype: String = ""
 var faction: int = EWTypes.Faction.ENEMY
 var is_ghost_preview: bool = false
 
-var plinth_mesh: MeshInstance3D = null
 var contact_shadow_mesh: MeshInstance3D = null
 var ring_mesh: MeshInstance3D = null
 var shadow_proxy: MeshInstance3D = null
@@ -44,6 +43,13 @@ var _cast_pose_t: float = 0.0
 var _last_grid_pos: Vector2i = Vector2i(-1, -1)
 var _spin_time: float = 0.0
 var _last_acted: bool = false
+var _cached_biome: int = -99
+var _cached_flip: int = -1
+var _cached_wind: int = -99
+var _cached_flags: int = -1
+var _cached_blight: int = -1
+var _cached_flash: float = -1.0
+var _cached_ring_mode: int = -1
 
 
 static func _get_contact_shadow_texture() -> GradientTexture2D:
@@ -76,9 +82,7 @@ func setup(b: EWState.BodyEntity, pack: EWVisualPack, ghost: bool = false) -> vo
 func _build_rig(b: EWState.BodyEntity, pack: EWVisualPack) -> void:
 	var is_boss := archetype == "BOSS_FURNACE"
 	var plinth_r := 0.48 if is_boss else (0.35 if faction != EWTypes.Faction.PROP else 0.31)
-	# Bare-footed directly on sunlit snow/stone (ZERO chunky brass hockey-puck pedestals!)
-	# Grounded soft cool-iris contact shadow ellipse + razor-thin halo strictly when selected!
-	plinth_mesh = null
+	# Bare-footed directly on sunlit snow/stone with cool-iris contact shadow & selection halo.
 
 	var csm := PlaneMesh.new()
 	csm.size = Vector2(plinth_r * 2.45, plinth_r * 2.25)
@@ -104,9 +108,8 @@ func _build_rig(b: EWState.BodyEntity, pack: EWVisualPack) -> void:
 	cap.radius = 0.32 if is_boss else 0.23
 	cap.height = maxf(0.60, world_h * 0.90)
 	shadow_proxy = EWDioramaTerrainBuilder.spawn_mesh(self, cap, null, Vector3(0.0, 0.07 + cap.height * 0.46, 0.0))
-	shadow_proxy.cast_shadow = (
-		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_ghost_preview else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	)
+	shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shadow_proxy.visible = not is_ghost_preview
 
 	# 3. Animated Visual Pivot (resting cleanly at floor level!)
 	visual_pivot = Node3D.new()
@@ -171,8 +174,17 @@ func _apply_sprite_textures(pack: EWVisualPack, vk: String, back: bool, world_h:
 	var etex := null if use_cast else pack.get_emission_texture(vk, back)
 	if etex != null:
 		sprite_mat.set_shader_parameter("emission_tex", etex)
-	sprite_mat.set_shader_parameter("use_depth_map", false)
-	sprite_mat.set_shader_parameter("parallax_depth", 0.0)
+	var dtex := null if use_cast else pack.get_depth_texture(vk, back)
+	sprite_mat.set_shader_parameter("use_depth_map", dtex != null)
+	if dtex != null:
+		sprite_mat.set_shader_parameter("depth_tex", dtex)
+	sprite_mat.set_shader_parameter("ghost_alpha", 0.56 if is_ghost_preview else 1.0)
+	_cached_biome = -99
+	_cached_flip = -1
+	_cached_wind = -99
+	_cached_flags = -1
+	_cached_blight = -1
+	_cached_flash = -1.0
 
 
 func trigger_cast_pose(dur: float = 0.48) -> void:
@@ -294,39 +306,70 @@ func sync_from_state(
 	var is_sel := b.id == frame.selected_hero_id
 	var is_act_e := b.id == frame.active_enemy_id
 	if ring_mesh != null:
-		ring_mesh.visible = (is_sel or is_act_e) and not is_ghost_preview
-		if ring_mesh.visible:
-			var rmat: ShaderMaterial = ring_mesh.material_override as ShaderMaterial
-			rmat.set_shader_parameter("primary_color", Color(0.98, 0.22, 0.42, 0.95) if is_act_e else Color(1.0, 0.84, 0.28, 0.95))
-			rmat.set_shader_parameter("accent_color", Color(1.0, 0.78, 0.84) if is_act_e else Color(1.0, 0.98, 0.78))
+		var show_ring := (is_sel or is_act_e) and not is_ghost_preview
+		ring_mesh.visible = show_ring
+		if show_ring:
+			var r_mode := 2 if is_act_e else 1
+			if r_mode != _cached_ring_mode:
+				_cached_ring_mode = r_mode
+				var rmat: ShaderMaterial = ring_mesh.material_override as ShaderMaterial
+				rmat.set_shader_parameter("primary_color", Color(0.98, 0.22, 0.42, 0.95) if is_act_e else Color(1.0, 0.84, 0.28, 0.95))
+				rmat.set_shader_parameter("accent_color", Color(1.0, 0.78, 0.84) if is_act_e else Color(1.0, 0.98, 0.78))
 
 	if frozen_shell != null:
 		frozen_shell.visible = b.frozen
 
 	if sprite_mat != null:
-		var btint := Color(1.0, 0.99, 0.95); var rim_c := Color(1.0, 0.92, 0.72); var sky_c := Color(0.50, 0.72, 1.0)
-		if state.ambient_temp == EWTypes.AmbientTemp.ARID:
-			btint = Color(1.05, 0.96, 0.87); rim_c = Color(1.0, 0.76, 0.44); sky_c = Color(0.60, 0.56, 0.82)
-		elif state.ambient_temp == EWTypes.AmbientTemp.FROST:
-			btint = Color(0.94, 0.98, 1.06); rim_c = Color(0.84, 0.96, 1.0); sky_c = Color(0.46, 0.78, 1.0)
+		if state.ambient_temp != _cached_biome:
+			_cached_biome = state.ambient_temp
+			var btint := Color(1.0, 0.99, 0.95)
+			var rim_c := Color(1.0, 0.92, 0.72)
+			var sky_c := Color(0.50, 0.72, 1.0)
+			if state.ambient_temp == EWTypes.AmbientTemp.ARID:
+				btint = Color(1.04, 0.96, 0.88)
+				rim_c = Color(1.0, 0.76, 0.44)
+				sky_c = Color(0.56, 0.56, 0.86)
+			elif state.ambient_temp == EWTypes.AmbientTemp.FROST:
+				btint = Color(0.95, 0.98, 1.04)
+				rim_c = Color(0.84, 0.96, 1.0)
+				sky_c = Color(0.46, 0.78, 1.0)
+			sprite_mat.set_shader_parameter("biome_tint", btint)
+			sprite_mat.set_shader_parameter("rim_tint", rim_c)
+			sprite_mat.set_shader_parameter("sky_fill_tint", sky_c)
+		var flip_i := int(_flip_h)
+		if flip_i != _cached_flip:
+			_cached_flip = flip_i
+			sprite_mat.set_shader_parameter("flip_h", _flip_h)
+		if state.wind != _cached_wind:
+			_cached_wind = state.wind
+			sprite_mat.set_shader_parameter("wind_sway", Vector2(EWTypes.dir_vec(state.wind)))
 		var eff_coat := EWState.get_effective_coating(b)
+		var acted := b.faction == EWTypes.Faction.HERO and b.acted_this_turn
+		var flags := (
+			(1 if acted else 0)
+			| (2 if eff_coat == EWTypes.Coating.WET else 0)
+			| (4 if eff_coat == EWTypes.Coating.OILED else 0)
+			| (8 if b.brittle_rounds > 0 else 0)
+			| (16 if b.spark > 0 else 0)
+			| (32 if b.burning_rounds > 0 else 0)
+		)
+		if flags != _cached_flags:
+			_cached_flags = flags
+			sprite_mat.set_shader_parameter("acted_dim", 1.0 if acted else 0.0)
+			sprite_mat.set_shader_parameter("wet_amount", 1.0 if eff_coat == EWTypes.Coating.WET else 0.0)
+			sprite_mat.set_shader_parameter("oiled_amount", 1.0 if eff_coat == EWTypes.Coating.OILED else 0.0)
+			sprite_mat.set_shader_parameter("brittle_amount", 1.0 if b.brittle_rounds > 0 else 0.0)
+			sprite_mat.set_shader_parameter("spark_amount", 1.0 if b.spark > 0 else 0.0)
+			sprite_mat.set_shader_parameter("burn_amount", 1.0 if b.burning_rounds > 0 else 0.0)
+		if b.blight != _cached_blight:
+			_cached_blight = b.blight
+			sprite_mat.set_shader_parameter("blight_amount", clampf(float(b.blight) * 0.6, 0.0, 1.0))
 		var flash_a := fx.get_flash_alpha(b.id) if fx != null else 0.0
 		if flash_a > 0.01:
 			_squash_t = maxf(_squash_t, flash_a)
-		sprite_mat.set_shader_parameter("biome_tint", btint)
-		sprite_mat.set_shader_parameter("rim_tint", rim_c)
-		sprite_mat.set_shader_parameter("sky_fill_tint", sky_c)
-		sprite_mat.set_shader_parameter("flip_h", _flip_h)
-		sprite_mat.set_shader_parameter("wind_sway", Vector2(EWTypes.dir_vec(state.wind)))
-		sprite_mat.set_shader_parameter("acted_dim", 1.0 if (b.faction == EWTypes.Faction.HERO and b.acted_this_turn) else 0.0)
-		sprite_mat.set_shader_parameter("ghost_alpha", 0.56 if is_ghost_preview else 1.0)
-		sprite_mat.set_shader_parameter("wet_amount", 1.0 if eff_coat == EWTypes.Coating.WET else 0.0)
-		sprite_mat.set_shader_parameter("oiled_amount", 1.0 if eff_coat == EWTypes.Coating.OILED else 0.0)
-		sprite_mat.set_shader_parameter("brittle_amount", 1.0 if b.brittle_rounds > 0 else 0.0)
-		sprite_mat.set_shader_parameter("spark_amount", 1.0 if b.spark > 0 else 0.0)
-		sprite_mat.set_shader_parameter("blight_amount", clampf(float(b.blight) * 0.6, 0.0, 1.0))
-		sprite_mat.set_shader_parameter("burn_amount", 1.0 if b.burning_rounds > 0 else 0.0)
-		sprite_mat.set_shader_parameter("flash_amount", flash_a)
+		if absf(flash_a - _cached_flash) > 0.005:
+			_cached_flash = flash_a
+			sprite_mat.set_shader_parameter("flash_amount", flash_a)
 
 	if sprite_quad != null:
 		sprite_quad.rotation = Vector3(-0.20, camera_yaw_rad, 0.0)

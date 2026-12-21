@@ -52,7 +52,7 @@ func attach_to_view(board_view: Control) -> void:
 	subviewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	subviewport.msaa_3d = Viewport.MSAA_2X
 	subviewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-	subviewport.anisotropic_filtering_level = Viewport.ANISOTROPY_16X
+	subviewport.anisotropic_filtering_level = Viewport.ANISOTROPY_8X
 	subviewport.use_taa = false
 	subviewport.own_world_3d = true
 	subviewport.handle_input_locally = false
@@ -72,7 +72,7 @@ func attach_to_view(board_view: Control) -> void:
 	viewport_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_post_mat = ShaderMaterial.new()
 	_post_mat.shader = SHADER_POST
-	_post_mat.set_shader_parameter("dof_strength", 0.0)
+	_post_mat.set_shader_parameter("dof_strength", 1.0 if _dof_enabled else 0.0)
 	viewport_rect.material = _post_mat
 	viewport_rect.add_child(subviewport)
 
@@ -102,10 +102,10 @@ func _sync_subviewport_resolution() -> void:
 	var dpi_scale := 1.0
 	if DisplayServer.get_name() != "headless":
 		dpi_scale = clampf(DisplayServer.screen_get_scale(), 1.0, 2.0)
-	# Crisp Retina HiDPI resolution up to 2400x1350 (MSAA_2X, zero blurry FXAA)
-	var ss := clampf(maxf(dpi_scale * 0.75, 1.35), 1.25, 1.50)
-	var tw := clampi(int(round(_view_size.x * ss)), 640, 2400)
-	var th := clampi(int(round(_view_size.y * ss)), 360, 1350)
+	# Crisp 2x-MSAA HiDPI resolution capped at 1920x1080 (silky 100+ FPS & low VRAM on Retina)
+	var ss := clampf(dpi_scale * 0.60, 1.0, 1.20)
+	var tw := clampi(int(round(_view_size.x * ss)), 640, 1920)
+	var th := clampi(int(round(_view_size.y * ss)), 360, 1080)
 	if subviewport.size.x != tw or subviewport.size.y != th:
 		subviewport.size = Vector2i(tw, th)
 
@@ -119,6 +119,8 @@ func set_safe_rect(rect: Rect2) -> void:
 func set_visual_options(dof_enabled: bool, parallax_enabled: bool) -> void:
 	_dof_enabled = dof_enabled
 	_parallax_enabled = parallax_enabled
+	if _post_mat != null:
+		_post_mat.set_shader_parameter("dof_strength", 1.0 if _dof_enabled else 0.0)
 	if stage != null:
 		stage.set_parallax_enabled(_parallax_enabled)
 		stage.set_dof_enabled(_dof_enabled)

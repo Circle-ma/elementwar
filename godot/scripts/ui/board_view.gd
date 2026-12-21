@@ -92,6 +92,7 @@ var overlay_2d: Control = null
 
 # Reusable read-only snapshot DTO & intent preview cache
 var _frame: EWPresentationFrame = EWPresentationFrame.new()
+var _frame_built_tick: int = -1
 var _cache_state_id: int = 0
 var _cache_state_hash: int = 0
 var _cache_prev_id: int = 0
@@ -231,6 +232,7 @@ func _process(delta: float) -> void:
 
 func mark_dirty() -> void:
 	_dirty_redraw = true
+	_frame_built_tick = -1
 	queue_redraw()
 	if overlay_2d != null:
 		overlay_2d.queue_redraw()
@@ -533,17 +535,18 @@ func build_presentation_frame() -> EWPresentationFrame:
 	_frame.view_size = size
 	_frame.anim_time = anim_time
 	_frame.skin = skin
+	_frame_built_tick = Engine.get_process_frames()
 	return _frame
 
 
 func _draw() -> void:
 	if overlay_2d == null and state != null and skin != null:
-		var frame := build_presentation_frame()
+		var frame := _frame if _frame_built_tick == Engine.get_process_frames() else build_presentation_frame()
 		skin.render(self, frame, visual_pack, fx, _get_font())
 
 
 func _on_overlay_draw() -> void:
 	if state == null or skin == null or overlay_2d == null:
 		return
-	var frame := build_presentation_frame()
+	var frame := _frame if _frame_built_tick == Engine.get_process_frames() else build_presentation_frame()
 	skin.render(overlay_2d, frame, visual_pack, fx, _get_font())
