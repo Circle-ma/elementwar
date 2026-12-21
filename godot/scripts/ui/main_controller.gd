@@ -576,7 +576,7 @@ func load_scenario(idx: int) -> void:
 func apply_loaded_state(new_st: EWState) -> void:
 	_reset_stage_chrome(new_st)
 	if audio != null and audio.has_method("set_biome_bgm"):
-		audio.call("set_biome_bgm", state.ambient_temp)
+		audio.call("set_biome_bgm", state.ambient_temp, state.scenario_id)
 	app_flow.begin_stage(state, tutorial_active)
 	editor_snapshot = state.clone() if sandbox_open else null
 	append_log(EWTheme.bb("gold", "=== 載入：%s (序列 %d) ===" % [state.scenario_title, state.sequence_rank]))

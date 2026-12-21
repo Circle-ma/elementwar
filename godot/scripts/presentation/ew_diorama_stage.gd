@@ -120,8 +120,8 @@ func _setup_environment() -> void:
 	env.tonemap_exposure = 0.88
 	env.tonemap_white = 6.0
 	env.adjustment_enabled = has_gpu
-	env.adjustment_contrast = 1.24
-	env.adjustment_saturation = 1.06
+	env.adjustment_contrast = 1.28
+	env.adjustment_saturation = 1.07
 	env.glow_enabled = has_gpu
 	env.glow_intensity = 0.22
 	env.glow_strength = 0.45
@@ -200,12 +200,12 @@ func set_dof_enabled(on: bool) -> void:
 	if on:
 		var attr := CameraAttributesPractical.new()
 		attr.dof_blur_near_enabled = true
-		attr.dof_blur_near_distance = 22.1
-		attr.dof_blur_near_transition = 3.2
+		attr.dof_blur_near_distance = 19.8
+		attr.dof_blur_near_transition = 2.8
 		attr.dof_blur_far_enabled = true
-		attr.dof_blur_far_distance = 26.2
-		attr.dof_blur_far_transition = 4.2
-		attr.dof_blur_amount = 0.28
+		attr.dof_blur_far_distance = 26.6
+		attr.dof_blur_far_transition = 3.8
+		attr.dof_blur_amount = 0.30
 		camera.attributes = attr
 	else:
 		camera.attributes = null
@@ -264,34 +264,38 @@ func _apply_biome_atmosphere(ambient_temp: int, scenario_id: String = "") -> voi
 	var p: Dictionary
 	if ambient_temp == EWTypes.AmbientTemp.ARID:
 		p = {
-			"bg": Color(0.14, 0.08, 0.07) if is_boss else Color(0.19, 0.12, 0.09),
-			"sky_top": Color(0.14, 0.14, 0.26) if is_boss else Color(0.24, 0.30, 0.48),
-			"sky_hor": Color(0.95, 0.56, 0.26), "gnd_bot": Color(0.08, 0.04, 0.04), "gnd_hor": Color(0.42, 0.22, 0.12),
-			"amb": 0.12 if is_boss else 0.14, "fog": Color(0.50, 0.26, 0.14), "vfog_alb": Color(1.0, 0.70, 0.40),
-			"vfog_em": Color(0.24, 0.10, 0.03) if is_boss else Color(0.18, 0.08, 0.03), "vfog_den": 0.016 if is_boss else 0.013,
-			"sun_c": Color(1.0, 0.86, 0.58), "sun_e": 2.42, "sun_r": Vector3(-34.0, -42.0, 0.0),
-			"fill_c": Color(0.32, 0.42, 0.78), "fill_e": 0.14,
-			"rim_c": Color(1.0, 0.60, 0.24), "rim_e": 0.42 if is_boss else 0.32,
+			"bg": Color(0.72, 0.62, 0.54) if is_boss else Color(0.85, 0.78, 0.70), "bg_mode": Environment.BG_SKY,
+			"sky_top": Color(0.12, 0.22, 0.56) if is_boss else Color(0.18, 0.36, 0.78),
+			"sky_hor": Color(0.78, 0.58, 0.44) if is_boss else Color(0.88, 0.76, 0.64),
+			"gnd_bot": Color(0.22, 0.24, 0.40), "gnd_hor": Color(0.50, 0.46, 0.46),
+			"amb": 0.09 if is_boss else 0.10, "fog": Color(0.82, 0.72, 0.62), "vfog_alb": Color(0.94, 0.84, 0.72),
+			"vfog_em": Color(0.06, 0.03, 0.02), "vfog_den": 0.0016 if is_boss else 0.0012,
+			"sun_c": Color(1.0, 0.89, 0.68), "sun_e": 2.62, "sun_r": Vector3(-28.0, -54.0, 0.0),
+			"fill_c": Color(0.24, 0.44, 0.96), "fill_e": 0.22,
+			"rim_c": Color(1.0, 0.74, 0.40), "rim_e": 0.16 if is_boss else 0.13,
+			"sdfgi": true,
 		}
 	elif ambient_temp == EWTypes.AmbientTemp.FROST:
 		p = {
 			"bg": Color(0.76, 0.84, 0.94), "bg_mode": Environment.BG_SKY,
-			"sky_top": Color(0.14, 0.36, 0.78), "sky_hor": Color(0.46, 0.66, 0.92),
-			"gnd_bot": Color(0.20, 0.34, 0.58), "gnd_hor": Color(0.38, 0.54, 0.76),
-			"amb": 0.10, "fog": Color(0.74, 0.84, 0.95), "vfog_alb": Color(0.88, 0.94, 1.0),
+			"sky_top": Color(0.10, 0.32, 0.82), "sky_hor": Color(0.40, 0.62, 0.92),
+			"gnd_bot": Color(0.16, 0.30, 0.58), "gnd_hor": Color(0.34, 0.50, 0.76),
+			"amb": 0.08, "fog": Color(0.74, 0.84, 0.95), "vfog_alb": Color(0.88, 0.94, 1.0),
 			"vfog_em": Color(0.03, 0.06, 0.12), "vfog_den": 0.0012,
-			"sun_c": Color(1.0, 0.96, 0.88), "sun_e": 2.55, "sun_r": Vector3(-28.0, -56.0, 0.0),
-			"fill_c": Color(0.22, 0.48, 0.96), "fill_e": 0.14, "rim_c": Color(0.68, 0.88, 1.0), "rim_e": 0.10,
+			"sun_c": Color(1.0, 0.96, 0.88), "sun_e": 2.75, "sun_r": Vector3(-28.0, -56.0, 0.0),
+			"fill_c": Color(0.14, 0.42, 0.98), "fill_e": 0.15, "rim_c": Color(0.68, 0.88, 1.0), "rim_e": 0.09,
 			"sdfgi": true,
 		}
 	else:
 		p = {
-			"bg": Color(0.10, 0.14, 0.20), "sky_top": Color(0.10, 0.24, 0.50), "sky_hor": Color(0.88, 0.74, 0.56),
-			"gnd_bot": Color(0.06, 0.08, 0.12), "gnd_hor": Color(0.26, 0.25, 0.22),
-			"amb": 0.18, "fog": Color(0.68, 0.60, 0.48), "vfog_alb": Color(1.0, 0.90, 0.72),
-			"vfog_em": Color(0.15, 0.12, 0.07), "vfog_den": 0.014,
-			"sun_c": Color(1.0, 0.88, 0.68), "sun_e": 1.96, "sun_r": Vector3(-36.0, -36.0, 0.0),
-			"fill_c": Color(0.32, 0.56, 0.94), "fill_e": 0.18, "rim_c": Color(1.0, 0.86, 0.60), "rim_e": 0.32,
+			"bg": Color(0.86, 0.86, 0.84), "bg_mode": Environment.BG_SKY,
+			"sky_top": Color(0.16, 0.46, 0.90), "sky_hor": Color(0.78, 0.86, 0.92),
+			"gnd_bot": Color(0.24, 0.38, 0.62), "gnd_hor": Color(0.58, 0.66, 0.74),
+			"amb": 0.10, "fog": Color(0.84, 0.86, 0.86), "vfog_alb": Color(0.94, 0.95, 0.92),
+			"vfog_em": Color(0.03, 0.05, 0.07), "vfog_den": 0.0011,
+			"sun_c": Color(1.0, 0.94, 0.80), "sun_e": 2.58, "sun_r": Vector3(-30.0, -50.0, 0.0),
+			"fill_c": Color(0.22, 0.52, 0.98), "fill_e": 0.22, "rim_c": Color(1.0, 0.92, 0.74), "rim_e": 0.11,
+			"sdfgi": true,
 		}
 	var env := world_env.environment
 	var has_gpu := DisplayServer.get_name() != "headless"
@@ -350,6 +354,11 @@ func _rebuild_desk_props(w: int, h: int, ambient_temp: int, scenario_id: String 
 	if is_frost:
 		EWDioramaFrostKit.spawn_frost_sanctuary_periphery(desk_root, fw, fh, pack, has_gpu, _lantern_lights)
 		return
+	if is_arid:
+		EWDioramaBiomeKits.spawn_arid_forge_periphery(desk_root, fw, fh, is_boss, pack, has_gpu, _lantern_lights, _astrolabe_rings)
+		return
+	EWDioramaBiomeKits.spawn_temperate_aqueduct_periphery(desk_root, fw, fh, pack, has_gpu, _lantern_lights)
+	return
 
 	var stone_vk := "mat.stone_arid" if is_arid else "mat.stone_temperate"
 	var wall_vk := "mat.stone_wall" if (pack != null and pack.get_texture("mat.stone_wall") != null) else stone_vk
@@ -834,15 +843,15 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 		+ up_v * ((((safe_center.y - vh * 0.5) / (vh * 0.5)) - 0.055) * half_world_h) \
 		+ right_v * (shake_px.x * 0.014) - up_v * (shake_px.y * 0.014)
 	camera.look_at_from_position(target + offset_dir * dist, target, Vector3.UP)
-	# Dynamic Rack Focus: tight macro tilt-shift band around board center for creamy near/far bokeh
+	# Dynamic Rack Focus: keep entire 8x8 playable board razor-sharp while blurring outer studio periphery
 	if _dof_enabled and camera.attributes is CameraAttributesPractical:
 		var attr := camera.attributes as CameraAttributesPractical
 		var focus_d := camera.global_position.distance_to(board_center)
-		attr.dof_blur_near_distance = maxf(2.0, focus_d - 1.9)
-		attr.dof_blur_near_transition = 3.2
-		attr.dof_blur_far_distance = focus_d + 2.2
-		attr.dof_blur_far_transition = 4.2
-		attr.dof_blur_amount = 0.28
+		attr.dof_blur_near_distance = maxf(2.0, focus_d - 4.2)
+		attr.dof_blur_near_transition = 2.8
+		attr.dof_blur_far_distance = focus_d + 2.6
+		attr.dof_blur_far_transition = 3.8
+		attr.dof_blur_amount = 0.30
 
 
 func _sync_hover_reticle(st: EWState, hovered: Vector2i, is_sandbox: bool) -> void:

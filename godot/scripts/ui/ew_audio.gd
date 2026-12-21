@@ -9,10 +9,15 @@ extends Node
 const SAMPLE_RATE: int = 22050
 const POOL_SIZE: int = 8
 const BGM_PATHS: Dictionary = {
+	EWTypes.AmbientTemp.TEMPERATE: "res://assets/audio/bgm_temperate.ogg",
 	EWTypes.AmbientTemp.FROST: "res://assets/audio/bgm_frost.ogg",
+	EWTypes.AmbientTemp.ARID: "res://assets/audio/bgm_arid.ogg",
 }
+const BOSS_BGM_PATH: String = "res://assets/audio/bgm_boss.ogg"
 const AMB_PATHS: Dictionary = {
+	EWTypes.AmbientTemp.TEMPERATE: "res://assets/audio/amb_temperate_water.ogg",
 	EWTypes.AmbientTemp.FROST: "res://assets/audio/amb_frost_wind.ogg",
+	EWTypes.AmbientTemp.ARID: "res://assets/audio/amb_arid_forge.ogg",
 }
 const SFX_OGG_PATHS: Dictionary = {
 	"click": "res://assets/audio/sfx_click.ogg",
@@ -41,7 +46,7 @@ var master_volume: float = 0.75
 var _players: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer = null
 var _amb_player: AudioStreamPlayer = null
-var _active_biome_bgm: int = -999
+var _active_bgm_key: String = ""
 var _loaded_ogg_count: int = 0
 var _streams: Dictionary = {}
 var _custom_streams: Dictionary = {} # User/asset overrides that take precedence over synth defaults
@@ -126,6 +131,9 @@ func _load_ogg_overrides() -> void:
 		if EWStorage.file_exists(ProjectSettings.globalize_path(bp)) and not seen_paths.has(bp):
 			seen_paths[bp] = true
 			_loaded_ogg_count += 1
+	if EWStorage.file_exists(ProjectSettings.globalize_path(BOSS_BGM_PATH)) and not seen_paths.has(BOSS_BGM_PATH):
+		seen_paths[BOSS_BGM_PATH] = true
+		_loaded_ogg_count += 1
 	for a_k in AMB_PATHS.keys():
 		var ap := String(AMB_PATHS[a_k])
 		if EWStorage.file_exists(ProjectSettings.globalize_path(ap)) and not seen_paths.has(ap):
@@ -144,6 +152,8 @@ func get_loaded_ogg_count() -> int:
 			if not seen.has(p) and EWStorage.file_exists(ProjectSettings.globalize_path(p)):
 				seen[p] = true
 				cnt += 1
+	if not seen.has(BOSS_BGM_PATH) and EWStorage.file_exists(ProjectSettings.globalize_path(BOSS_BGM_PATH)):
+		cnt += 1
 	return cnt
 
 
@@ -158,12 +168,13 @@ func sync_volume_state() -> void:
 		_amb_player.stream_paused = silent
 
 
-func set_biome_bgm(ambient_temp: int) -> void:
-	if not enabled or _active_biome_bgm == ambient_temp:
+func set_biome_bgm(ambient_temp: int, scenario_id: String = "") -> void:
+	var bgm_key := "boss" if scenario_id == "boss_furnace" else str(ambient_temp)
+	if not enabled or _active_bgm_key == bgm_key:
 		return
-	_active_biome_bgm = ambient_temp
+	_active_bgm_key = bgm_key
 	if is_instance_valid(_bgm_player):
-		var bp := String(BGM_PATHS.get(ambient_temp, ""))
+		var bp := BOSS_BGM_PATH if scenario_id == "boss_furnace" else String(BGM_PATHS.get(ambient_temp, ""))
 		var bst := _load_ogg_stream(bp, true) if bp != "" else null
 		_bgm_player.stop()
 		_bgm_player.stream = bst

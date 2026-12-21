@@ -282,7 +282,7 @@ func rebuild_terrain(root: Node3D, state: EWState, pack: EWVisualPack = null) ->
 			if t.kind == EWTypes.TerrainKind.PIT:
 				_build_pit_ledge(root, c, state, pal)
 			elif t.kind == EWTypes.TerrainKind.BRIDGE:
-				_build_bridge_tile(root, c, t, pal, mats_ctx, gold_mat)
+				_build_bridge_tile(root, state, c, t, pal, mats_ctx, gold_mat)
 			elif t.kind == EWTypes.TerrainKind.WALL:
 				_build_wall_tile(root, c, t, pal, mats_ctx, gold_mat)
 			else:
@@ -396,6 +396,13 @@ func _build_floor_tile(
 			var lower_h := maxf(0.18, (top_y - bot_y) - 0.155)
 			spawn_mesh(root, get_box(Vector3(0.986, lower_h, 0.986)), ashlar_mat, Vector3(cx, bot_y + lower_h * 0.5, cz))
 			spawn_mesh(root, get_beveled_box(Vector3(0.964, 0.155, 0.964), 0.046), mat, Vector3(cx, top_y - 0.0775, cz))
+			if t.material == EWTypes.TerrainMaterial.STONE and (((c.x + c.y) % 2 == 0) or t.elevation >= 2):
+				var is_arid_b := int(mats_ctx["biome"]) == EWTypes.AmbientTemp.ARID
+				var b_fil: Material = (
+					EWDioramaBiomeKits.make_arid_filigree_mat()
+					if is_arid_b else EWDioramaBiomeKits.make_temperate_filigree_mat()
+				)
+				spawn_mesh(root, get_plane(0.92), b_fil, Vector3(cx, top_y + 0.006, cz), Vector3.ZERO, true)
 
 	if t.elevation >= 2:
 		if is_frost:
@@ -469,8 +476,22 @@ func _build_wood_deck_tile(
 			spawn_mesh(root, get_cyl(0.028, 0.04), gold_mat, Vector3(cx + ox, ELEV_FLOOR2_Y + 0.008, cz + oz))
 
 
+func _bridge_rot_y(state: EWState, c: Vector2i) -> float:
+	var ew_pits := 0
+	var ns_pits := 0
+	for d: Vector2i in [Vector2i(-1, 0), Vector2i(1, 0)]:
+		var nc := c + d
+		if state.in_bounds(nc) and state.cell_at(nc).terrain.kind == EWTypes.TerrainKind.PIT:
+			ew_pits += 1
+	for d: Vector2i in [Vector2i(0, -1), Vector2i(0, 1)]:
+		var nc := c + d
+		if state.in_bounds(nc) and state.cell_at(nc).terrain.kind == EWTypes.TerrainKind.PIT:
+			ns_pits += 1
+	return PI * 0.5 if ew_pits > ns_pits else 0.0
+
+
 func _build_bridge_tile(
-	root: Node3D, c: Vector2i, t: EWState.TerrainLayer, pal: Dictionary, mats_ctx: Dictionary, gold_mat: Material
+	root: Node3D, state: EWState, c: Vector2i, t: EWState.TerrainLayer, pal: Dictionary, mats_ctx: Dictionary, gold_mat: Material
 ) -> void:
 	var wc: Color = pal["wood"]
 	if t.burning_fuel > 0:
@@ -489,9 +510,17 @@ func _build_bridge_tile(
 	)
 	var cx := float(c.x) + 0.5
 	var cz := float(c.y) + 0.5
-	if int(mats_ctx["biome"]) == EWTypes.AmbientTemp.FROST:
-		var fbank := EWDioramaFrostKit.make_frost_material_bank(mats_ctx.get("pack", null) as EWVisualPack)
-		if EWDioramaFrostKit.spawn_frost_bridge(root, cx, ELEV_FLOOR1_Y, cz, fbank):
+	var b_idx := int(mats_ctx["biome"])
+	var pk := mats_ctx.get("pack", null) as EWVisualPack
+	var rot_y := _bridge_rot_y(state, c)
+	if b_idx == EWTypes.AmbientTemp.FROST:
+		if EWDioramaFrostKit.spawn_frost_bridge(root, cx, ELEV_FLOOR1_Y, cz, EWDioramaFrostKit.make_frost_material_bank(pk)):
+			return
+	elif b_idx == EWTypes.AmbientTemp.ARID and t.burning_fuel == 0:
+		if EWDioramaBiomeKits.spawn_arid_bridge(root, cx, ELEV_FLOOR1_Y, cz, EWDioramaBiomeKits.make_arid_bank(pk), rot_y):
+			return
+	elif b_idx == EWTypes.AmbientTemp.TEMPERATE and t.burning_fuel == 0:
+		if EWDioramaBiomeKits.spawn_temperate_bridge(root, cx, ELEV_FLOOR1_Y, cz, EWDioramaBiomeKits.make_temperate_bank(pk), rot_y):
 			return
 	for gz: float in [-0.30, 0.30]:
 		spawn_mesh(root, get_beveled_box(Vector3(0.96, 0.11, 0.10), 0.014), beam_mat, Vector3(cx, ELEV_FLOOR1_Y - 0.13, cz + gz))
@@ -530,10 +559,18 @@ func _build_wall_tile(
 	var cx := float(c.x) + 0.5; var cz := float(c.y) + 0.5
 	var top_y := ELEV_FLOOR2_Y + WALL_HEIGHT * 0.55
 	var h := top_y - ELEV_PIT_Y
-	if int(mats_ctx["biome"]) == EWTypes.AmbientTemp.FROST and t.material == EWTypes.TerrainMaterial.STONE:
-		var fbank := EWDioramaFrostKit.make_frost_material_bank(mats_ctx.get("pack", null) as EWVisualPack)
-		if EWDioramaFrostKit.spawn_frost_wall(root, cx, ELEV_FLOOR1_Y - 0.12, cz, fbank):
-			return
+	var wb_idx := int(mats_ctx["biome"])
+	var wpk := mats_ctx.get("pack", null) as EWVisualPack
+	if t.material == EWTypes.TerrainMaterial.STONE and t.temp_conductive_rounds == 0 and t.temp_brittle_rounds == 0:
+		if wb_idx == EWTypes.AmbientTemp.FROST:
+			if EWDioramaFrostKit.spawn_frost_wall(root, cx, ELEV_FLOOR1_Y - 0.12, cz, EWDioramaFrostKit.make_frost_material_bank(wpk)):
+				return
+		elif wb_idx == EWTypes.AmbientTemp.ARID:
+			if EWDioramaBiomeKits.spawn_arid_wall(root, cx, ELEV_FLOOR1_Y - 0.12, cz, EWDioramaBiomeKits.make_arid_bank(wpk)):
+				return
+		elif wb_idx == EWTypes.AmbientTemp.TEMPERATE:
+			if EWDioramaBiomeKits.spawn_temperate_wall(root, cx, ELEV_FLOOR1_Y - 0.12, cz, EWDioramaBiomeKits.make_temperate_bank(wpk)):
+				return
 	spawn_mesh(root, get_beveled_box(Vector3(0.98, 0.30, 0.98), 0.038), mat, Vector3(cx, ELEV_FLOOR1_Y + 0.06, cz))
 	spawn_mesh(root, get_beveled_box(Vector3(0.86, h, 0.86), 0.036), mat, Vector3(cx, ELEV_PIT_Y + h * 0.5, cz))
 	spawn_mesh(root, get_beveled_box(Vector3(0.92, 0.09, 0.92), 0.020), mat, Vector3(cx, ELEV_FLOOR2_Y + 0.04, cz))
@@ -727,16 +764,18 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 	var m_sp_ring := element_mat("tac_sp_ring", 8, Color(0.96, 0.18, 0.42, 0.86), Color(1.0, 0.78, 0.86), 1.35, Vector2.RIGHT, null, null, 1)
 	for sp: EWState.SpawnTelegraph in st.pending_spawns:
 		if st.in_bounds(sp.pos):
-			_add_ground_inlay(root, st, sp.pos, m_sp, 0.86, 0.048)
-			var ty := unit_stand_y(st.cell_at(sp.pos))
+			var sp_cell := st.cell_at(sp.pos)
+			var is_br := sp_cell.terrain.kind == EWTypes.TerrainKind.BRIDGE
+			_add_ground_inlay(root, st, sp.pos, m_sp, 0.86, 0.115 if is_br else 0.048)
+			var ty := unit_stand_y(sp_cell) + (0.06 if is_br else 0.0)
 			spawn_mesh(root, get_torus(0.28, 0.33), m_sp_ring, coord_to_world(sp.pos, ty + 0.10), Vector3.ZERO, true)
 			spawn_mesh(root, get_torus(0.16, 0.19), m_sp_ring, coord_to_world(sp.pos, ty + 0.19), Vector3.ZERO, true)
 
-	var m_int := element_mat("tac_intent", 6, Color(0.86, 0.22, 0.34, 0.42), Color(1.0, 0.80, 0.62), 0.34, Vector2.RIGHT, null, null, -1)
+	var m_int := element_mat("tac_intent", 6, Color(0.86, 0.22, 0.34, 0.30), Color(1.0, 0.80, 0.62), 0.24, Vector2.RIGHT, null, null, -1)
 	var m_cancel := element_mat("tac_cancel", 6, Color(0.16, 0.80, 0.44, 0.80), Color(0.78, 1.0, 0.84), 0.62, Vector2.RIGHT, null, null, -1)
 	var m_mag := element_mat("tac_mag", 6, Color(0.18, 0.72, 0.96, 0.78), Color(0.82, 0.97, 1.0), 0.60, Vector2.RIGHT, null, null, -1)
 	var m_oilp := element_mat("tac_oilp", 6, Color(0.92, 0.48, 0.14, 0.78), Color(1.0, 0.86, 0.48), 0.60, Vector2.RIGHT, null, null, -1)
-	var m_arc_red := element_mat("arc_silk_red", 8, Color(0.86, 0.20, 0.32, 0.36), Color(1.0, 0.74, 0.56), 0.52, Vector2.RIGHT, null, null, 2)
+	var m_arc_red := element_mat("arc_silk_red", 8, Color(0.86, 0.20, 0.32, 0.24), Color(1.0, 0.74, 0.56), 0.36, Vector2.RIGHT, null, null, 2)
 	var m_arc_red_hi := element_mat("arc_silk_red_hi", 8, Color(0.94, 0.16, 0.32, 0.94), Color(1.0, 0.88, 0.58), 1.35, Vector2.RIGHT, null, null, 2)
 	var m_arc_grn := element_mat("arc_silk_grn", 8, Color(0.14, 0.78, 0.42, 0.84), Color(0.78, 1.0, 0.84), 1.05, Vector2.RIGHT, null, null, 2)
 	var m_arc_mag := element_mat("arc_silk_mag", 8, Color(0.14, 0.68, 0.96, 0.78), Color(0.84, 0.98, 1.0), 1.05, Vector2.RIGHT, null, null, 2)
@@ -756,7 +795,7 @@ func rebuild_tactical_inlays(root: Node3D, frame: EWPresentationFrame) -> void:
 			is_focused = true
 		var use_m := m_cancel if canceled else m_int
 		var use_arc := m_arc_grn if canceled else (m_arc_red_hi if is_focused else m_arc_red)
-		var arc_w := 0.044 if (is_focused or canceled) else 0.018
+		var arc_w := 0.044 if (is_focused or canceled) else 0.013
 
 		for t_raw in tiles:
 			if t_raw is Vector2i and st.in_bounds(t_raw as Vector2i):

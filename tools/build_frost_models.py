@@ -400,6 +400,11 @@ def build_crystal_cluster() -> None:
         bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=6, radius1=r, radius2=0.014, depth=h * 0.85, matrix=xf @ Matrix.Translation((0.0, 0.0, h * 0.15)))
         bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=6, radius1=r * 0.72, radius2=r, depth=h * 0.30, matrix=xf @ Matrix.Translation((0.0, 0.0, -h * 0.42)))
     link_mesh("ice_crystal_spires", bm, m["ice"], smooth=False)
+    # Sculpted snow collar & delicate champagne-gold filigree base band around crystal cluster
+    add_torus("gold_crystal_collar", (0.0, 0.0, 0.05), 0.36, 0.022, m["gold"])
+    bm_b = bmesh.new()
+    bmesh.ops.create_cone(bm_b, cap_ends=True, cap_tris=False, segments=8, radius1=0.46, radius2=0.38, depth=0.07, matrix=Matrix.Translation((0.0, 0.0, 0.02)))
+    link_mesh("drift_crystal_base", bm_b, m["drift"], smooth=False)
     auto_uv_and_export("frost_crystal_cluster.glb")
 
 
@@ -521,6 +526,62 @@ def build_stairs() -> None:
     auto_uv_and_export("frost_stairs.glb")
 
 
+def build_brazier_flame() -> None:
+    reset_scene()
+    m = make_palette()
+    m_iron = make_mat("mat_brazier_iron", (0.22, 0.25, 0.32, 1.0), rough=0.40, metal=0.78)
+    m_flame_out = make_mat("mat_flame_outer", (0.98, 0.36, 0.10, 1.0), rough=0.55, metal=0.0)
+    m_flame_mid = make_mat("mat_flame_mid", (1.0, 0.62, 0.16, 1.0), rough=0.45, metal=0.0)
+    m_flame_core = make_mat("mat_flame_core", (1.0, 0.92, 0.56, 1.0), rough=0.30, metal=0.0)
+
+    # Ornate octagonal carved stone-and-bronze pedestal + tripod brazier bowl
+    bm_ped = bmesh.new()
+    bmesh.ops.create_cone(bm_ped, cap_ends=True, cap_tris=False, segments=8, radius1=0.30, radius2=0.22, depth=0.14, matrix=Matrix.Translation((0.0, 0.0, 0.07)))
+    link_mesh("brazier_ped_snow", bm_ped, m["snow"], smooth=False)
+    bm_bowl = bmesh.new()
+    bmesh.ops.create_cone(bm_bowl, cap_ends=True, cap_tris=False, segments=8, radius1=0.14, radius2=0.28, depth=0.22, matrix=Matrix.Translation((0.0, 0.0, 0.25)))
+    link_mesh("brazier_bowl_iron", bm_bowl, m_iron, smooth=False)
+    add_torus("gold_brazier_rim", (0.0, 0.0, 0.36), 0.285, 0.022, m["gold"])
+    add_torus("gold_brazier_waist", (0.0, 0.0, 0.15), 0.215, 0.016, m["gold"])
+
+    # 9 layered curving Japanese paper-cut origami flame ribbons (outer vermilion, mid amber, inner gold-white!)
+    def add_flame_ribbon(name: str, ang: float, r_off: float, h: float, w: float, curl: float, mat: bpy.types.Material) -> None:
+        bm = bmesh.new()
+        segs = 10
+        rows = []
+        ca, sa = math.cos(ang), math.sin(ang)
+        tx, ty = -sa, ca
+        for i in range(segs + 1):
+            t = i / segs
+            # S-curve graceful flame sway
+            rad = r_off * (1.0 - t * 0.55) + curl * math.sin(t * math.pi * 1.35) * t
+            sway = 0.07 * math.sin(t * math.pi * 2.0 + ang) * t
+            z = 0.33 + t * h
+            hw = w * math.sin(max(0.05, (1.0 - t * 0.94) * math.pi * 0.65)) * (1.0 - 0.85 * (t ** 2.2))
+            cx = ca * rad + tx * sway
+            cy = sa * rad + ty * sway
+            v0 = bm.verts.new((cx - tx * hw, cy - ty * hw, z))
+            v1 = bm.verts.new((cx + ca * 0.022 * (1.0 - t), cy + sa * 0.022 * (1.0 - t), z))
+            v2 = bm.verts.new((cx + tx * hw, cy + ty * hw, z))
+            rows.append((v0, v1, v2))
+        for i in range(segs):
+            a0, a1, a2 = rows[i]
+            b0, b1, b2 = rows[i + 1]
+            bm.faces.new((a0, a1, b1, b0))
+            bm.faces.new((a1, a2, b2, b1))
+        bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.014)
+        link_mesh(name, bm, mat, smooth=True)
+
+    for idx in range(5):
+        a = idx * (math.tau / 5.0) + 0.15
+        add_flame_ribbon(f"flame_outer_{idx}", a, 0.16, 0.58 + (idx % 2) * 0.14, 0.13, 0.12, m_flame_out)
+    for idx in range(3):
+        a = idx * (math.tau / 3.0) + 0.65
+        add_flame_ribbon(f"flame_mid_{idx}", a, 0.09, 0.52 + (idx % 2) * 0.10, 0.11, 0.08, m_flame_mid)
+    add_flame_ribbon("flame_core_0", 0.3, 0.02, 0.44, 0.09, 0.04, m_flame_core)
+    auto_uv_and_export("frost_brazier_flame.glb")
+
+
 def main() -> None:
     build_arch_grand()
     build_arch_ruin()
@@ -531,6 +592,7 @@ def main() -> None:
     build_altar_pedestal()
     build_wall_monolith()
     build_stairs()
+    build_brazier_flame()
     print(f"ALL_FROST_GLB_DONE dir={OUT_DIR}")
 
 

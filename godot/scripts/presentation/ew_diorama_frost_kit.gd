@@ -50,7 +50,15 @@ static func _bind_materials_recursive(node: Node, mats: Dictionary) -> void:
 		mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		var nm := mi.name.to_lower()
 		var chosen: Material = null
-		if "pennant" in nm:
+		if "flame_core" in nm:
+			chosen = mats.get("flame_core", null) as Material
+		elif "flame_mid" in nm:
+			chosen = mats.get("flame_mid", null) as Material
+		elif "flame" in nm:
+			chosen = mats.get("flame_out", null) as Material
+		elif "iron" in nm:
+			chosen = mats.get("iron", null) as Material
+		elif "pennant" in nm:
 			chosen = mats.get("teal", null) as Material
 		elif "ice" in nm or "icicle" in nm or "crystal" in nm:
 			chosen = mats.get("ice", null) as Material
@@ -128,6 +136,14 @@ static func make_frost_material_bank(pack: EWVisualPack) -> Dictionary:
 		m_ice.normal_texture = st_nrm
 		m_ice.normal_scale = 0.25
 
+	var m_iron := StandardMaterial3D.new()
+	m_iron.albedo_color = Color(0.22, 0.25, 0.32)
+	m_iron.metallic = 0.78
+	m_iron.roughness = 0.40
+	var m_fl_out := EWDioramaTerrainBuilder.make_glow_mat(Color(1.0, 0.38, 0.10), Color(1.0, 0.32, 0.06), 2.8)
+	var m_fl_mid := EWDioramaTerrainBuilder.make_glow_mat(Color(1.0, 0.64, 0.16), Color(1.0, 0.56, 0.12), 3.4)
+	var m_fl_core := EWDioramaTerrainBuilder.make_glow_mat(Color(1.0, 0.94, 0.56), Color(1.0, 0.86, 0.34), 4.2)
+
 	return {
 		"snow": m_snow,
 		"drift": m_drift,
@@ -135,6 +151,10 @@ static func make_frost_material_bank(pack: EWVisualPack) -> Dictionary:
 		"teal": m_teal,
 		"wood": m_wood,
 		"ice": m_ice,
+		"iron": m_iron,
+		"flame_out": m_fl_out,
+		"flame_mid": m_fl_mid,
+		"flame_core": m_fl_core,
 	}
 
 
@@ -165,8 +185,8 @@ static func make_gold_hairline_decal_mat() -> StandardMaterial3D:
 		var sz := 256
 		var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 		img.fill(Color(0, 0, 0, 0))
-		var gold := Color(0.74, 0.54, 0.18, 0.92)
-		var inner := Color(0.74, 0.54, 0.18, 0.58)
+		var gold := Color(0.70, 0.49, 0.14, 0.96)
+		var inner := Color(0.70, 0.49, 0.14, 0.66)
 		var m := 10
 		for i in range(m, sz - m):
 			for d in range(3):
@@ -305,44 +325,30 @@ static func spawn_frost_sanctuary_periphery(
 			var omni := EWDioramaTerrainBuilder.spawn_omni_light(desk_root, lpos, Color(1.0, 0.84, 0.56), 0.95, 5.2, 1.3)
 			lantern_lights.append({"light": omni, "base": 0.95, "phase": lpos.x * 1.4 + lpos.z * 2.1})
 
-		# 9. Physical SHADOWS_ONLY Studio Window-Mullion Shadow Caster Bars (real directional shadows!)
+		# 9. Physical SHADOWS_ONLY Studio Window-Mullion Shadow Caster Bars (sweeping diagonal window light!)
 		var mull_root := Node3D.new()
 		mull_root.name = "WindowMullionShadowCaster"
-		mull_root.position = Vector3(-11.0, 9.5, -2.5)
+		mull_root.position = Vector3(-7.8, 7.2, -1.6)
 		mull_root.rotation_degrees = Vector3(-28.0, -56.0, 0.0)
 		desk_root.add_child(mull_root)
-		for mx: float in [-4.5, 0.0, 4.5]:
+		for mx: float in [-5.2, 0.0, 5.2]:
 			var vbar := EWDioramaTerrainBuilder.spawn_mesh(mull_root, BoxMesh.new(), null, Vector3(mx, 0.0, 0.0))
-			(vbar.mesh as BoxMesh).size = Vector3(0.45, 13.0, 0.22)
+			(vbar.mesh as BoxMesh).size = Vector3(0.52, 14.0, 0.24)
 			vbar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		for my: float in [-4.0, 0.0, 4.0]:
+		for my: float in [-4.8, 0.0, 4.8]:
 			var hbar := EWDioramaTerrainBuilder.spawn_mesh(mull_root, BoxMesh.new(), null, Vector3(0.0, my, 0.0))
-			(hbar.mesh as BoxMesh).size = Vector3(13.0, 0.45, 0.22)
+			(hbar.mesh as BoxMesh).size = Vector3(14.0, 0.52, 0.24)
 			hbar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 
-		# 10. Two Sculpted Paper-Craft Sanctuary Fire-Braziers (warm fire vs cool snow-shadow HD-2D drama!)
-		var br_iron := StandardMaterial3D.new()
-		br_iron.albedo_color = Color(0.24, 0.27, 0.34)
-		br_iron.metallic = 0.72
-		br_iron.roughness = 0.42
-		var fl_outer := EWDioramaTerrainBuilder.make_glow_mat(Color(1.0, 0.48, 0.12), Color(1.0, 0.42, 0.08), 3.4)
-		var fl_inner := EWDioramaTerrainBuilder.make_glow_mat(Color(1.0, 0.90, 0.48), Color(1.0, 0.80, 0.28), 4.2)
-		for bpos: Vector3 in [Vector3(fw + 0.85, -0.58, fh * 0.48), Vector3(-0.45, -0.58, -0.55)]:
-			EWDioramaTerrainBuilder.spawn_mesh(desk_root, EWDioramaTerrainBuilder.make_cyl(0.26, 0.16, 0.28, 8), br_iron, bpos)
-			EWDioramaTerrainBuilder.spawn_mesh(desk_root, EWDioramaTerrainBuilder.make_torus(0.24, 0.28, 16, 8), gold_m, bpos + Vector3(0.0, 0.14, 0.0))
-			for fi in range(4):
-				var fang := float(fi) * PI * 0.5 + 0.3
-				var fh_fin := 0.46 if fi % 2 == 0 else 0.34
-				EWDioramaTerrainBuilder.spawn_mesh(
-					desk_root, EWDioramaTerrainBuilder.make_cyl(0.02, 0.13, fh_fin, 5), fl_outer,
-					bpos + Vector3(cos(fang) * 0.07, 0.26 + fh_fin * 0.42, sin(fang) * 0.07),
-					Vector3(sin(fang) * 0.18, fang, -cos(fang) * 0.18), true
-				)
-			EWDioramaTerrainBuilder.spawn_mesh(
-				desk_root, EWDioramaTerrainBuilder.make_cyl(0.015, 0.09, 0.36, 5), fl_inner, bpos + Vector3(0.0, 0.32, 0.0), Vector3.ZERO, true
-			)
-			var blgt := EWDioramaTerrainBuilder.spawn_omni_light(desk_root, bpos + Vector3(0.0, 0.42, 0.0), Color(1.0, 0.56, 0.18), 2.6, 5.5, 1.2)
-			lantern_lights.append({"light": blgt, "base": 2.6, "phase": bpos.x * 2.1 + bpos.z * 1.3})
+		# 10. Sculpted Blender .glb Layered Folded-Paper Sanctuary Fire-Braziers (warm fire vs cool snow!)
+		for bp: Array in [
+			[Vector3(fw + 0.85, -0.70, fh * 0.48), 0.35],
+			[Vector3(-0.48, -0.70, -0.58), -0.65],
+		]:
+			var bpos := bp[0] as Vector3
+			_instantiate_glb(desk_root, "frost_brazier_flame.glb", bpos, Vector3(0.0, float(bp[1]), 0.0), Vector3(1.12, 1.15, 1.12), bank)
+			var blgt := EWDioramaTerrainBuilder.spawn_omni_light(desk_root, bpos + Vector3(0.0, 0.65, 0.0), Color(1.0, 0.56, 0.18), 2.8, 5.8, 1.2)
+			lantern_lights.append({"light": blgt, "base": 2.8, "phase": bpos.x * 2.1 + bpos.z * 1.3})
 
 		# 11. 10 Delicate White Origami Paper Snowflake Stars Drifting Gently Near Arches & Altar
 		var sf_m := StandardMaterial3D.new()

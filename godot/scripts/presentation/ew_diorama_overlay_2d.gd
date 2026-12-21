@@ -365,7 +365,7 @@ static func _draw_unit_plates(
 				overlaps_other = true
 				break
 		if overlaps_other:
-			housing = _resolve_non_overlapping_rect(Rect2(head_px - Vector2(housing.size.x * 0.5, 20.0), housing.size), placed_rects, head_rects, 4.0)
+			housing = _resolve_non_overlapping_rect(Rect2(head_px - Vector2(housing.size.x * 0.5, 22.0), housing.size), placed_rects, head_rects, 5.0)
 			badge_rects.append(housing)
 		else:
 			placed_rects.append(housing)

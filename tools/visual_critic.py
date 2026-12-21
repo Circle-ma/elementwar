@@ -217,7 +217,10 @@ def audit_assets(repo_root: Path) -> dict[str, Any]:
         if worst >= 0.05:
             spill_failures.append(f"{fn}(g={sp['green_pct']}%,m={sp['magenta_pct']}%)")
 
-    glbs = sorted(str(p.name) for p in (repo_root / "godot/assets/models/frost").glob("*.glb"))
+    glbs_frost = sorted(str(p.name) for p in (repo_root / "godot/assets/models/frost").glob("*.glb"))
+    glbs_temp = sorted(str(p.name) for p in (repo_root / "godot/assets/models/temperate").glob("*.glb"))
+    glbs_arid = sorted(str(p.name) for p in (repo_root / "godot/assets/models/arid").glob("*.glb"))
+    total_glbs = len(glbs_frost) + len(glbs_temp) + len(glbs_arid)
     oggs = sorted(str(p.name) for p in (repo_root / "godot/assets/audio").glob("*.ogg"))
     cinzel_ok = (repo_root / "godot/assets/fonts/Cinzel.ttf").exists()
     noto_ok = (repo_root / "godot/assets/fonts/NotoSerifTC_subset.ttf").exists()
@@ -235,8 +238,13 @@ def audit_assets(repo_root: Path) -> dict[str, Any]:
         "gale_chroma_spill": spill_report,
         "max_gale_spill_pct": round(max_gale_spill, 4),
         "gale_spill_failures": spill_failures,
-        "frost_glb_count": len(glbs),
-        "frost_glbs": glbs,
+        "frost_glb_count": len(glbs_frost),
+        "temperate_glb_count": len(glbs_temp),
+        "arid_glb_count": len(glbs_arid),
+        "total_glb_count": total_glbs,
+        "frost_glbs": glbs_frost,
+        "temperate_glbs": glbs_temp,
+        "arid_glbs": glbs_arid,
         "audio_ogg_count": len(oggs),
         "serif_fonts_present": cinzel_ok and noto_ok,
         "cinzel_ok": cinzel_ok,
@@ -336,7 +344,13 @@ def run_dual_image_vision(repo_root: Path, snaps_dir: Path, api_key: str, model:
     images: list[tuple[str, Path]] = []
     if anchor.exists():
         images.append(("REFERENCE_CONCEPT_ART", anchor))
-    for name in ("gale_altar.png", "gale_altar_hover.png", "gale_altar_draft.png"):
+    for name in (
+        "gale_altar.png",
+        "aqueduct_trial.png",
+        "oil_bridge_ambush.png",
+        "boss_furnace.png",
+        "gale_altar_draft.png",
+    ):
         p = snaps_dir / name
         if p.exists():
             images.append((f"LIVE_CAPTURE_{name}", p))
@@ -345,11 +359,14 @@ def run_dual_image_vision(repo_root: Path, snaps_dir: Path, api_key: str, model:
 
     prompt = (
         "You are a ruthless museum-craft art director auditing a live 3D Japanese papercraft diorama game "
-        "(Element Wars v5, gale_altar stage) SIDE-BY-SIDE against REFERENCE_CONCEPT_ART.\n"
+        "(Element Wars v5 — across ALL campaign biomes: Frost gale_altar, Temperate aqueduct_trial, "
+        "Arid oil_bridge_ambush, Arid Boss boss_furnace, and Relic Draft UI) SIDE-BY-SIDE against REFERENCE_CONCEPT_ART.\n"
         "Judge strictly and ONLY what is actually visible in the pixels of LIVE_CAPTURE images compared with "
-        "REFERENCE_CONCEPT_ART. Do NOT assume defects that are not visible; DO penalize harshly any real flaws "
-        "in lighting contrast, shadow color temperature (cool glacier-blue vs muddy/flat/yellow), macro tilt-shift "
-        "bokeh falloff, sculptural silhouette richness, surface texture/gold filigree fidelity, figurine grounding "
+        "REFERENCE_CONCEPT_ART (which sets the museum-grade quality bar for papercraft material, sunlit studio lighting, "
+        "cool shadows, tilt-shift bokeh, sculpted architecture, and refined grimoire UI across every biome).\n"
+        "Do NOT assume defects that are not visible; DO penalize harshly any real flaws across ANY biome "
+        "in lighting contrast, shadow color temperature, macro tilt-shift bokeh falloff, sculptural silhouette richness, "
+        "bridge/stair orientation or floating geometry, surface texture/gold filigree fidelity, figurine grounding "
         "and cutout cleanliness, warm-ivory grimoire UI cohesion, typography craft, text truncation, or badges "
         "overlapping unit faces/torsos.\n"
         "Return STRICT JSON ONLY with schema:\n"
