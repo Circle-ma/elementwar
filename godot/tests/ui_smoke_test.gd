@@ -156,7 +156,7 @@ func _run_all() -> void:
 		if String(ev.get("type", "")) == "SURFACE":
 			has_wf_surface = true
 	_assert(has_wf_surface, "UI: WATER_FLASK hover preview surfaces splash tile visuals")
-	_assert(main.lbl_tile_info.text.contains("💡") or main.lbl_tile_info.text.contains("座標"),
+	_assert(main.lbl_tile_info.text.contains("座標"),
 		"UI: Tile inspector populates clear contextual readout")
 	var flux_before_cat: int = main.state.flux
 	bv.tile_drag_aimed.emit(Vector2i(2, 5), EWTypes.Dir.S)
@@ -634,6 +634,32 @@ func _run_all() -> void:
 		draft_ui != null and draft_ui.is_visible() and draft_ui.relics_box.get_child_count() == 3 and draft_ui.visual_pack != null,
 		"TarotDraft: CampaignDraftUI opens with 3 papercraft Tarot cards & bound EWVisualPack"
 	)
+
+	# 14. Zero-Truncation Gate across ALL 10 built-in scenarios & directional Skill DirBar
+	draft_ui.set_visible(false)
+	main.size = Vector2(1600, 900)
+	await process_frame
+	for sc_idx in range(EWScenarios.SCENARIO_LIST.size()):
+		main.call("load_scenario", sc_idx)
+		await process_frame
+		var sc_snap: Dictionary = main.call("get_agent_ui_snapshot")
+		var sc_id: String = String(EWScenarios.SCENARIO_LIST[sc_idx]["id"])
+		_assert(
+			int(sc_snap.get("truncated_count", 1)) == 0,
+			"NoTruncation: %s has 0 truncated labels (%s)" % [sc_id, str(sc_snap.get("truncated_labels", []))]
+		)
+	main.call("load_scenario", 0)
+	await process_frame
+	for sk_pair: Array in [["ARC_LANCE", Vector2i(2, 2)], ["GALE_SHIFT", Vector2i(3, 3)]]:
+		main.call("set_mode", "SKILL", String(sk_pair[0]))
+		main.call("on_tile_hovered", sk_pair[1] as Vector2i)
+		await process_frame
+		var sk_snap: Dictionary = main.call("get_agent_ui_snapshot")
+		_assert(
+			int(sk_snap.get("truncated_count", 1)) == 0,
+			"NoTruncation: DirBar for %s has 0 truncated labels (%s)" % [String(sk_pair[0]), str(sk_snap.get("truncated_labels", []))]
+		)
+	main.call("set_mode", "IDLE")
 
 	main.queue_free()
 	await process_frame

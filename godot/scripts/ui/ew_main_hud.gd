@@ -346,7 +346,7 @@ static func _build_top_capsules(main: MainController, root_vbox: VBoxContainer) 
 
 	main.scenario_opt = OptionButton.new()
 	main.scenario_opt.name = "ScenarioSelector"
-	EWTheme.configure_bounded_option(main.scenario_opt, 162.0)
+	EWTheme.configure_bounded_option(main.scenario_opt, 174.0)
 	main.scenario_opt.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 	main.scenario_opt.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	main.rebuild_scenario_dropdown()
@@ -819,10 +819,10 @@ static func _build_right_cluster(main: MainController, mid_h: HBoxContainer, mid
 	var right_v := _mk_box(main.right_panel, true, 5, "RightVBox")
 
 	right_v.add_child(EWUICraft.make_header_strip("info", "格點物質檢視", false))
-	main.lbl_tile_info = _mk_rtl(right_v, "LblTileInfo", 48.0)
+	main.lbl_tile_info = _mk_rtl(right_v, "LblTileInfo", 104.0)
 
 	right_v.add_child(EWUICraft.make_header_strip("pulse", "未來預演 (含脈搏)", false))
-	main.lbl_preview_info = _mk_rtl(right_v, "LblPreviewInfo", 48.0)
+	main.lbl_preview_info = _mk_rtl(right_v, "LblPreviewInfo", 124.0)
 
 	var log_hdr_strip := EWUICraft.make_header_strip("codex", "因果日誌", false)
 	var log_hdr_h: HBoxContainer = log_hdr_strip.get_child(0) as HBoxContainer
@@ -867,6 +867,27 @@ static func _mk_rtl(parent: Node, node_name: String, min_h: float) -> RichTextLa
 	rtl.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(rtl)
 	return rtl
+
+
+static func fit_inspector_rtl(rtl: RichTextLabel, bbcode: String, min_h: float = 44.0, max_h: float = 200.0) -> void:
+	## Auto-sizes floating inspector RichTextLabel to prevent half-clipped CJK lines while capping tall chains.
+	if rtl == null:
+		return
+	var plain := bbcode
+	var re := RegEx.new()
+	if re.compile("\\[/?[^\\]]+\\]") == OK:
+		plain = re.sub(bbcode, "", true)
+	var visual_lines := 0
+	for raw_ln in plain.split("\n"):
+		var s := raw_ln.strip_edges()
+		if s.is_empty():
+			visual_lines += 1
+			continue
+		var units := 0.0
+		for i in range(s.length()):
+			units += 1.0 if s.unicode_at(i) > 127 else 0.55
+		visual_lines += maxi(1, int(ceil(units / 16.5)))
+	rtl.custom_minimum_size.y = clampf(float(visual_lines) * 22.5 + 12.0, min_h, max_h)
 
 
 static func _build_bottom_dock(main: MainController, root_vbox: VBoxContainer) -> void:
@@ -1154,7 +1175,9 @@ static func _refresh_sub_bar(main: MainController, tut_act: String) -> void:
 				)
 			main.dir_bar.add_child(EWUICraft.make_keycap("Tab", 9))
 
-		var lbl_sd := _mk_lbl(main.dir_bar, " " + String(sk["desc"]), EWTheme.FONT_MICRO)
+		var short_sd := String(sk.get("short_desc", sk["desc"]))
+		var lbl_sd := _mk_lbl(main.dir_bar, " " + short_sd, EWTheme.FONT_MICRO)
+		lbl_sd.tooltip_text = String(sk["desc"])
 		EWTheme.configure_clipped_label(lbl_sd, true)
 		lbl_sd.add_theme_color_override("font_color", EWTheme.col("subtle"))
 	else:

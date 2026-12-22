@@ -330,7 +330,7 @@ static func _build_tut_06() -> EWState:
 	st.add_body(e_hound)
 	st.add_body(e_knight)
 
-	_add_intent(st, "e_hound", 1, EWTypes.IntentKind.CHANNEL_ARC, EWTypes.Dir.W, Vector2i(3, 1), 2, 0, 2, "隔牆蓄電 (已帶⚡雷印1！轉律導通即逆電反噬)")
+	_add_intent(st, "e_hound", 1, EWTypes.IntentKind.CHANNEL_ARC, EWTypes.Dir.W, Vector2i(3, 1), 2, 0, 2, "隔牆蓄電 (已帶雷印1！轉律導通即逆電反噬)")
 	_add_intent(st, "e_knight", 2, EWTypes.IntentKind.CHARGE, EWTypes.Dir.W, Vector2i(1, 3), 3, 2, 2, "涉水衝鋒 (沿 (2,3) 衝向維拉!)")
 	st.beat = EWTypes.Beat.PLAYER
 	return st
@@ -488,7 +488,7 @@ static func _steps_tut_03() -> Array[Dictionary]:
 		{
 			"check_id": "t3_spark_prime",
 			"instruction": "切 [1] 卡爾按 [Q] 弧槍，點擊 (2,1) 鑄鐵柱，透過導電網對水渠蓄能並打斷獵犬蓄力！",
-			"why": "單次雷印 0 直傷，但會沿 4 格金屬／積水網傳導、瞬間打斷敵方蓄力並將全網充滿 ⚡雷印 1！",
+			"why": "單次雷印 0 直傷，但會沿 4 格金屬／積水網傳導、瞬間打斷敵方蓄力並將全網充滿雷印 1！",
 			"hint_hero": "hero_kael",
 			"hint_action": "SKILL:ARC_LANCE",
 			"focus_tiles": [Vector2i(2, 1)],
@@ -499,7 +499,7 @@ static func _steps_tut_03() -> Array[Dictionary]:
 		{
 			"check_id": "t3_next_round",
 			"instruction": "敵方威脅已全數化解！按 [Space] 結束回合進入第 2 回合準備引爆過載！",
-			"why": "水面與敵體上的 ⚡雷印 1 會留存至下輪，等下一發雷擊即可觸發劇烈過載！",
+			"why": "水面與敵體上的雷印 1 會留存至下輪，等下一發雷擊即可觸發劇烈過載！",
 			"hint_hero": "hero_kael",
 			"hint_action": "END_TURN",
 			"focus_tiles": [],
@@ -575,7 +575,7 @@ static func _steps_tut_05() -> Array[Dictionary]:
 		{
 			"check_id": "t5_vitriol_chalice",
 			"instruction": "切 [2] 維拉（配戴《銹雷聖杯》）按 [W] 蝕骨酸，命中 (4,2) 鐵衛重騎士！",
-			"why": "蝕骨酸剝甲 -1、賦予易碎並疊加蝕毒(每層 Beat 3 穿甲 -1、Beat 4 攻推 -1)；《銹雷聖杯》更會在侵蝕金屬時免費注入 ⚡雷印 1 磁化！",
+			"why": "蝕骨酸剝甲 -1、賦予易碎並疊加蝕毒(每層 Beat 3 穿甲 -1、Beat 4 攻推 -1)；《銹雷聖杯》更會在侵蝕金屬時免費注入雷印 1 磁化！",
 			"hint_hero": "hero_vela",
 			"hint_action": "SKILL:VITRIOL_VIAL",
 			"focus_tiles": [Vector2i(4, 2)],
@@ -624,7 +624,7 @@ static func _steps_tut_06() -> Array[Dictionary]:
 		{
 			"check_id": "t6_empower_arc",
 			"instruction": "卡爾按 [Q] 弧槍 → 按 [Shift] 開啟「靈能增幅 (+1靈)」→ 點擊 (2,1) 導電石牆隔牆逆電反噬！",
-			"why": "序列 8 增幅弧槍可將導電傳導擴大至 6 格！蓄電獵犬本身已帶 ⚡雷印 1，隔牆導通立即引爆「逆電反噬」並賺回 +1 靈！",
+			"why": "序列 8 增幅弧槍可將導電傳導擴大至 6 格！蓄電獵犬本身已帶雷印 1，隔牆導通立即引爆「逆電反噬」並賺回 +1 靈！",
 			"hint_hero": "hero_kael",
 			"hint_action": "SKILL_EMP:ARC_LANCE",
 			"focus_tiles": [Vector2i(2, 1)],
@@ -687,7 +687,7 @@ static func evaluate_progress(
 			"step_idx": clampi(prev_step, 0, steps.size() - 1),
 			"completed": false,
 			"stuck": true,
-			"stuck_hint": "小隊陣亡了！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次，完全免費！",
+			"stuck_hint": "小隊陣亡了！按 [Z] 悔棋 或點 [重置本課] 再試一次，完全免費！",
 		}
 
 	var idx := clampi(prev_step, 0, steps.size())
@@ -797,21 +797,21 @@ static func _check_stuck(step: Dictionary, state: EWState) -> Dictionary:
 	var hint := ""
 
 	if act == "MOVE" and h.moved_this_turn:
-		hint = "💡 這位英雄本輪移動已用完！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+		hint = "※ 這位英雄本輪移動已用完！按 [Z] 悔棋 或點 [重置本課] 再試一次！"
 	elif act == "FLUX_SHIFT" and state.flux < 1:
-		hint = "💡 靈能不足以施放靈步！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+		hint = "※ 靈能不足以施放靈步！按 [Z] 悔棋 或點 [重置本課] 再試一次！"
 	elif act == "REWRITE_LAW" and (state.law_rewrite_used or state.flux < 1):
-		hint = "💡 本輪轉律或靈能已用完！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+		hint = "※ 本輪轉律或靈能已用完！按 [Z] 悔棋 或點 [重置本課] 再試一次！"
 	elif act == "OVERWATCH" and (state.overwatch_used_this_turn or state.flux < 1):
-		hint = "💡 本輪延時符或靈能已用完！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+		hint = "※ 本輪延時符或靈能已用完！按 [Z] 悔棋 或點 [重置本課] 再試一次！"
 	elif act.begins_with("SKILL_EMP:") and (h.acted_this_turn or state.flux < 1):
-		hint = "💡 行動或靈能已耗盡！按 [Z] 悔棋 回到上一步（記得先開 [Shift] 增幅）！"
+		hint = "※ 行動或靈能已耗盡！按 [Z] 悔棋 回到上一步（記得先開 [Shift] 增幅）！"
 	elif act.begins_with("SKILL:"):
 		var sid := act.substr(6)
 		var is_cat: bool = EWTypes.SKILLS.has(sid) and bool(EWTypes.SKILLS[sid]["is_catalyst"])
 		if is_cat:
 			if h.catalysts_left <= 0 or h.catalyst_used_this_turn or state.flux < 1:
-				hint = "💡 觸媒瓶次數或靈能不足！按 [Z] 悔棋 或點 [↺ 重置本課] 再試一次！"
+				hint = "※ 觸媒瓶次數或靈能不足！按 [Z] 悔棋 或點 [重置本課] 再試一次！"
 		elif h.acted_this_turn:
-			hint = "💡 這位英雄本輪行動已用完！按 [Z] 悔棋 回到上一步再試！"
+			hint = "※ 這位英雄本輪行動已用完！按 [Z] 悔棋 回到上一步再試！"
 	return {"stuck": hint != "", "hint": hint}

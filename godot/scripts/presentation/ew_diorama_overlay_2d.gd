@@ -607,7 +607,7 @@ static func _draw_cursor_tools(canvas: CanvasItem, skin: EWDioramaSkin, frame: E
 	if frame.sandbox_edit_mode and frame.sandbox_brush_label != "" and st.in_bounds(frame.hovered_tile):
 		var px := _proj_tile(skin, st, frame.hovered_tile, 0.45)
 		_draw_chamfer_badge(
-			canvas, px + Vector2(0, -24), "✎ " + frame.sandbox_brush_label,
+			canvas, px + Vector2(0, -24), "◆ " + frame.sandbox_brush_label,
 			Color(0.08, 0.20, 0.30, 0.92), Color(0.45, 0.90, 0.98), Color(0.90, 0.99, 1.0),
 			font, 10, Vector2(6.0, 2.5), {"placed": placed_rects}
 		)

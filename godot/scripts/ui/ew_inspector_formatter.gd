@@ -51,7 +51,7 @@ static func format_tile_inspector(state: EWState, coord: Vector2i) -> String:
 
 	var tips := build_tile_intuition_tips(c, b)
 	if tips != "":
-		lines.append(EWTheme.bb("gold", "▸ " + tips))
+		lines.append(EWTheme.bb("gold", "◆ " + tips))
 
 	return "\n".join(lines)
 
@@ -180,7 +180,7 @@ static func format_action_preview(state: EWState, res: Dictionary) -> String:
 			if nb.hp < ob.hp:
 				ally_warn.append("%s -%dHP" % [ob.display_name, ob.hp - nb.hp])
 	if not ally_warn.is_empty():
-		lines.insert(0, EWTheme.bb("danger", "[b]⚠ 友軍警示：%s[/b]" % "、".join(ally_warn)))
+		lines.insert(0, EWTheme.bb("danger", "[b]※ 友軍警示：%s[/b]" % "、".join(ally_warn)))
 	for it in state.intents:
 		var before := EWQueries.compute_intent_preview(state, it)
 		var after := EWQueries.compute_intent_preview(next_st, it)
@@ -200,9 +200,9 @@ static func append_pulse_peek_notes(base_bbcode: String, after_action_st: EWStat
 		var b2: EWState.BodyEntity = after_action_st.bodies[bid]
 		var is_ally := b2.faction == EWTypes.Faction.HERO or b2.is_objective
 		if not post_p.bodies.has(bid):
-			notes.append(EWTheme.bb("danger" if is_ally else "amber", ("⚠ 脈搏致死：%s" if is_ally else "🔥 脈搏收割：%s") % b2.display_name))
+			notes.append(EWTheme.bb("danger" if is_ally else "amber", ("※ 脈搏致死：%s" if is_ally else "◆ 脈搏收割：%s") % b2.display_name))
 		elif is_ally and post_p.bodies[bid].hp < b2.hp:
-			notes.append(EWTheme.bb("danger", "⚠ 脈搏灼/毒：%s -%dHP" % [b2.display_name, b2.hp - post_p.bodies[bid].hp]))
+			notes.append(EWTheme.bb("danger", "※ 脈搏灼/毒：%s -%dHP" % [b2.display_name, b2.hp - post_p.bodies[bid].hp]))
 	if notes.is_empty():
 		return base_bbcode
 	return base_bbcode + "\n" + "\n".join(notes)

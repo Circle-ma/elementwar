@@ -344,7 +344,7 @@ static func format_event(ev: Dictionary) -> String:
 			return "Flux Overcharged"
 		"RESONANCE_CHAIN":
 			var gain := int(ev.get("amount", 0))
-			return "✦ Multi-Axis Resonance (+%d Flux)!" % gain if gain > 0 else "✦ Multi-Axis Resonance!"
+			return "◆ Multi-Axis Resonance (+%d Flux)!" % gain if gain > 0 else "◆ Multi-Axis Resonance!"
 		"OVERWATCH_SET":
 			return "Overwatch Rune Placed [%s]" % verb_name(int(ev.get("verb", 0)))
 		"OVERWATCH_TRIGGER":

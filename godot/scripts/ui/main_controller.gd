@@ -351,7 +351,7 @@ func start_expedition() -> void:
 	apply_loaded_state(st)
 	app_flow.auto_save_expedition(campaign, state)
 	_sync_continue_run_btn()
-	append_log(EWTheme.bb("gold", "⚔ 開啟四關遠征戰役！小隊生命恢復＋雙刃封印物構築啟動！"))
+	append_log(EWTheme.bb("gold", "◆ 開啟四關遠征戰役！小隊生命恢復＋雙刃封印物構築啟動！"))
 
 
 func _reset_stage_chrome(new_st: EWState) -> void:
@@ -561,10 +561,10 @@ func rebuild_scenario_dropdown() -> void:
 	scenario_entries.clear()
 	scenario_opt.clear()
 	for sc in EWScenarios.get_scenario_list():
-		var raw_t: String = String(sc["title"]).split("(")[0].strip_edges().replace("戰役 ", "")
-		var tag_s: String = String(sc["tag"]).replace("遠征·", "")
+		var raw_t: String = String(sc["title"]).split("(")[0].strip_edges().replace("戰役 ", "").replace("試煉 ", "")
+		var tag_s: String = String(sc["tag"]).replace("遠征·", "").replace("湧現試煉", "試煉")
 		scenario_entries.append({"kind": "BUILTIN", "id": sc["id"], "title": sc["title"]})
-		scenario_opt.add_item("[%s] %s" % [tag_s, raw_t])
+		scenario_opt.add_item("%s·%s" % [tag_s, raw_t])
 	for cl in EWStorage.list_custom_levels():
 		scenario_entries.append({"kind": "FILE", "path": cl["path"], "title": cl["title"]})
 		scenario_opt.add_item("[自訂] %s" % cl["title"])
@@ -612,7 +612,7 @@ func on_sandbox_toggled(on: bool) -> void:
 		sandbox_panel.refresh_saved_levels()
 		board_view.sandbox_brush_label = sandbox_panel.active_brush["label"]
 		set_mode("IDLE")
-		append_log(EWTheme.bb("cyan", "✎ 進入開發者沙盒模式（左鍵繪製／右鍵擦除／即時調參）"))
+		append_log(EWTheme.bb("cyan", "· 進入開發者沙盒模式（左鍵繪製／右鍵擦除／即時調參）"))
 	else:
 		board_view.sandbox_edit_mode = false
 		append_log(EWTheme.bb("cyan", "▶ 返回標準戰術視圖"))
@@ -640,7 +640,7 @@ func on_sandbox_playtest_toggle(enter_playtest: bool) -> void:
 		board_view.sandbox_edit_mode = true
 		_set_result_visible(false)
 		set_mode("IDLE")
-		append_log(EWTheme.bb("cyan", "✎ 已還原至編輯快照"))
+		append_log(EWTheme.bb("cyan", "· 已還原至編輯快照"))
 	refresh_ui()
 
 
@@ -987,7 +987,7 @@ func update_hover_preview() -> void:
 				board_view.secondary_pulse_result = {}
 				board_view.queue_redraw()
 				lbl_preview_info.text = EWInspectorFormatter.format_end_turn_preview(et_res)
-				lbl_preview_info.custom_minimum_size.y = 118.0
+				EWMainHUD.fit_inspector_rtl(lbl_preview_info, lbl_preview_info.text, 64.0, 264.0)
 				sync_right_inspector_visibility()
 				return
 		board_view.preview_result = {}
@@ -1013,7 +1013,7 @@ func update_hover_preview() -> void:
 	if bool(res.get("valid", false)):
 		base_txt = EWInspectorFormatter.append_pulse_peek_notes(base_txt, res["state"] as EWState, pulse_peek)
 	lbl_preview_info.text = base_txt
-	lbl_preview_info.custom_minimum_size.y = 114.0
+	EWMainHUD.fit_inspector_rtl(lbl_preview_info, base_txt, 56.0, 264.0)
 	sync_right_inspector_visibility()
 
 
@@ -1266,7 +1266,10 @@ func _show_chain_banner(title: String) -> void:
 func _update_tile_inspector(coord: Vector2i) -> void:
 	lbl_tile_info.text = EWInspectorFormatter.format_tile_inspector(state, coord)
 	var valid_coord := state != null and state.in_bounds(coord)
-	lbl_tile_info.custom_minimum_size.y = 118.0 if valid_coord else 34.0
+	if valid_coord:
+		EWMainHUD.fit_inspector_rtl(lbl_tile_info, lbl_tile_info.text, 64.0, 224.0)
+	else:
+		lbl_tile_info.custom_minimum_size.y = 34.0
 	sync_right_inspector_visibility()
 
 

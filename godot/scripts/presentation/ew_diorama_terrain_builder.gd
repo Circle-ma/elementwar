@@ -795,19 +795,20 @@ func _build_surface_tile(
 
 func _build_air_cloud(root: Node3D, a: EWState.AirLayer, wpos: Vector3, wind_v: Vector2) -> void:
 	var is_smoke := a.kind == EWTypes.AirKind.SMOKE
-	var pcol := Color(0.36, 0.38, 0.46, 0.38) if is_smoke else Color(0.80, 0.92, 1.0, 0.34)
-	var acol := Color(1.0, 0.74, 0.46, 1.0) if is_smoke else Color(0.95, 0.99, 1.0, 1.0)
+	var pcol := Color(0.18, 0.20, 0.26, 0.56) if is_smoke else Color(0.80, 0.92, 1.0, 0.36)
+	var acol := Color(1.0, 0.72, 0.34, 1.0) if is_smoke else Color(0.95, 0.99, 1.0, 1.0)
 	if a.spark == 1:
 		acol = Color(1.0, 0.92, 0.38)
 	elif a.blight == 1:
 		acol = Color(0.32, 0.95, 0.46)
-	var em_s := 0.95 if (a.spark == 1 or a.blight == 1) else 0.44
+	var em_s := 0.95 if (a.spark == 1 or a.blight == 1) else (0.36 if is_smoke else 0.44)
 	var mat := element_mat("air3d_%d_%d_%d" % [a.kind, a.spark, a.blight], 5, pcol, acol, em_s, wind_v, null, null, 1)
+	var lsc := 1.14 if is_smoke else 1.0
 	for pf: Array in [
-		[Vector3(0.0, 0.96, 0.0), Vector3(0.40, 0.24, 0.38)],
-		[Vector3(-0.22, 0.88, -0.14), Vector3(0.30, 0.19, 0.28)],
-		[Vector3(0.22, 0.90, 0.14), Vector3(0.28, 0.18, 0.28)],
-		[Vector3(0.04, 1.18, -0.04), Vector3(0.26, 0.20, 0.26)],
+		[Vector3(0.0, 0.96, 0.0), Vector3(0.40, 0.24, 0.38) * lsc],
+		[Vector3(-0.22, 0.88, -0.14), Vector3(0.30, 0.19, 0.28) * lsc],
+		[Vector3(0.22, 0.90, 0.14), Vector3(0.28, 0.18, 0.28) * lsc],
+		[Vector3(0.04, 1.18, -0.04), Vector3(0.26, 0.20, 0.26) * lsc],
 	]:
 		spawn_mesh(root, get_sphere(1.0), mat, wpos + (pf[0] as Vector3), Vector3.ZERO, true, pf[1] as Vector3)
 

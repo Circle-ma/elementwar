@@ -29,7 +29,7 @@ static func apply_damage(
 	body.hp = maxi(0, body.hp - dmg)
 	ctx.emit("DAMAGE", {
 		"pos": body.pos, "body_id": body.id, "amount": dmg, "pierce": pierce, "source": source,
-		"text": "-%d%s" % [dmg, "⚡" if pierce else ""]
+		"text": "-%d%s" % [dmg, "穿" if pierce else ""]
 	})
 	# Living Ice Sculpture: taking actual damage shatters frozen encasement for +Brittle Burst!
 	if body.hp > 0 and body.frozen and shatter_frozen and not (source in ["BRITTLE_BURST", "BLIGHT_DOT", "CHALICE_CURSE"]):

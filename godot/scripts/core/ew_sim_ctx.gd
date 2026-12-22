@@ -94,11 +94,11 @@ func award_reaction_flux(tag: String, pos: Vector2i = Vector2i(-1, -1), grant_fl
 			flux_earned += 1
 			emit("RESONANCE_CHAIN", {
 				"pos": pos, "amount": 1, "axes": axes, "element": EWEvents.ELEM_ARCANE,
-				"text": "✦ 雙軸共鳴 +1靈能！"
+				"text": "◆ 雙軸共鳴 +1靈能！"
 			})
 		else:
 			flux_overcharged = true
 			emit("RESONANCE_CHAIN", {
 				"pos": pos, "amount": 0, "axes": axes, "element": EWEvents.ELEM_ARCANE,
-				"text": "✦ 雙軸共鳴！"
+				"text": "◆ 雙軸共鳴！"
 			})

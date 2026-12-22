@@ -112,7 +112,7 @@ func render(
 		if frame.sandbox_edit_mode and frame.sandbox_brush_label != "":
 			var tag_pos := hr.position + Vector2(2, -5)
 			var tw := maxf(54.0, float(frame.sandbox_brush_label.length()) * 11.5)
-			_draw_pill(canvas, font, Rect2(tag_pos - Vector2(2, 12), Vector2(tw, 15)), "✎" + frame.sandbox_brush_label, 10,
+			_draw_pill(canvas, font, Rect2(tag_pos - Vector2(2, 12), Vector2(tw, 15)), "◆ " + frame.sandbox_brush_label, 10,
 				Color(0.06, 0.12, 0.18, 0.94), Color(0.85, 0.98, 1.0), Color(0.45, 0.92, 1.0), 1.0, Vector2(2, 12))
 
 	if frame.drag_origin != Vector2i(-1, -1) and frame.drag_aimed_dir != EWTypes.Dir.NONE:
@@ -244,7 +244,7 @@ func _draw_terrain(
 				if is_high:
 					_draw_high_ground_edges(canvas, frame, font, p, r, t, minimal)
 				if t.material == EWTypes.TerrainMaterial.METAL:
-					canvas.draw_string(font, r.position + Vector2(ts - 15, 13), "⚡", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.90, 1.0, 0.85))
+					canvas.draw_string(font, r.position + Vector2(ts - 15, 13), "電", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.90, 1.0, 0.85))
 				canvas.draw_rect(r, Color(0.22, 0.25, 0.33, 0.65), false, 1.0)
 
 	if t.temp_conductive_rounds > 0:
@@ -332,7 +332,7 @@ func _draw_spawn_portals(canvas: CanvasItem, frame: EWPresentationFrame, font: F
 		var sc: String = String(edef.get("short_code", "敵"))
 		if blocked:
 			var bpos := r.position + Vector2(ts * 0.16, -2)
-			_draw_pill(canvas, font, Rect2(bpos - Vector2(2, 10), Vector2(ts * 0.68, 13)), "🛡堵門", 10, Color(0.14, 0.10, 0.03, 0.92), Color(1.0, 0.92, 0.50))
+			_draw_pill(canvas, font, Rect2(bpos - Vector2(2, 10), Vector2(ts * 0.68, 13)), "堵門", 10, Color(0.14, 0.10, 0.03, 0.92), Color(1.0, 0.92, 0.50))
 		else:
 			var tag_pos := r.position + Vector2(4, 14)
 			_draw_pill(canvas, font, Rect2(tag_pos - Vector2(2, 10), Vector2(ts - 8, 13)), "裂隙·%s" % sc, 10, Color(0.11, 0.04, 0.09, 0.88), Color(1.0, 0.68, 0.84))
@@ -413,20 +413,20 @@ func _draw_surface(
 		if s.spark == 1:
 			_draw_crackling_border(canvas, frame.anim_time, r, Color(1.0, 0.92, 0.25))
 			if not has_body:
-				canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "⚡電水", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.42))
+				canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "電水", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.42))
 		elif s.blight == 1 and not has_body:
-			canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "☣蝕水", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.70, 1.0, 0.50))
+			canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "蝕水", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.70, 1.0, 0.50))
 	elif s.substance == EWTypes.Substance.WATER and s.phase == -1:
 		var is_thin := s.ice_decay_pulses == 1 and st.ambient_temp != EWTypes.AmbientTemp.FROST
 		if s.spark == 1:
 			var glow := 0.7 + 0.3 * sin(frame.anim_time * 5.5)
 			canvas.draw_circle(r.get_center(), 11.0, Color(1.0, 0.86, 0.22, 0.52 * glow))
 			if not has_body:
-				canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "⚡封雷", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.97, 0.45))
+				canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "封雷", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.97, 0.45))
 		elif s.blight == 1:
 			canvas.draw_circle(r.get_center(), 10.0, Color(0.45, 0.96, 0.36, 0.50))
 			if not has_body:
-				canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "☣封蝕", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 1.0, 0.52))
+				canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "封蝕", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 1.0, 0.52))
 		elif not has_body:
 			canvas.draw_string(font, r.position + Vector2(4, r.size.y - 4), "薄冰" if is_thin else "冰滑", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.08, 0.22, 0.36))
 	elif s.substance == EWTypes.Substance.OIL:
@@ -742,7 +742,8 @@ func _draw_air(
 			canvas.draw_circle(c + Vector2(7, 4), 2.4, Color(1.0, 0.68, 0.20, glow))
 	var label := "炭煙" if a.kind == EWTypes.AirKind.SMOKE else ("雷霧" if a.spark == 1 else ("瘴霧" if a.blight == 1 else "水霧"))
 	var lcol := Color(1.0, 0.78, 0.42, 0.96) if a.kind == EWTypes.AirKind.SMOKE else Color(1, 1, 1, 0.92)
-	var air_pos := r.position + (Vector2(4, ts - 24) if frame.state.body_at(p) != null else Vector2(ts - 32, 18))
+	var has_sp := frame.state.find_pending_spawn_at(p) != null
+	var air_pos := r.position + (Vector2(4, ts - 24) if (frame.state.body_at(p) != null or has_sp) else Vector2(ts - 32, 18))
 	canvas.draw_string(font, air_pos, "%s%d" % [label, a.lifespan], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, lcol)
 
 
@@ -1099,7 +1100,7 @@ func _draw_live_preview(canvas: CanvasItem, frame: EWPresentationFrame, font: Fo
 		if not next_st.bodies.has(bid):
 			var pos := frame.tile_rect(old_b.pos).position + Vector2(4, -3)
 			_draw_pill(
-				canvas, font, Rect2(pos - Vector2(2, 12), Vector2(ts - 4, 15)), "☠ 擊殺!", 11,
+				canvas, font, Rect2(pos - Vector2(2, 12), Vector2(ts - 4, 15)), "× 擊殺!", 11,
 				Color(0.76, 0.10, 0.16, 0.95), Color(1.0, 0.96, 0.72), Color.TRANSPARENT, 0.0, Vector2(2, 12)
 			)
 		else:
@@ -1129,10 +1130,10 @@ func _draw_live_preview(canvas: CanvasItem, frame: EWPresentationFrame, font: Fo
 			var is_ally := b2.faction == EWTypes.Faction.HERO or b2.is_objective
 			if not post_p.bodies.has(bid):
 				var bg := Color(0.75, 0.14, 0.14, 0.90) if is_ally else Color(0.45, 0.22, 0.04, 0.90)
-				_draw_pill(canvas, font, Rect2(pp - Vector2(2, 10), Vector2(56, 12)), "⚠脈搏亡" if is_ally else "🔥脈搏斬", 9, bg, Color(1.0, 0.92, 0.62))
+				_draw_pill(canvas, font, Rect2(pp - Vector2(2, 10), Vector2(56, 12)), "※脈搏亡" if is_ally else "◆脈搏斬", 9, bg, Color(1.0, 0.92, 0.62))
 			elif is_ally and (post_p.bodies[bid] as EWState.BodyEntity).hp < b2.hp:
 				var diff: int = b2.hp - (post_p.bodies[bid] as EWState.BodyEntity).hp
-				_draw_pill(canvas, font, Rect2(pp - Vector2(2, 10), Vector2(52, 12)), "⚠脈搏-%d" % diff, 9, Color(0.55, 0.12, 0.12, 0.90), Color(1.0, 0.78, 0.76))
+				_draw_pill(canvas, font, Rect2(pp - Vector2(2, 10), Vector2(52, 12)), "※脈搏-%d" % diff, 9, Color(0.55, 0.12, 0.12, 0.90), Color(1.0, 0.78, 0.76))
 
 
 func _draw_tutorial_guides(canvas: CanvasItem, frame: EWPresentationFrame, font: Font) -> void:
@@ -1158,7 +1159,7 @@ func _draw_tutorial_guides(canvas: CanvasItem, frame: EWPresentationFrame, font:
 		var first_p := frame.tutorial_focus_tiles[0]
 		if st.in_bounds(first_p):
 			var r0 := frame.tile_rect(first_p)
-			var txt := "✦ " + frame.tutorial_focus_label
+			var txt := "◆ " + frame.tutorial_focus_label
 			var t_sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 			var pill_w := maxf(84.0, t_sz.x + 16.0)
 			var pill_h := 22.0

@@ -48,8 +48,8 @@ const TERRAIN_BRUSHES: Array[Dictionary] = [
 
 const MATTER_BRUSHES: Array[Dictionary] = [
 	{"cat": "SURFACE", "id": "WATER", "label": "積水"},
-	{"cat": "SURFACE", "id": "WATER_SPK", "label": "電水⚡"},
-	{"cat": "SURFACE", "id": "WATER_BLT", "label": "毒水☣"},
+	{"cat": "SURFACE", "id": "WATER_SPK", "label": "電水"},
+	{"cat": "SURFACE", "id": "WATER_BLT", "label": "毒水"},
 	{"cat": "SURFACE", "id": "ICE", "label": "冰面"},
 	{"cat": "SURFACE", "id": "ICE_SPK", "label": "封雷冰"},
 	{"cat": "SURFACE", "id": "OIL", "label": "油面"},
@@ -131,7 +131,7 @@ func _build_ui() -> void:
 	hdr.add_theme_constant_override("separation", 6)
 	root.add_child(hdr)
 
-	lbl_mode_banner = EWTheme.make_label("✎ 沙盒編輯中", EWTheme.FONT_BODY, "cyan", "", false, true)
+	lbl_mode_banner = EWTheme.make_label("· 沙盒編輯中", EWTheme.FONT_BODY, "cyan", "", false, true)
 	hdr.add_child(lbl_mode_banner)
 	btn_playtest = EWTheme.make_button("▶ 進入實戰測試", func() -> void: toggle_playtest_requested.emit(is_editing), "", "gold")
 	hdr.add_child(btn_playtest)
@@ -262,7 +262,7 @@ func _build_brush_tab() -> ScrollContainer:
 		if state == null:
 			return
 		state.intents = EWSim.prepare_playtest_state(state, true).intents
-		request_log.emit(EWTheme.bb("cyan", "✎ 已依目前佈局重算 AI 預告"))
+		request_log.emit(EWTheme.bb("cyan", "· 已依目前佈局重算 AI 預告"))
 		state_modified.emit()
 	, "", "", &"", 0, true))
 	util_h.add_child(EWTheme.make_button("清空棋盤 8×8", _on_clear_board, "", "", &"", 0, true))
@@ -300,7 +300,7 @@ func _build_tuning_tab() -> ScrollContainer:
 		state.config = EWConfig.new()
 		state.flux = mini(state.flux, state.config.max_flux)
 		sync_from_state(state, is_editing)
-		request_log.emit(EWTheme.bb("gold", "✎ 參數已還原預設值"))
+		request_log.emit(EWTheme.bb("gold", "· 參數已還原預設值"))
 		state_modified.emit()
 	))
 
@@ -383,7 +383,7 @@ func _build_io_bench_tab() -> ScrollContainer:
 	, "", "", &"", 0, true))
 
 	v.add_child(HSeparator.new())
-	v.add_child(EWTheme.make_button("🤖 一鍵 AI 試跑評測 (直打流 vs 系統流)", run_ai_bench, "", "gold"))
+	v.add_child(EWTheme.make_button("一鍵 AI 試跑評測 (直打流 vs 系統流)", run_ai_bench, "", "gold"))
 
 	lbl_bench_out = RichTextLabel.new()
 	lbl_bench_out.bbcode_enabled = true
@@ -435,9 +435,9 @@ func sync_from_state(st: EWState, editing: bool) -> void:
 	is_editing = editing
 	_syncing_ui = true
 
-	lbl_mode_banner.text = "✎ 沙盒編輯中" if is_editing else "▶ 實戰試玩中 (可即時調參)"
+	lbl_mode_banner.text = "· 沙盒編輯中" if is_editing else "▶ 實戰試玩中 (可即時調參)"
 	EWTheme.bind_color(lbl_mode_banner, "cyan" if is_editing else "success")
-	btn_playtest.text = "▶ 進入實戰測試" if is_editing else "✎ 返回沙盒編輯"
+	btn_playtest.text = "▶ 進入實戰測試" if is_editing else "· 返回沙盒編輯"
 
 	if state != null:
 		_select_opt_id(opt_wind, state.wind + 10)
@@ -688,6 +688,6 @@ func run_ai_bench() -> void:
 	if not s["chains"].is_empty():
 		lines.append("  湧現招式: %s" % EWTheme.bb("gold", ", ".join(s["chains"].slice(0, 6))))
 	lbl_bench_out.text = "\n".join(lines)
-	request_log.emit(EWTheme.bb("gold", "🤖 AI 評測：系統流 %s (%d輪)，主軸 %s %.1f%%" % [
+	request_log.emit(EWTheme.bb("gold", "◆ AI 評測：系統流 %s (%d輪)，主軸 %s %.1f%%" % [
 		s["status"], s["rounds"], String(cmp["dominant_family"]), float(cmp["dominant_pct"])
 	]))

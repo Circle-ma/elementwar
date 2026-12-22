@@ -55,7 +55,7 @@ Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
   play          Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
-  quick         Fast AI dev gate (24-check static audit + lint + boot + smoke)
+  quick         Fast AI dev gate (25-check static audit + lint + boot + smoke)
   check         Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
   audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
   smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)

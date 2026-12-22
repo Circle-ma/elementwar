@@ -22,7 +22,7 @@
 ## 3. Mandatory Verification Gate, Auto-Push & GitHub Releases
 Before reporting any gameplay, UI, or level-tooling change as done, run:
 ```bash
-./tools/ew_dev.sh quick   # fast loop: 24-check static audit + gdlint + headless boot + schema/level smoke
+./tools/ew_dev.sh quick   # fast loop: 25-check static audit + gdlint + headless boot + schema/level smoke
 ./tools/ew_dev.sh check   # full 6-stage gate: audit + gdlint + boot + ui-test + 4-tier 18-invariant fuzz + bench
 ```
 - After `./tools/ew_dev.sh check` passes, automatically commit all changes and `git push origin main` to GitHub.

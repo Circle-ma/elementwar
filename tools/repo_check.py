@@ -40,7 +40,7 @@ CORE_DAG: list[tuple[str, str, int]] = [
 
 CLASS_NAME_RE = re.compile(r"^class_name\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.MULTILINE)
 PRESENTATION_ALLOWED_CORE = {"EWTypes", "EWConfig", "EWEvents", "EWState"}
-TOTAL_STATIC_CHECKS = 24
+TOTAL_STATIC_CHECKS = 25
 
 
 def discover_mcp_tool_names() -> list[str]:
@@ -773,6 +773,22 @@ def check_agent_parity() -> list[str]:
     return errors
 
 
+MISSING_GLYPH_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u26FF\u2700-\u2712\u2714-\u27BF\u21BA\u25B8]")
+
+
+def check_no_raw_emoji() -> list[str]:
+    """Ensure zero raw OS emojis or pictographs missing from bundled Noto Sans/Serif TC static fonts."""
+    errors: list[str] = []
+    for gd in sorted((GODOT_DIR / "scripts").rglob("*.gd")):
+        for lineno, line in enumerate(gd.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("#", 1)[0]
+            hits = sorted(set(MISSING_GLYPH_RE.findall(code)))
+            if hits:
+                shown = "".join(hits)
+                errors.append(f"NoRawEmoji: {gd.relative_to(ROOT)}:{lineno} contains missing-glyph/OS-emoji char(s): {shown}")
+    return errors
+
+
 def check_doc_sync() -> list[str]:
     """Verify live counts & key architecture markers across docs/rules/runner match repository reality."""
     errors: list[str] = []
@@ -839,6 +855,7 @@ def main() -> int:
         "shader_hygiene": check_shader_hygiene(),
         "test_integrity": check_test_integrity(),
         "agent_parity": check_agent_parity(),
+        "no_raw_emoji": check_no_raw_emoji(),
         "doc_sync": check_doc_sync(),
     }
     assert len(checks) == TOTAL_STATIC_CHECKS, f"TOTAL_STATIC_CHECKS mismatch: {TOTAL_STATIC_CHECKS} != {len(checks)}"

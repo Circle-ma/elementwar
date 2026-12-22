@@ -354,7 +354,7 @@ func play_timeline(
 				_spawn_network_bolts(ev, tile_center_fn, Color(1.0, 0.94, 0.32), 3.5, 0.48, cascade_delay)
 				if state.in_bounds(org):
 					_spawn_impact(org, tile_center_fn.call(org), tile_size * 1.45, 0.42, Color(1.0, 0.94, 0.34),
-						"⚡ " + _ev_label(ev, "過載震爆!", text_formatter), cascade_delay, tile_slots, [14, 130.0, 10.0])
+						"◆ " + _ev_label(ev, "過載震爆!", text_formatter), cascade_delay, tile_slots, [14, 130.0, 10.0])
 				trigger_shake(8.5, 0.25, Vector2.ZERO, cascade_delay)
 				if cascade_delay <= 0.01:
 					hitstop_timer = maxf(hitstop_timer, 0.044)
@@ -366,7 +366,7 @@ func play_timeline(
 						add_ring(tpx, Color(1.0, 0.48, 0.14), tile_size * 1.22, 0.44, cascade_delay)
 						spawn_burst(tpx, Color(1.0, 0.56, 0.16), 7, 118.0, cascade_delay, -18.0)
 				if state.in_bounds(org):
-					add_floater(org, tile_center_fn.call(org), "💥 " + _ev_label(ev, "炭煙閃爆!", text_formatter), Color(1.0, 0.66, 0.24), cascade_delay, tile_slots)
+					add_floater(org, tile_center_fn.call(org), "※ " + _ev_label(ev, "炭煙閃爆!", text_formatter), Color(1.0, 0.66, 0.24), cascade_delay, tile_slots)
 				trigger_shake(9.5, 0.28, Vector2.ZERO, cascade_delay)
 				if cascade_delay <= 0.01:
 					hitstop_timer = maxf(hitstop_timer, 0.048)
@@ -394,7 +394,7 @@ func play_timeline(
 				var rp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(rp):
 					_spawn_impact(rp, tile_center_fn.call(rp), tile_size * 1.35, 0.50, Color(1.0, 0.90, 0.40),
-						_ev_label(ev, "✦ 雙軸共鳴！", text_formatter), cascade_delay, tile_slots, [12, 95.0, -25.0])
+						_ev_label(ev, "◆ 雙軸共鳴！", text_formatter), cascade_delay, tile_slots, [12, 95.0, -25.0])
 			"OVERWATCH_TRIGGER":
 				var op: Vector2i = ev.get("pos", Vector2i.ZERO)
 				_spawn_impact(op, tile_center_fn.call(op), tile_size * 1.12, 0.40, Color(1.0, 0.90, 0.40),

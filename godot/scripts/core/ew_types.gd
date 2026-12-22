@@ -583,6 +583,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": false,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：衝擊力 1 → 2（可推動重型目標）",
+		"short_desc": "推1格 · 撞牆/台階/碎冰2格射晶",
 		"desc": "空推0傷；撞牆/台階/墜落皆觸發撞傷；擊碎冰面射2格碎晶；推移水窪1格(不複製)",
 	},
 	"ARC_LANCE": {
@@ -602,6 +603,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": false,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：導電傳導 +2 格（6格）且穿透第2格（不自爆新充能網）",
+		"short_desc": "4格蓄雷/過載 · 可引爆炭煙",
 		"desc": "0直傷蓄能4格網(斷蓄力+磁化)；已帶電網(含蓄電獵犬)過載爆心暈眩+外圍震飛1格；亦可引爆炭煙！",
 	},
 	"RAIL_IMPULSE": {
@@ -621,6 +623,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": true,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：近戰衝擊力+1 或 磁引距離+1",
+		"short_desc": "同軸推拉磁體 · 近戰充雷擊退",
 		"desc": "對4格內同軸磁化金屬隔空推/拉3格(無視重型)；近戰1格對未磁化目標充雷＋力2猛擊",
 	},
 	"IRON_SPIKE": {
@@ -642,6 +645,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": false,
 		"can_empower": false,
 		"empower_desc": "速投準備技（不佔主行動、耗 1 靈能、每英雄每輪限 1 次）",
+		"short_desc": "免動釘入鐵楔 · 導電/擋槍/堵門",
 		"desc": "耗 1 靈能免主行動釘入錨定金屬鐵楔(1 HP)，橋接電路、擋狙擊線、封堵裂隙(無靈能返還)或作磁錨",
 	},
 	"RIME_SNAP": {
@@ -664,6 +668,7 @@ const SKILLS: Dictionary = {
 		"needs_dir_empowered": true,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：依拖曳方向展開為3格橫/縱冰霜線",
+		"short_desc": "結冰/凝脂 · 凍潮濕或站冰為冰雕",
 		"desc": "凍水成冰、乾地凝薄冰(1脈衝滑道!)、降雷毒雨、凍潮濕/站冰為活體冰雕、凝覆油定身、留霜寒(-2移)",
 	},
 	"VITRIOL_VIAL": {
@@ -684,6 +689,7 @@ const SKILLS: Dictionary = {
 		"needs_dir_empowered": true,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：依拖曳方向額外濺射相鄰第 2 格",
+		"short_desc": "剝甲易碎 · 疊1-2層蝕毒虛弱",
 		"desc": "剝甲-1＋易碎＋疊加蝕毒(1~2層：每層 Beat 3 扣 1 穿甲、Beat 4 攻推各 -1；疊滿 2 層回饋+1靈能)",
 	},
 	"WATER_FLASK": {
@@ -706,6 +712,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": true,
 		"can_empower": false,
 		"empower_desc": "速投準備技（不佔主行動、耗 1 靈能、每英雄每輪限 1 次）",
+		"short_desc": "免動潑2格積水 · 潮濕導電滅火",
 		"desc": "耗 1 靈能免主行動潑出 2 格積水(潮濕/導電/滅火轉霧/洗蝕)，當回合立刻可接主技能連招！",
 	},
 	"CINDER_SURGE": {
@@ -728,6 +735,7 @@ const SKILLS: Dictionary = {
 		"needs_dir_empowered": true,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：依拖曳方向同時加熱相鄰第 2 格",
+		"short_desc": "點火/蒸霧 · 引爆覆油與炭煙",
 		"desc": "點燃油/木、引爆覆油(2穿甲)、引爆炭煙閃爆(4格2穿甲+爆心易碎+力2震飛)、煮潮濕瞬成水霧、破冰解封",
 	},
 	"GALE_SHIFT": {
@@ -747,6 +755,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": true,
 		"can_empower": true,
 		"empower_desc": "+1 Flux：範圍擴大為十字5格並將輕型/覆油目標吹動2格",
+		"short_desc": "吹雲2格/推輕型 · 改寫風向",
 		"desc": "依選定方向吹動雲霧2格、推輕型/覆油單位1格、順風助燃烈焰，並改寫全場戰場風向",
 	},
 	"OIL_CASK": {
@@ -769,6 +778,7 @@ const SKILLS: Dictionary = {
 		"needs_dir": true,
 		"can_empower": false,
 		"empower_desc": "速投準備技（不佔主行動、耗 1 靈能、每英雄每輪限 1 次）",
+		"short_desc": "免動潑2格油面 · 覆油滑行引燃",
 		"desc": "耗 1 靈能免主行動潑出 2 格油面並沾染覆油(遇火爆燃/遇霜定身/被推無視重型滑+1格)，當回合即接連招！",
 	},
 }
