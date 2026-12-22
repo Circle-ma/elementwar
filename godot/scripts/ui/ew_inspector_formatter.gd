@@ -51,7 +51,7 @@ static func format_tile_inspector(state: EWState, coord: Vector2i) -> String:
 
 	var tips := build_tile_intuition_tips(c, b)
 	if tips != "":
-		lines.append(EWTheme.bb("gold", "💡 " + tips))
+		lines.append(EWTheme.bb("gold", "▸ " + tips))
 
 	return "\n".join(lines)
 
@@ -250,28 +250,47 @@ static func format_intent_row(state: EWState, it: EWState.EnemyIntent) -> Dictio
 		var eff_dmg: int = int(prev.get("eff_damage", it.damage))
 		var weak_tag := " [蝕-%d]" % wp if wp > 0 else ""
 		var dir_arrow := String(EWTypes.DIR_ARROWS.get(it.dir, "")) if it.dir != EWTypes.Dir.NONE else ""
-		var threat := ("⚔%d%s" % [eff_dmg, dir_arrow]) if eff_dmg > 0 else ("✦技%s" % dir_arrow)
+		var icon_name := "sword"
+		var threat := ("%d%s" % [eff_dmg, dir_arrow]) if eff_dmg > 0 else ("技%s" % dir_arrow)
 		if it.kind == EWTypes.IntentKind.CHANNEL_ARC:
-			threat = "⚡%d 導電" % eff_dmg
+			icon_name = "spark"
+			threat = "%d 導電" % eff_dmg
 		elif it.kind == EWTypes.IntentKind.RANGED_SNIPE:
-			threat = "🎯%d %s" % [eff_dmg, dir_arrow]
+			icon_name = "target"
+			threat = "%d%s" % [eff_dmg, dir_arrow]
 		elif it.kind == EWTypes.IntentKind.CHARGE:
-			threat = "🛡%d %s" % [eff_dmg, dir_arrow]
+			icon_name = "shield"
+			threat = "%d%s" % [eff_dmg, dir_arrow]
 		elif it.kind == EWTypes.IntentKind.BOSS_MAGNET_SLAM:
-			threat = "🧲%d 磁震" % eff_dmg
+			icon_name = "magnet"
+			threat = "%d 磁震" % eff_dmg
 		elif it.kind == EWTypes.IntentKind.BOSS_VENT_ERUPTION:
-			threat = "🔥%d 噴發" % eff_dmg
+			icon_name = "flame"
+			threat = "%d 噴發" % eff_dmg
 		elif it.kind == EWTypes.IntentKind.WIND_SHIFT:
-			threat = "🌪 換風%s" % dir_arrow
+			icon_name = "wind"
+			threat = "換風%s" % dir_arrow
 		elif it.kind == EWTypes.IntentKind.BUILD_WALL:
-			threat = "🧱 築柵"
+			icon_name = "wall"
+			threat = "築柵"
+		var weak_sfx := "(-%d)" % wp if wp > 0 else ""
 		return {
-			"text": "#%d %s · %s%s" % [it.order, short_name, threat, "(-%d)" % wp if wp > 0 else ""],
+			"order": it.order,
+			"short_name": short_name,
+			"icon_name": icon_name,
+			"threat_short": threat + weak_sfx,
+			"canceled": false,
+			"text": "#%d %s · %s%s" % [it.order, short_name, threat, weak_sfx],
 			"tooltip": "#%d %s：%s%s" % [it.order, ename, it.desc, weak_tag],
 			"color": EWTheme.col("danger"),
 		}
 	return {
-		"text": "#%d %s · ✓ 破招" % [it.order, short_name],
+		"order": it.order,
+		"short_name": short_name,
+		"icon_name": "check",
+		"threat_short": "破招",
+		"canceled": true,
+		"text": "#%d %s · 破招" % [it.order, short_name],
 		"tooltip": "#%d %s：✓ %s" % [it.order, ename, String(prev["reason"])],
 		"color": EWTheme.col("success"),
 	}

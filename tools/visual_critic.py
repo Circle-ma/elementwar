@@ -222,8 +222,8 @@ def audit_assets(repo_root: Path) -> dict[str, Any]:
     glbs_arid = sorted(str(p.name) for p in (repo_root / "godot/assets/models/arid").glob("*.glb"))
     total_glbs = len(glbs_frost) + len(glbs_temp) + len(glbs_arid)
     oggs = sorted(str(p.name) for p in (repo_root / "godot/assets/audio").glob("*.ogg"))
-    cinzel_ok = (repo_root / "godot/assets/fonts/Cinzel.ttf").exists()
-    noto_ok = (repo_root / "godot/assets/fonts/NotoSerifTC_subset.ttf").exists()
+    cinzel_ok = (repo_root / "godot/assets/fonts/Cinzel_Bold.ttf").exists() and (repo_root / "godot/assets/fonts/Cinzel_SemiBold.ttf").exists()
+    noto_ok = (repo_root / "godot/assets/fonts/NotoSerifTC_SemiBold.ttf").exists() and (repo_root / "godot/assets/fonts/NotoSansTC_Medium.ttf").exists() and (repo_root / "godot/assets/fonts/NotoSansTC_Bold.ttf").exists()
     over_2mb = [
         f"{p.relative_to(repo_root)}({p.stat().st_size // 1024}KB)"
         for p in (repo_root / "godot/assets/papercraft").rglob("*.png")

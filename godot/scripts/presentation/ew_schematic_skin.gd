@@ -46,11 +46,11 @@ func render(
 
 	var coord_col := pack.color("coord_label")
 	for x in range(st.width):
-		var tx := frame.board_origin.x + (float(x) + 0.5) * ts - 3.5
-		canvas.draw_string(font, Vector2(tx, frame.board_origin.y - 10), str(x), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, coord_col)
+		var tx := frame.board_origin.x + (float(x) + 0.5) * ts - 4.0
+		canvas.draw_string(font, Vector2(tx, frame.board_origin.y - 10), str(x), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, coord_col)
 	for y in range(st.height):
 		var ty := frame.board_origin.y + (float(y) + 0.5) * ts + 4
-		canvas.draw_string(font, Vector2(frame.board_origin.x - 16, ty), str(y), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, coord_col)
+		canvas.draw_string(font, Vector2(frame.board_origin.x - 18, ty), str(y), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, coord_col)
 
 	# Pass 1: Terrain, Surfaces, Spawn Portals & Overwatch Runes
 	for y in range(st.height):

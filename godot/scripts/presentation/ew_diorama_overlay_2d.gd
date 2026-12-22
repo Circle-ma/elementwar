@@ -155,12 +155,14 @@ static func _resolve_non_overlapping_rect(
 
 static func _draw_chamfer_badge(
 	canvas: CanvasItem, center: Vector2, text: String, bg: Color, border: Color,
-	txt_col: Color, font: Font, fsz: int = 10, pad: Vector2 = Vector2(6.0, 2.5),
+	txt_col: Color, font: Font, fsz: int = 11, pad: Vector2 = Vector2(7.0, 3.0),
 	layout: Dictionary = {}
 ) -> void:
 	var t_sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
 	var w := t_sz.x + pad.x * 2.0
-	var h := float(fsz) + pad.y * 2.0 + 1.0
+	var ascent := font.get_ascent(fsz)
+	var descent := font.get_descent(fsz)
+	var h := maxf(float(fsz), ascent + descent) + pad.y * 2.0
 	var r := Rect2(center - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
 	if layout.has("placed"):
 		var pr: Array[Rect2] = layout["placed"]
@@ -169,25 +171,26 @@ static func _draw_chamfer_badge(
 	if layout.has("track"):
 		var tr: Array[Rect2] = layout["track"]
 		tr.append(r)
-	var cut := minf(4.0, h * 0.28)
+	var cut := minf(4.2, h * 0.28)
 
-	# Soft grounded drop shadow
-	var sh_poly := _chamfer_poly(Rect2(r.position + Vector2(0.0, 1.8), r.size), cut)
-	canvas.draw_colored_polygon(sh_poly, Color(0.12, 0.16, 0.24, bg.a * 0.26))
+	# Grounded drop shadow for crisp depth over snow, limestone & sandstone
+	var sh_poly := _chamfer_poly(Rect2(r.position + Vector2(0.0, 2.0), r.size), cut)
+	canvas.draw_colored_polygon(sh_poly, Color(0.04, 0.06, 0.12, bg.a * 0.42))
 
-	# Chamfered enamel body + fine champagne-gold filigree border
+	# Chamfered enamel body + crisp champagne-gold filigree border
 	var poly := _chamfer_poly(r, cut)
 	canvas.draw_colored_polygon(poly, bg)
 	var closed := PackedVector2Array(poly)
 	closed.append(poly[0])
-	canvas.draw_polyline(closed, border, 1.25, true)
+	canvas.draw_polyline(closed, border, 1.4, true)
 
-	var baseline_y := r.position.y + pad.y + float(fsz) - 1.0
+	# True typographic vertical centering using font ascent/descent
+	var baseline_y := r.position.y + (r.size.y + ascent - descent) * 0.5
 	var is_light_bg := (bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11) > 0.55
 	if is_light_bg:
 		canvas.draw_string(font, Vector2(r.position.x + pad.x, baseline_y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, txt_col)
 	else:
-		_draw_outlined_text(canvas, font, Vector2(r.position.x + pad.x, baseline_y), text, fsz, txt_col, Color(0.05, 0.06, 0.09, 0.78), 2)
+		_draw_outlined_text(canvas, font, Vector2(r.position.x + pad.x, baseline_y), text, fsz, txt_col, Color(0.03, 0.04, 0.08, 0.75), 2)
 
 
 static func _draw_curved_arc(
@@ -250,8 +253,8 @@ static func _draw_tile_markers(
 		var sc := _proj_tile(skin, st, p, 0.08) + Vector2(0.0, 12.0)
 		_draw_chamfer_badge(
 			canvas, sc, "符·%s%d" % [verb_s, int(trap.get("ttl", 1))],
-			Color(0.97, 0.94, 0.87, 0.92), Color(0.78, 0.59, 0.22), Color(0.18, 0.14, 0.08),
-			font, 9, Vector2(5.0, 2.0), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
+			Color(0.15, 0.12, 0.28, 0.94), Color(0.92, 0.76, 0.36, 0.96), Color(1.0, 0.93, 0.68),
+			font, 11, Vector2(6.0, 2.5), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
 		)
 
 	for sp: EWState.SpawnTelegraph in st.pending_spawns:
@@ -262,9 +265,9 @@ static func _draw_tile_markers(
 		var edef: Dictionary = EWTypes.ENEMIES.get(sp.archetype, {})
 		var code := String(edef.get("short_code", "援"))
 		_draw_chamfer_badge(
-			canvas, sc, "◈%s·%d" % [code, sp.rounds_until],
-			Color(0.97, 0.94, 0.88, 0.92), Color(0.84, 0.34, 0.42, 0.94), Color(0.56, 0.10, 0.20),
-			font, 9, Vector2(5.0, 2.0), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
+			canvas, sc, "援·%s %d" % [code, sp.rounds_until],
+			Color(0.38, 0.08, 0.18, 0.94), Color(0.96, 0.50, 0.58, 0.96), Color(1.0, 0.92, 0.90),
+			font, 10, Vector2(6.0, 2.2), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
 		)
 
 
@@ -348,13 +351,13 @@ static func _draw_unit_plates(
 		var head_h := 1.92 if b.archetype == "BOSS_FURNACE" else (0.82 if b.faction == EWTypes.Faction.PROP else 1.24)
 		var head_px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(b.pos, stand_y + head_h))
 
-		# Ultra-compact warm-ivory champagne-gold HP bar (24–36px wide, 3.5px tall)
+		# Crisp beveled Prussian-slate HP bar with antique champagne-gold trim
 		var is_boss := b.archetype == "BOSS_FURNACE"
 		var is_sel := b.id == frame.selected_hero_id
-		var bar_w := 48.0 if is_boss else clampf(float(b.max_hp) * 3.4 + 6.0, 24.0, 36.0)
-		var bar_h := 4.5 if is_boss else 3.5
+		var bar_w := 54.0 if is_boss else clampf(float(b.max_hp) * 3.8 + 8.0, 28.0, 42.0)
+		var bar_h := 5.5 if is_boss else 4.5
 		var plate_y := base_px.y + 4.0
-		var housing := Rect2(Vector2(base_px.x - (bar_w + 4.0) * 0.5 - (4.0 if b.armor > 0 else 1.0), plate_y - 2.0), Vector2(bar_w + 4.0, bar_h + 4.0))
+		var housing := Rect2(Vector2(base_px.x - (bar_w + 4.0) * 0.5 - (5.0 if b.armor > 0 else 1.0), plate_y - 2.0), Vector2(bar_w + 4.0, bar_h + 4.0))
 
 		# If footplate overlaps ANY other unit's full-body silhouette, relocate cleanly above OWN crown!
 		var overlaps_other := false
@@ -371,12 +374,12 @@ static func _draw_unit_plates(
 			placed_rects.append(housing)
 		var bar_pos := housing.position + Vector2(2.0, 2.0)
 
-		canvas.draw_rect(Rect2(housing.position + Vector2(0.0, 1.2), housing.size), Color(0.14, 0.22, 0.36, 0.22), true)
-		canvas.draw_rect(housing, Color(0.97, 0.95, 0.90, 0.86), true)
-		var rim_col := Color(0.84, 0.62, 0.16, 0.96) if is_sel else (
-			Color(0.22, 0.62, 0.82, 0.90) if b.is_objective else Color(0.76, 0.62, 0.34, 0.84)
+		canvas.draw_rect(Rect2(housing.position + Vector2(0.0, 1.5), housing.size), Color(0.04, 0.06, 0.12, 0.42), true)
+		canvas.draw_rect(housing, Color(0.08, 0.11, 0.17, 0.92), true)
+		var rim_col := Color(0.98, 0.82, 0.34, 0.98) if is_sel else (
+			Color(0.32, 0.78, 0.96, 0.94) if b.is_objective else Color(0.86, 0.69, 0.36, 0.90)
 		)
-		canvas.draw_rect(housing, rim_col, false, 1.35 if is_sel else 1.1)
+		canvas.draw_rect(housing, rim_col, false, 1.5 if is_sel else 1.15)
 
 		var hp_col := Color(0.18, 0.66, 0.40) if b.faction == EWTypes.Faction.HERO else (
 			Color(0.14, 0.62, 0.84) if b.is_objective else (
@@ -427,24 +430,32 @@ static func _draw_unit_plates(
 			])
 			canvas.draw_colored_polygon(dia, Color(0.88, 0.66, 0.18, 0.96))
 
-		# Right inline crisp dark-slate HP number with soft warm-ivory halo
-		var num_x := housing.end.x + 3.0
-		var num_y := bar_pos.y + bar_h + 1.5
-		_draw_outlined_text(canvas, font, Vector2(num_x, num_y), "%d" % b.hp, 10, Color(0.11, 0.16, 0.24), Color(0.98, 0.96, 0.92, 0.92), 2)
+		# Right inline high-contrast bold HP numeral with pill backing (readable on ALL 3 biomes!)
+		var hp_str := "%d" % b.hp
+		var hp_fsz := 11
+		var hp_sz := font.get_string_size(hp_str, HORIZONTAL_ALIGNMENT_LEFT, -1, hp_fsz)
+		var num_pill := Rect2(Vector2(housing.end.x + 2.0, housing.position.y - 2.0), Vector2(hp_sz.x + 6.0, housing.size.y + 4.0))
+		canvas.draw_rect(num_pill, Color(0.08, 0.11, 0.18, 0.90), true)
+		canvas.draw_rect(num_pill, rim_col, false, 1.0)
+		var num_base_y := num_pill.position.y + (num_pill.size.y + font.get_ascent(hp_fsz) - font.get_descent(hp_fsz)) * 0.5
+		canvas.draw_string(font, Vector2(num_pill.position.x + 3.0, num_base_y), hp_str, HORIZONTAL_ALIGNMENT_LEFT, -1, hp_fsz, Color(0.99, 0.96, 0.90))
 		if b.armor > 0:
-			var hp_w := font.get_string_size("%d" % b.hp, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-			var sh_c := Vector2(num_x + hp_w + 8.0, bar_pos.y + bar_h * 0.5)
-			var sr := 5.4
+			var ar_str := "%d" % b.armor
+			var ar_fsz := 10
+			var sh_c := Vector2(num_pill.end.x + 7.5, housing.position.y + housing.size.y * 0.5)
+			var sr := 6.6
 			var hex_p := PackedVector2Array([
-				sh_c + Vector2(0.0, -sr), sh_c + Vector2(sr * 0.85, -sr * 0.45),
-				sh_c + Vector2(sr * 0.85, sr * 0.45), sh_c + Vector2(0.0, sr),
-				sh_c + Vector2(-sr * 0.85, sr * 0.45), sh_c + Vector2(-sr * 0.85, -sr * 0.45),
+				sh_c + Vector2(0.0, -sr), sh_c + Vector2(sr * 0.88, -sr * 0.46),
+				sh_c + Vector2(sr * 0.88, sr * 0.46), sh_c + Vector2(0.0, sr),
+				sh_c + Vector2(-sr * 0.88, sr * 0.46), sh_c + Vector2(-sr * 0.88, -sr * 0.46),
 			])
-			canvas.draw_colored_polygon(hex_p, Color(0.16, 0.40, 0.64, 0.92))
+			canvas.draw_colored_polygon(hex_p, Color(0.11, 0.36, 0.62, 0.96))
 			var hex_b := PackedVector2Array(hex_p)
 			hex_b.append(hex_p[0])
-			canvas.draw_polyline(hex_b, Color(0.88, 0.95, 1.0, 0.92), 1.0, true)
-			_draw_outlined_text(canvas, font, sh_c + Vector2(-2.6, 3.0), "%d" % b.armor, 9, Color.WHITE, Color(0.08, 0.16, 0.28, 0.88), 2)
+			canvas.draw_polyline(hex_b, Color(0.84, 0.94, 1.0, 0.96), 1.15, true)
+			var ar_sz := font.get_string_size(ar_str, HORIZONTAL_ALIGNMENT_LEFT, -1, ar_fsz)
+			var ar_y := sh_c.y + (font.get_ascent(ar_fsz) - font.get_descent(ar_fsz)) * 0.5
+			canvas.draw_string(font, Vector2(sh_c.x - ar_sz.x * 0.5, ar_y), ar_str, HORIZONTAL_ALIGNMENT_LEFT, -1, ar_fsz, Color.WHITE)
 
 		# Compact status micro-pills strictly outside head_rects (enemies with active intent merge tags onto intent badge!)
 		if not skip_tags.has(uid):
@@ -453,8 +464,8 @@ static func _draw_unit_plates(
 				var x_shift := -28.0 if b.faction == EWTypes.Faction.ENEMY else -14.0
 				_draw_chamfer_badge(
 					canvas, head_px + Vector2(x_shift, -18.0), " ".join(tags),
-					Color(0.97, 0.94, 0.87, 0.92), Color(0.76, 0.60, 0.28, 0.90), Color(0.12, 0.17, 0.25),
-					font, 9, Vector2(5.0, 2.0), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
+					Color(0.09, 0.13, 0.21, 0.93), Color(0.88, 0.72, 0.36, 0.94), Color(0.98, 0.94, 0.84),
+					font, 10, Vector2(6.0, 2.2), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
 				)
 
 
@@ -463,16 +474,16 @@ static func _collect_crown_tags(b: EWState.BodyEntity) -> PackedStringArray:
 	var coat := EWState.get_effective_coating(b)
 	if coat == EWTypes.Coating.WET: tags.append("濕")
 	elif coat == EWTypes.Coating.OILED: tags.append("油")
-	if b.frozen: tags.append("冰雕")
+	if b.frozen: tags.append("凍")
 	elif b.stunned: tags.append("暈")
 	if b.rooted: tags.append("定")
 	if b.chilled_rounds > 0: tags.append("寒")
-	if b.spark > 0: tags.append("⚡")
-	if b.burning_rounds > 0: tags.append("🔥")
+	if b.spark > 0: tags.append("雷")
+	if b.burning_rounds > 0: tags.append("灼")
 	if b.blight > 0: tags.append("蝕%d" % b.blight)
 	if b.staggered: tags.append("踉")
 	if b.brittle_rounds > 0: tags.append("脆")
-	if b.temp_metallic_rounds > 0: tags.append("鍍金")
+	if b.temp_metallic_rounds > 0: tags.append("鍍")
 	return tags
 
 
@@ -497,9 +508,9 @@ static func _draw_intent_badges(
 
 		if not bool(now_d.get("active", false)):
 			_draw_chamfer_badge(
-				canvas, px, "#%d ✓" % (i + 1),
-				Color(0.93, 0.98, 0.94, 0.94), Color(0.16, 0.56, 0.32), Color(0.08, 0.34, 0.18),
-				font, 9, Vector2(5.0, 2.0), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
+				canvas, px, "#%d 破" % (i + 1),
+				Color(0.08, 0.34, 0.20, 0.95), Color(0.56, 0.94, 0.66, 0.95), Color(0.92, 1.0, 0.94),
+				font, 11, Vector2(6.5, 2.5), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
 			)
 			continue
 
@@ -507,9 +518,9 @@ static func _draw_intent_badges(
 		var canceled := not aft_d.is_empty() and not bool(aft_d.get("active", true))
 		if canceled:
 			_draw_chamfer_badge(
-				canvas, px, "#%d ✓破" % (i + 1),
-				Color(0.92, 0.98, 0.93, 0.96), Color(0.14, 0.60, 0.34), Color(0.06, 0.36, 0.18),
-				font, 9, Vector2(5.5, 2.0), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
+				canvas, px, "#%d 化解" % (i + 1),
+				Color(0.07, 0.36, 0.22, 0.96), Color(0.62, 0.96, 0.70, 0.96), Color(0.94, 1.0, 0.95),
+				font, 11, Vector2(6.5, 2.5), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
 			)
 			continue
 
@@ -520,8 +531,8 @@ static func _draw_intent_badges(
 			label += " " + " ".join(st_tags)
 		_draw_chamfer_badge(
 			canvas, px, label,
-			Color(0.97, 0.93, 0.87, 0.94), Color(0.80, 0.22, 0.30, 0.96), Color(0.54, 0.08, 0.16),
-			font, 9, Vector2(5.5, 2.0), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
+			Color(0.46, 0.08, 0.14, 0.95), Color(0.94, 0.76, 0.38, 0.96), Color(1.0, 0.96, 0.88),
+			font, 11, Vector2(7.0, 2.8), {"placed": placed_rects, "avoid": head_rects, "track": badge_rects}
 		)
 
 
@@ -545,8 +556,8 @@ static func _draw_pulse_arrows(canvas: CanvasItem, skin: EWDioramaSkin, frame: E
 			if st.in_bounds(p):
 				_draw_chamfer_badge(
 					canvas, _proj_tile(skin, st, p, 0.32), "相變",
-					Color(0.10, 0.34, 0.48, 0.90), Color(0.66, 0.92, 0.98), Color(0.94, 0.99, 1.0),
-					font, 9, Vector2(5.0, 2.0), {"placed": placed_rects}
+					Color(0.08, 0.28, 0.42, 0.94), Color(0.60, 0.90, 0.98), Color(0.94, 0.99, 1.0),
+					font, 11, Vector2(6.5, 2.4), {"placed": placed_rects}
 				)
 
 
@@ -562,9 +573,9 @@ static func _draw_live_preview_deltas(canvas: CanvasItem, skin: EWDioramaSkin, f
 		var o_px := _proj_tile(skin, st, ob.pos, 0.95)
 		if pb == null or pb.hp <= 0:
 			_draw_chamfer_badge(
-				canvas, o_px + Vector2(0, -18), "💀 擊殺",
-				Color(0.24, 0.08, 0.10, 0.94), Color(0.98, 0.82, 0.34), Color(1.0, 0.92, 0.78),
-				font, 10, Vector2(6.0, 2.5), {"placed": placed_rects}
+				canvas, o_px + Vector2(0, -18), "擊殺",
+				Color(0.42, 0.06, 0.10, 0.96), Color(1.0, 0.82, 0.34), Color(1.0, 0.94, 0.80),
+				font, 11, Vector2(7.0, 2.8), {"placed": placed_rects}
 			)
 		else:
 			if pb.pos != ob.pos and st.in_bounds(pb.pos):
@@ -577,17 +588,17 @@ static func _draw_live_preview_deltas(canvas: CanvasItem, skin: EWDioramaSkin, f
 			if d_hp > 0:
 				bits.append("-%d" % d_hp)
 			if pb.frozen and not ob.frozen:
-				bits.append("❄凍")
+				bits.append("凍")
 			if pb.stunned and not ob.stunned:
-				bits.append("⚡暈")
+				bits.append("暈")
 			if pb.rooted and not ob.rooted:
 				bits.append("定身")
 			if not bits.is_empty():
 				var t_px := _proj_tile(skin, pst, pb.pos, 1.25)
 				_draw_chamfer_badge(
 					canvas, t_px + Vector2(0, -12), " ".join(bits),
-					Color(0.11, 0.15, 0.24, 0.92), Color(0.96, 0.82, 0.34), Color(1.0, 0.94, 0.62),
-					font, 10, Vector2(6.0, 2.5), {"placed": placed_rects}
+					Color(0.09, 0.13, 0.22, 0.94), Color(0.98, 0.82, 0.34), Color(1.0, 0.94, 0.62),
+					font, 11, Vector2(7.0, 2.8), {"placed": placed_rects}
 				)
 
 
@@ -638,7 +649,7 @@ static func _draw_projected_floaters(canvas: CanvasItem, skin: EWDioramaSkin, st
 		var u := clampf(1.0 - float(fl["life"]) / maxf(0.01, float(fl["max_life"])), 0.0, 1.0)
 		var env := EWMotion.floater_envelope(u)
 		var alpha := float(env["alpha"])
-		var fsz := maxi(9, int(round(11.0 * float(env["scale"]))))
+		var fsz := maxi(11, int(round(13.0 * float(env["scale"]))))
 		var txt := String(fl["text"])
 		var col: Color = fl["color"]
 		col.a = alpha

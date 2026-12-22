@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://c8h6mk2il5fc4"
-path="res://.godot/imported/Cinzel.ttf-1e003c02bd9f5caf99829299b24c9916.fontdata"
+uid="uid://k7lk6q6lhamy"
+path="res://.godot/imported/NotoSansTC_Bold.ttf-b1364905b54dd571acb7349382661c48.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Cinzel.ttf"
-dest_files=["res://.godot/imported/Cinzel.ttf-1e003c02bd9f5caf99829299b24c9916.fontdata"]
+source_file="res://assets/fonts/NotoSansTC_Bold.ttf"
+dest_files=["res://.godot/imported/NotoSansTC_Bold.ttf-b1364905b54dd571acb7349382661c48.fontdata"]
 
 [params]
 

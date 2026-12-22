@@ -172,15 +172,18 @@ func build_modal(parent: Control) -> void:
 	var v: VBoxContainer = m["body"]
 
 	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
 	v.add_child(hdr)
+	hdr.add_child(EWUICraft.make_icon_rect("gear", 18.0, EWTheme.col("gold")))
 	var title := Label.new()
-	title.text = "⚙ 系統與顯示設定"
+	title.text = "系統與顯示設定"
 	title.theme_type_variation = &"LabelSubheading"
-	EWTheme.bind_color(title, "cyan")
+	EWTheme.bind_color(title, "gold")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
 	var btn_close := Button.new()
 	btn_close.text = "關閉 (Esc)"
+	EWUICraft.apply_btn_icon(btn_close, "close", 12, "subtle")
 	btn_close.pressed.connect(hide_modal)
 	hdr.add_child(btn_close)
 
@@ -299,9 +302,11 @@ func _build_quit_confirm_modal(parent: Control) -> void:
 func sync_localized_labels() -> void:
 	if btn_return_title != null:
 		btn_return_title.text = EWLocale.t("btn_title_menu")
+		EWUICraft.apply_btn_icon(btn_return_title, "home", 14, "sky")
 	if btn_quit_game != null:
 		btn_quit_game.text = EWLocale.t("btn_quit_game")
 		btn_quit_game.tooltip_text = EWLocale.t("tip_quit")
+		EWUICraft.apply_btn_icon(btn_quit_game, "close", 13, "danger")
 	if _lbl_quit_title != null:
 		_lbl_quit_title.text = EWLocale.t("quit_title")
 	if _lbl_quit_body != null:

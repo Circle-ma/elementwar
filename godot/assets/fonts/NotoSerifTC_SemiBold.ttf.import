@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cofs6ogr27uso"
-path="res://.godot/imported/NotoSerifTC_subset.ttf-74b5e48217d1b0ca5fe7b71bb247fa96.fontdata"
+uid="uid://5mjjy54cunbg"
+path="res://.godot/imported/NotoSerifTC_SemiBold.ttf-9ddcc5eb978c84eb6f41a556d0798908.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/NotoSerifTC_subset.ttf"
-dest_files=["res://.godot/imported/NotoSerifTC_subset.ttf-74b5e48217d1b0ca5fe7b71bb247fa96.fontdata"]
+source_file="res://assets/fonts/NotoSerifTC_SemiBold.ttf"
+dest_files=["res://.godot/imported/NotoSerifTC_SemiBold.ttf-9ddcc5eb978c84eb6f41a556d0798908.fontdata"]
 
 [params]
 

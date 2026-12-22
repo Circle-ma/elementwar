@@ -102,6 +102,7 @@ var lbl_biome: Label
 var lbl_round_beat: Label
 var lbl_wind: Label
 var btn_flip_wind: Button
+var flux_pips_box: HBoxContainer
 var lbl_flux: Label
 var btn_pulse_preview: Button
 var btn_mute: Button
@@ -192,7 +193,7 @@ func on_settings_changed() -> void:
 	_syncing_chrome = true
 	if btn_mute != null:
 		btn_mute.button_pressed = settings.audio_muted
-		btn_mute.text = "🔇" if settings.audio_muted else "🔊"
+		EWUICraft.apply_btn_icon(btn_mute, "sound_off" if settings.audio_muted else "sound_on", 15, "danger" if settings.audio_muted else "subtle")
 	_apply_locale_chrome()
 	_syncing_chrome = false
 	if state != null:
@@ -210,7 +211,7 @@ func _apply_skin_setting(skin_id: String) -> void:
 		if tutorial_ui != null:
 			tutorial_ui.refresh_theme()
 	if btn_skin_toggle != null:
-		btn_skin_toggle.text = "🎨" if target == "diorama_3d" else "📐"
+		EWUICraft.apply_btn_icon(btn_skin_toggle, "cube_3d" if target == "diorama_3d" else "blueprint_2d", 15, "gold")
 	if _active_skin_id == target and board_view.skin != null and board_view.skin.get_skin_id() == target:
 		return
 	_active_skin_id = target
@@ -255,6 +256,7 @@ func _apply_locale_chrome() -> void:
 		btn_quit.tooltip_text = EWLocale.t("tip_quit")
 	if tutorial_ui != null and tutorial_ui.btn_welcome_quit != null:
 		tutorial_ui.btn_welcome_quit.text = EWLocale.t("btn_quit_game")
+		EWUICraft.apply_btn_icon(tutorial_ui.btn_welcome_quit, "close", 12, "danger")
 	settings.sync_localized_labels()
 	_sync_continue_run_btn()
 
@@ -685,21 +687,20 @@ func refresh_ui() -> void:
 	lbl_biome.text = "· %s" % EWLocale.biome_name(state.ambient_temp)
 	lbl_biome.tooltip_text = String(EWTypes.BIOME_HINTS.get(state.ambient_temp, ""))
 	var biome_cols := {
-		EWTypes.AmbientTemp.FROST: EWTheme.col("frost"),
-		EWTypes.AmbientTemp.ARID: EWTheme.col("amber"),
+		EWTypes.AmbientTemp.FROST: Color(0.56, 0.90, 1.0),
+		EWTypes.AmbientTemp.ARID: Color(1.0, 0.72, 0.36),
 	}
-	lbl_biome.add_theme_color_override("font_color", biome_cols.get(state.ambient_temp, EWTheme.col("success")))
+	lbl_biome.add_theme_color_override("font_color", biome_cols.get(state.ambient_temp, Color(0.50, 0.92, 0.62)))
 
-	var beat_steps := ["①Lock", "②Act", "③Pulse", "④Exec"] if EWLocale.is_en() else ["①預告", "②我方介入", "③世界脈搏", "④敵勢結算"]
+	var beat_steps := ["①Lock", "②Act", "③Pulse", "④Exec"] if EWLocale.is_en() else ["①預告", "②介入", "③脈搏", "④敵勢"]
 	var beat_idx := clampi(state.beat, 0, beat_steps.size() - 1)
 	var max_r_txt := "/%d" % state.max_rounds if state.max_rounds > 0 else ""
 	lbl_round_beat.text = "R%d%s · %s" % [state.round, max_r_txt, beat_steps[beat_idx]]
 	lbl_round_beat.tooltip_text = " › ".join(PackedStringArray(beat_steps))
 	lbl_wind.text = EWLocale.dir_name(state.wind)
 	lbl_wind.tooltip_text = "Wind Direction" if EWLocale.is_en() else "戰場風向"
-	var orbs := "◆".repeat(clampi(state.flux, 0, state.config.max_flux))
-	orbs += "◇".repeat(maxi(0, state.config.max_flux - state.flux))
-	lbl_flux.text = "%s %d/%d" % [orbs, state.flux, state.config.max_flux]
+	EWUICraft.populate_flux_pips(flux_pips_box, state.flux, state.config.max_flux)
+	lbl_flux.text = "%d/%d" % [state.flux, state.config.max_flux]
 	lbl_flux.tooltip_text = "Flux Energy" if EWLocale.is_en() else "小隊靈能 (用於靈步 / 觸媒 / 增幅 / 序列權能)"
 
 	var chime_holder := EWRelics.find_free_flip_wind_hero(state)
@@ -712,7 +713,8 @@ func refresh_ui() -> void:
 	var has_hint := state.hint_text != "" and not tutorial_active
 	btn_hint_toggle.visible = has_hint
 	if has_hint:
-		btn_hint_toggle.text = "🙈" if puzzle_hint_revealed else "💡"
+		EWUICraft.apply_btn_icon(btn_hint_toggle, "hint", 13)
+		EWUICraft.sync_btn_icon_tint(btn_hint_toggle, Color(0.70, 0.75, 0.84) if puzzle_hint_revealed else Color(1.0, 0.86, 0.42))
 		btn_hint_toggle.tooltip_text = "隱藏提示" if puzzle_hint_revealed else "顯示戰術 / 解謎提示"
 	lbl_hint.visible = puzzle_hint_revealed and has_hint
 	lbl_hint.text = state.hint_text
@@ -732,18 +734,11 @@ func refresh_ui() -> void:
 	EWMainHUD.clear_container(intent_list_box)
 	for it in state.intents:
 		var row := EWInspectorFormatter.format_intent_row(state, it)
-		var lb := Label.new()
-		EWTheme.configure_clipped_label(lb, true)
-		lb.mouse_filter = Control.MOUSE_FILTER_PASS
-		lb.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
-		lb.text = String(row["text"])
-		lb.tooltip_text = String(row.get("tooltip", row["text"]))
-		lb.add_theme_color_override("font_color", row["color"])
-		intent_list_box.add_child(lb)
+		intent_list_box.add_child(EWMainHUD.build_intent_chip(row))
 	if intent_card != null:
 		intent_card.visible = not state.intents.is_empty()
 	if intent_scroll != null:
-		intent_scroll.custom_minimum_size.y = clampf(float(state.intents.size()) * 19.0, 22.0, 96.0)
+		intent_scroll.custom_minimum_size.y = clampf(float(state.intents.size()) * 27.0, 28.0, 128.0)
 
 	btn_undo.disabled = not app_flow.can_undo() or is_animating
 	btn_reset_turn.disabled = is_animating
@@ -1231,7 +1226,7 @@ func on_end_turn() -> void:
 
 func _show_chain_banner(title: String) -> void:
 	var epoch := session_epoch
-	var full_txt := "✦ " + title + " ✦"
+	var full_txt := title
 	lbl_chain_banner.text = full_txt
 	if _banner_tween != null and _banner_tween.is_valid():
 		_banner_tween.kill()
