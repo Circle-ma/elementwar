@@ -13,7 +13,7 @@ config_version=5
 config/name="ELEMENT WARS v5 - 萬物律動"
 config/description="零隨機確定性湧現戰棋 × 2×3對稱物質 × 增援裂隙 × 雙刃封印物"
 run/main_scene="res://scenes/Main.tscn"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
 [autoload]

@@ -34,7 +34,7 @@ static func draw_overlay(
 		var hh := 1.72 if ub.archetype == "BOSS_FURNACE" else (0.78 if ub.faction == EWTypes.Faction.PROP else 1.12)
 		var bot_px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(ub.pos, sy + 0.04))
 		var top_px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(ub.pos, sy + hh * 1.06))
-		var hw := 30.0 if ub.archetype == "BOSS_FURNACE" else (22.0 if ub.faction == EWTypes.Faction.PROP else 27.0)
+		var hw := 38.0 if ub.archetype == "BOSS_FURNACE" else (22.0 if ub.faction == EWTypes.Faction.PROP else 27.0)
 		var yr_top := minf(top_px.y, bot_px.y)
 		var yr_bot := maxf(top_px.y, bot_px.y)
 		var hrect := Rect2(Vector2(top_px.x - hw, yr_top), Vector2(hw * 2.0, maxf(28.0, yr_bot - yr_top)))
@@ -502,8 +502,8 @@ static func _draw_intent_badges(
 			continue
 		var eb: EWState.BodyEntity = st.bodies[it.enemy_id]
 		var stand_y := EWDioramaTerrainBuilder.unit_stand_y(st.cell_at(eb.pos))
-		var h_off := 1.98 if eb.archetype == "BOSS_FURNACE" else 1.28
-		var x_off := 36.0 if eb.archetype == "BOSS_FURNACE" else 28.0
+		var h_off := 2.02 if eb.archetype == "BOSS_FURNACE" else 1.28
+		var x_off := 44.0 if eb.archetype == "BOSS_FURNACE" else 28.0
 		var px := skin.project_world_to_view(EWDioramaTerrainBuilder.coord_to_world(eb.pos, stand_y + h_off)) + Vector2(x_off, -14.0)
 
 		if not bool(now_d.get("active", false)):

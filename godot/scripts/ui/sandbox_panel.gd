@@ -418,8 +418,10 @@ func select_brush(br: Dictionary) -> void:
 	for k in brush_buttons.keys():
 		var b: Button = brush_buttons[k]
 		if k == sel_key:
-			b.add_theme_color_override("font_color", EWTheme.col("gold"))
+			EWTheme.bind_color(b, "gold")
 		else:
+			b.remove_meta("_ew_color_token")
+			b.remove_meta("_ew_color_prop")
 			b.remove_theme_color_override("font_color")
 	brush_changed.emit(br["label"])
 

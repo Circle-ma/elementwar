@@ -30,7 +30,7 @@ var _card_tweens: Dictionary = {} # relic_id -> Tween
 
 
 func build_into(parent_ctrl: Control) -> void:
-	var m := EWTheme.create_modal(parent_ctrl, Vector2(860, 560), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
+	var m := EWTheme.create_modal(parent_ctrl, Vector2(896, 568), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
 	backdrop = m["backdrop"]
 	overlay = m["panel"]
 	overlay.theme = EWTheme.build_ivory_modal_theme(EWTheme.create_ui_font())
@@ -221,7 +221,7 @@ func _build_tarot_card(rid: String) -> Control:
 	card.name = "TarotCard_" + rid
 	card.theme_type_variation = &"PanelTarotCard"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(256, 382)
+	card.custom_minimum_size = Vector2(268, 386)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.set_meta("relic_id", rid)
 	card.resized.connect(func() -> void:

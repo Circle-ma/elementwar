@@ -316,8 +316,9 @@ static func spawn_frost_sanctuary_periphery(
 	_instantiate_glb(desk_root, "frost_arch_grand.glb", Vector3(cx - 1.58, apron_y, -0.66), Vector3(0.0, 0.04, 0.0), Vector3(0.90, 0.80, 0.90), bank)
 	_instantiate_glb(desk_root, "frost_arch_grand.glb", Vector3(cx + 1.82, apron_y, -0.66), Vector3(0.0, -0.04, 0.0), Vector3(0.90, 0.80, 0.90), bank)
 
-	# 4. Asymmetric Ruined Frost Arch w/ Hanging Icicles on East Flank
-	_instantiate_glb(desk_root, "frost_arch_ruin.glb", Vector3(fw + 0.64, apron_y, fh * 0.36), Vector3(0.0, -PI * 0.48, 0.0), Vector3(0.96, 0.90, 0.96), bank)
+	# 4. Asymmetric Ruined Frost Arch w/ Hanging Icicles grounded on East Flank
+	_instantiate_glb(desk_root, "frost_arch_ruin.glb", Vector3(fw + 0.56, apron_y, fh * 0.34), Vector3(0.0, -PI * 0.44, 0.0), Vector3(0.92, 0.84, 0.92), bank)
+	_instantiate_glb(desk_root, "frost_snow_drift.glb", Vector3(fw + 0.66, apron_y, fh * 0.30), Vector3(0.0, 0.92, 0.0), Vector3(0.95, 0.86, 0.92), bank)
 
 	# 5. Carved Low Temple Balustrades Framing West & South-East Ledges (continuous snow blanket)
 	for bp: Array in [

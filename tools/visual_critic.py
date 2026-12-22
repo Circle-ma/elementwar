@@ -1,4 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "numpy>=1.26.0",
+#   "pillow>=10.4.0",
+#   "scipy>=1.13.0",
+# ]
+# ///
 """ELEMENT WARS v5 - Anti-Goodhart Visual & Optical Critic (Stage 2/3 Gate).
 
 Enforces real hard vetoes (frozen core, zero label truncation, zero portrait/badge face occlusion,

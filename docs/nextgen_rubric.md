@@ -128,7 +128,7 @@ A pixel-level forensic audit of the pre-overhaul 1600×900 captures (`aqueduct_t
 - **Mandate:** World-shocking visuals must NEVER compromise simulation purity, determinism, test stability, or CI portability.
 - **Concrete Requirements:**
   - `git diff godot/scripts/core/` is **100% empty** (zero simulation, hash, or rule drift).
-  - `python3 tools/repo_check.py` passes **16/16 checks** (including `pres_isolation`, `core_headless`, `core_no_io`, `portability`, `art_integrity`, `shader_hygiene`, file budgets `<= 1500` lines).
+  - `python3 tools/repo_check.py` passes **24/24 checks** (including `pres_isolation`, `core_headless`, `core_no_io`, `portability`, `art_integrity`, `shader_hygiene`, `test_integrity`, `agent_parity`, `doc_sync`, file budgets `<= 1350` lines).
   - `gdlint` reports **0 issues** (`max-line-length: 160`).
   - Full `./tools/ew_dev.sh check` passes 100% (`boot`, `ui-test` at both `1600x900` & `1280x720` in `diorama_3d` and `schematic_2d`, 4-tier + 18-invariant fuzz suite, 6-axis bench).
   - Every snap JSON reports `"ok": true`, `"layout_fits": true`, `"defects": []`, `"non_blank_verified": true`.

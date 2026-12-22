@@ -37,7 +37,7 @@ run_gdtool() {
 
 require_godot() {
   if [[ -z "$GODOT_BIN" || ! -x "$GODOT_BIN" ]]; then
-    echo "ERROR: Godot 4.7+ executable not found. Install Godot 4.7 or set GODOT_BIN=/path/to/Godot." >&2
+    echo "ERROR: Godot 4.8+ executable not found. Install Godot 4.8 or set GODOT_BIN=/path/to/Godot." >&2
     exit 1
   fi
   local cache="$GODOT_DIR/.godot/global_script_class_cache.cfg"
@@ -74,7 +74,7 @@ Commands:
   art           AI Asset-as-Code pipeline: art <status|gen|process|verify> [args...]
   install-hooks Install portable git pre-commit and pre-push verification hooks
   doctor        Run environment, repo_check & live godot-editor-mcp diagnostics [--json]
-  mcp-probe     Run live end-to-end MCP JSON-RPC + Godot 4.7 Editor bridge handshake test (verifies all 20 EW tools)
+  mcp-probe     Run live end-to-end MCP JSON-RPC + Godot 4.8 Editor bridge handshake test (verifies all 20 EW tools)
   lsp           Start headless GDScript Language Server on 127.0.0.1:6005 for IDE support
   editor        Open the project in Godot Editor (auto-connects MCP addon)
 EOF
@@ -312,7 +312,7 @@ gbin = os.environ.get("GODOT_BIN", "")
 gver = os.environ.get("GVER", "")
 uvx = os.environ.get("UVX_BIN", "")
 mv = re.match(r"(\d+)\.(\d+)", gver)
-ver_ok = bool(mv and (int(mv.group(1)), int(mv.group(2))) >= (4, 7))
+ver_ok = bool(mv and (int(mv.group(1)), int(mv.group(2))) >= (4, 8))
 print(json.dumps({
     "ok": bool(gbin) and ver_ok and bool(audit.get("ok", False)),
     "godot_bin": gbin,

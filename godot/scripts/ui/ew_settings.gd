@@ -174,7 +174,7 @@ func build_modal(parent: Control) -> void:
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 8)
 	v.add_child(hdr)
-	hdr.add_child(EWUICraft.make_icon_rect("gear", 18.0, EWTheme.col("gold")))
+	hdr.add_child(EWTheme.bind_color(EWUICraft.make_icon_rect("gear", 18.0), "gold", "modulate"))
 	var title := Label.new()
 	title.text = "系統與顯示設定"
 	title.theme_type_variation = &"LabelSubheading"

@@ -4,7 +4,7 @@
 
 # ELEMENT WARS v5：《萬物律動》
 
-**零隨機確定性湧現戰棋 · Godot 4.7+**
+**零隨機確定性湧現戰棋 · Godot 4.8+**
 
 *對稱 2×3 水油物質引擎 × 四拍增援裂隙伏擊 × 三大氣候生物群落 × 統一靈能速投觸媒 × 序列晉升 (9→6) 與雙刃封印物*
 
@@ -14,7 +14,7 @@
 
 ## 快速開始（1 分鐘試玩）
 
-> 環境需求：**Godot 4.7+**（免安裝官網下載：<https://godotengine.org/download>）
+> 環境需求：**Godot 4.8+**（免安裝官網下載：<https://godotengine.org/download>）
 
 ### 方法零：直接下載獨立免安裝版（GitHub Releases）
 前往本倉庫的 [GitHub Releases](../../releases/latest) 下載最新打包：

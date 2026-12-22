@@ -783,13 +783,14 @@ def check_doc_sync() -> list[str]:
         ROOT / "tech_spec.md",
         ROOT / ".agents" / "plugins" / "godot-editor-mcp" / "rules" / "AGENTS.md",
         ROOT / ".agents" / "plugins" / "godot-editor-mcp" / "skills" / "elementwars-toolchain" / "SKILL.md",
+        ROOT / ".agents" / "plugins" / "godot-editor-mcp" / "plugin.json",
         ROOT / "tools" / "ew_dev.sh",
     ]
     rules = [
         (re.compile(r"\b(\d+)(?:-check\b|\s*項靜態(?:稽核|守門)|\s*項\s*repo_check)"), m["static_checks"], "static_checks"),
         (re.compile(r"\b(\d+)\s+test cases\b"), m["test_cases"], "test_cases"),
         (re.compile(r"\b(\d+)\s+modular suites\b"), m["test_suites"], "test_suites"),
-        (re.compile(r"\b(\d+)(?:-tool\b|\s*項編輯器 MCP|\s*Element Wars tools\b)"), m["mcp_tools"], "mcp_tools"),
+        (re.compile(r"\b(\d+)(?:-tool\b|\s*項編輯器 MCP|\s*Element Wars (?:tools|@mcp_tool entries)\b)"), m["mcp_tools"], "mcp_tools"),
     ]
     for path in doc_targets:
         if not path.exists():

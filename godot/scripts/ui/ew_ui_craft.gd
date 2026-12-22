@@ -361,9 +361,9 @@ static func build_entry_card(
 	var top_c := CenterContainer.new()
 	top_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(top_c)
-	var b_bg := Color(0.95, 0.78, 0.34, 0.24) if featured else Color(accent_col.r, accent_col.g, accent_col.b, 0.14)
-	var b_fg := Color(1.0, 0.91, 0.56) if featured else accent_col
-	top_c.add_child(make_badge_pill(badge_text, b_bg, Color(b_fg.r, b_fg.g, b_fg.b, 0.76), b_fg, 10))
+	var badge_pill := make_badge_pill(badge_text, Color.TRANSPARENT, Color.TRANSPARENT, Color.WHITE, 10)
+	var badge_lbl := badge_pill.get_child(0) as Label
+	top_c.add_child(badge_pill)
 
 	# Medallion Emblem
 	var ic_c := CenterContainer.new()
@@ -371,28 +371,26 @@ static func build_entry_card(
 	vb.add_child(ic_c)
 	var med := PanelContainer.new()
 	med.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	med.add_theme_stylebox_override("panel", EWTheme.make_box(
-		Color(0.18, 0.25, 0.38, 0.90) if featured else Color(accent_col.r, accent_col.g, accent_col.b, 0.12),
-		Color(0.95, 0.78, 0.36, 0.95) if featured else Color(accent_col.r, accent_col.g, accent_col.b, 0.72),
-		2 if featured else 1, 28, 12, 12
-	))
-	med.add_child(make_icon_rect(icon_name, 26.0, Color(1.0, 0.90, 0.54) if featured else accent_col))
+	var med_ic := make_icon_rect(icon_name, 26.0, Color.WHITE)
+	med.add_child(med_ic)
 	ic_c.add_child(med)
 
-	# Noble Serif Title
+	# Noble Serif Title (live theme-bound for non-featured cards!)
 	var t_lbl := Label.new()
 	t_lbl.text = title_text
 	t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t_lbl.add_theme_font_override("font", EWTheme.create_serif_font())
 	t_lbl.add_theme_font_size_override("font_size", 18)
-	t_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80) if featured else EWTheme.col("text"))
+	if featured:
+		t_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.80))
+	else:
+		EWTheme.bind_color(t_lbl, "text")
 	t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(t_lbl)
 
 	vb.add_child(make_ornament_divider(10.0, 0.75 if featured else 0.55))
 
-	# Concise legible description lines
-	var d_col := Color(0.86, 0.90, 0.96) if featured else EWTheme.col("subtle")
+	# Concise legible description lines (live theme-bound for non-featured cards!)
 	var d_lbl := Label.new()
 	d_lbl.text = "\n".join(PackedStringArray(desc_lines))
 	d_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -400,29 +398,75 @@ static func build_entry_card(
 	d_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	d_lbl.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
 	d_lbl.add_theme_constant_override("line_spacing", 4)
-	d_lbl.add_theme_color_override("font_color", d_col)
+	if featured:
+		d_lbl.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96))
+	else:
+		EWTheme.bind_color(d_lbl, "subtle")
 	d_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(d_lbl)
 
 	# Bottom CTA strip
 	var cta_bar := PanelContainer.new()
 	cta_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cta_bar.add_theme_stylebox_override("panel", EWTheme.make_box(
-		Color(0.92, 0.74, 0.30, 0.96) if featured else Color(0.11, 0.17, 0.28, 0.92),
-		Color(1.0, 0.90, 0.56) if featured else Color(accent_col.r, accent_col.g, accent_col.b, 0.72),
-		1, 7, 5, 10
-	))
 	var cta_lbl := Label.new()
 	cta_lbl.text = cta_text
 	cta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cta_lbl.add_theme_font_override("font", EWTheme.create_bold_font())
 	cta_lbl.add_theme_font_size_override("font_size", EWTheme.FONT_CAPTION)
-	cta_lbl.add_theme_color_override("font_color", Color(0.10, 0.14, 0.22) if featured else Color(0.98, 0.93, 0.80))
 	cta_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cta_bar.add_child(cta_lbl)
 	vb.add_child(cta_bar)
 
+	btn.set_meta("_ew_entry_meta", {
+		"badge_pill": badge_pill, "badge_lbl": badge_lbl,
+		"med": med, "icon": med_ic,
+		"cta_bar": cta_bar, "cta_lbl": cta_lbl,
+		"accent": accent_col, "featured": featured,
+	})
+	refresh_entry_card_theme(btn)
 	return btn
+
+
+static func refresh_entry_card_theme(btn: Button) -> void:
+	## Re-syncs Welcome entryway plaque accents & contrast surfaces on live theme switches.
+	if btn == null or not btn.has_meta("_ew_entry_meta"):
+		return
+	var meta: Dictionary = btn.get_meta("_ew_entry_meta") as Dictionary
+	var featured := bool(meta.get("featured", false))
+	var dark := EWTheme.active_mode == EWTheme.Mode.BLUEPRINT_DARK
+	var accent_col: Color = meta.get("accent", Color(0.76, 0.52, 0.08)) as Color
+	var adapt_fg := accent_col.lightened(0.46) if dark else accent_col
+
+	var b_bg := Color(0.95, 0.78, 0.34, 0.24) if featured else Color(adapt_fg.r, adapt_fg.g, adapt_fg.b, 0.16 if dark else 0.12)
+	var b_fg := Color(1.0, 0.91, 0.56) if featured else adapt_fg
+	var badge_pill: PanelContainer = meta.get("badge_pill", null) as PanelContainer
+	var badge_lbl: Label = meta.get("badge_lbl", null) as Label
+	if badge_pill != null:
+		badge_pill.add_theme_stylebox_override("panel", EWTheme.make_box(b_bg, Color(b_fg.r, b_fg.g, b_fg.b, 0.76), 1, 5, 2, 7))
+	if badge_lbl != null:
+		badge_lbl.add_theme_color_override("font_color", b_fg)
+
+	var med: PanelContainer = meta.get("med", null) as PanelContainer
+	var med_ic: TextureRect = meta.get("icon", null) as TextureRect
+	if med != null:
+		med.add_theme_stylebox_override("panel", EWTheme.make_box(
+			Color(0.18, 0.25, 0.38, 0.90) if featured else Color(adapt_fg.r, adapt_fg.g, adapt_fg.b, 0.16 if dark else 0.12),
+			Color(0.95, 0.78, 0.36, 0.95) if featured else Color(adapt_fg.r, adapt_fg.g, adapt_fg.b, 0.74),
+			2 if featured else 1, 28, 12, 12
+		))
+	if med_ic != null:
+		med_ic.modulate = Color(1.0, 0.90, 0.54) if featured else adapt_fg
+
+	var cta_bar: PanelContainer = meta.get("cta_bar", null) as PanelContainer
+	var cta_lbl: Label = meta.get("cta_lbl", null) as Label
+	if cta_bar != null:
+		cta_bar.add_theme_stylebox_override("panel", EWTheme.make_box(
+			Color(0.92, 0.74, 0.30, 0.96) if featured else (Color(0.17, 0.24, 0.38, 0.96) if dark else Color(0.11, 0.17, 0.28, 0.92)),
+			Color(1.0, 0.90, 0.56) if featured else Color(adapt_fg.r, adapt_fg.g, adapt_fg.b, 0.78),
+			1, 7, 5, 10
+		))
+	if cta_lbl != null:
+		cta_lbl.add_theme_color_override("font_color", Color(0.10, 0.14, 0.22) if featured else Color(0.98, 0.93, 0.80))
 
 
 static func build_agent_ui_snapshot(main: MainController) -> Dictionary:

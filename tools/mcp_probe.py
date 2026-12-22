@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end live MCP probe for Element Wars v5 + Godot 4.7 Editor MCP Bridge.
+"""End-to-end live MCP probe for Element Wars v5 + Godot 4.8 Editor MCP Bridge.
 
 Reads the portable MCP launch config directly from .agents/plugins/godot-editor-mcp/mcp_config.json,
 starts `godot-editor-mcp` over stdio alongside a temporary headless Godot Editor instance on an

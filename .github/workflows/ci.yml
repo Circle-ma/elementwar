@@ -26,11 +26,11 @@ jobs:
           cd godot && gdlint scripts tests
 
   godot-headless-gate:
-    name: Godot 4.7 Headless Verification & 6-Axis Bench
+    name: Godot 4.8 Headless Verification & 6-Axis Bench
     needs: static-audit-and-lint
     runs-on: ubuntu-latest
     env:
-      GODOT_VERSION: "4.7.2-stable"
+      GODOT_VERSION: "4.8-stable"
     steps:
       - uses: actions/checkout@v4
 

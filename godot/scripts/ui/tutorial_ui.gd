@@ -25,6 +25,9 @@ var btn_coach_next: Button
 var welcome_backdrop: ColorRect
 var welcome_overlay: PanelContainer
 var btn_welcome_quit: Button
+var welcome_subtitle_lbl: Label
+var welcome_feature_pills: Array[Dictionary] = []
+var welcome_entry_cards: Array[Button] = []
 
 var picker_backdrop: ColorRect
 var picker_grid: GridContainer
@@ -39,6 +42,7 @@ var _complete_is_final: bool = false
 
 var codex_backdrop: ColorRect
 var codex_tab_btns: Array[Button] = []
+var codex_body_frame: PanelContainer
 var codex_body: RichTextLabel
 var active_codex_tab: int = 0
 
@@ -104,7 +108,7 @@ func _build_coach_panel(parent: Control) -> void:
 	coach_panel.add_child(v)
 
 	var hdr := _hbox(v, 6)
-	hdr.add_child(EWUICraft.make_icon_rect("academy", 14.0, EWTheme.col("gold")))
+	hdr.add_child(EWTheme.bind_color(EWUICraft.make_icon_rect("academy", 14.0), "gold", "modulate"))
 	lbl_coach_title = _add_lbl(hdr, "", EWTheme.FONT_BODY, "gold", false, true, &"", HORIZONTAL_ALIGNMENT_LEFT, EWTheme.create_serif_font())
 	lbl_coach_dots = _add_lbl(hdr, "", EWTheme.FONT_CAPTION, "sky", false, false, &"", HORIZONTAL_ALIGNMENT_LEFT, EWTheme.create_bold_font())
 	_add_btn(hdr, "目錄", func() -> void: show_lesson_picker(EWStorage.load_tutorial_progress()), "", "", false, "codex")
@@ -173,33 +177,33 @@ func _build_welcome_overlay(parent: Control) -> void:
 	lbl_main.add_theme_color_override("font_shadow_color", Color(0.76, 0.56, 0.18, 0.28))
 	lbl_main.add_theme_constant_override("shadow_offset_y", 2)
 
-	var lbl_sub_t := _add_lbl(
-		title_box, "萬 物 律 動", 20, "", false, false,
+	welcome_subtitle_lbl = _add_lbl(
+		title_box, "萬 物 律 動", 20, "gold", false, false,
 		&"", HORIZONTAL_ALIGNMENT_CENTER, EWTheme.create_serif_font()
 	)
-	lbl_sub_t.add_theme_color_override("font_color", Color(0.54, 0.31, 0.02))
-	lbl_sub_t.add_theme_color_override("font_shadow_color", Color(0.95, 0.80, 0.42, 0.45))
-	lbl_sub_t.add_theme_constant_override("shadow_offset_y", 1)
+	welcome_subtitle_lbl.add_theme_constant_override("shadow_offset_y", 1)
 
 	title_box.add_child(EWUICraft.make_ornament_divider(16.0, 0.95))
 
-	# Compact feature pills row
+	# Compact feature pills row (live theme-bound tokens!)
 	var pills := _hbox(v, 8, BoxContainer.ALIGNMENT_CENTER)
+	welcome_feature_pills.clear()
 	var tag_specs: Array[Array] = [
-		["零隨機確定性", Color(0.08, 0.42, 0.56)],
-		["水油 2×3 對稱相變", Color(0.68, 0.32, 0.06)],
-		["四拍裂隙伏擊", Color(0.64, 0.14, 0.24)],
-		["雙刃封印與序列晉升", Color(0.42, 0.20, 0.58)],
+		["零隨機確定性", "cyan"],
+		["水油 2×3 對稱相變", "fire"],
+		["四拍裂隙伏擊", "danger"],
+		["雙刃封印與序列晉升", "purple"],
 	]
 	for ts: Array in tag_specs:
-		var c: Color = ts[1]
-		pills.add_child(EWUICraft.make_badge_pill(
-			String(ts[0]), Color(c.r, c.g, c.b, 0.10), Color(c.r, c.g, c.b, 0.48), c, 10
-		))
+		var tok := String(ts[1])
+		var pill := EWUICraft.make_badge_pill(String(ts[0]), Color.TRANSPARENT, Color.TRANSPARENT, Color.WHITE, 10)
+		pills.add_child(pill)
+		welcome_feature_pills.append({"pill": pill, "label": pill.get_child(0) as Label, "token": tok})
 
 	# 3 Artisan Entryway Plaques
 	var cards := _hbox(v, 14)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	welcome_entry_cards.clear()
 
 	var c1 := EWUICraft.build_entry_card(
 		"academy", "推薦 · 5 分鐘精通", "新手實戰學院",
@@ -211,6 +215,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	)
 	EWMainHUD.attach_tactile_motion(c1, 1.022, 0.98)
 	cards.add_child(c1)
+	welcome_entry_cards.append(c1)
 
 	var c2 := EWUICraft.build_entry_card(
 		"blades", "完整戰役體驗", "四關遠征戰役",
@@ -222,6 +227,7 @@ func _build_welcome_overlay(parent: Control) -> void:
 	)
 	EWMainHUD.attach_tactile_motion(c2, 1.022, 0.98)
 	cards.add_child(c2)
+	welcome_entry_cards.append(c2)
 
 	var c3 := EWUICraft.build_entry_card(
 		"star_crest", "解謎與沙盒", "湧現試煉實驗室",
@@ -233,6 +239,8 @@ func _build_welcome_overlay(parent: Control) -> void:
 	)
 	EWMainHUD.attach_tactile_motion(c3, 1.022, 0.98)
 	cards.add_child(c3)
+	welcome_entry_cards.append(c3)
+	_sync_welcome_theme()
 
 	v.add_child(HSeparator.new())
 	var foot := _hbox(v, 8)
@@ -276,7 +284,7 @@ func _build_lesson_picker(parent: Control) -> void:
 	var v: VBoxContainer = m["body"]
 
 	var hdr := _hbox(v, 8)
-	hdr.add_child(EWUICraft.make_icon_rect("academy", 18.0, EWTheme.col("gold")))
+	hdr.add_child(EWTheme.bind_color(EWUICraft.make_icon_rect("academy", 18.0), "gold", "modulate"))
 	_add_lbl(hdr, "新手實戰學院 · 課程目錄", 0, "gold", false, true, &"LabelSubheading")
 	picker_progress_lbl = _add_lbl(hdr, "", EWTheme.FONT_SMALL, "success", false, false, &"", HORIZONTAL_ALIGNMENT_LEFT, EWTheme.create_bold_font())
 	v.add_child(EWUICraft.make_ornament_divider(10.0, 0.80))
@@ -337,7 +345,7 @@ func _build_complete_overlay(parent: Control) -> void:
 
 	var ic_c := CenterContainer.new()
 	v.add_child(ic_c)
-	ic_c.add_child(EWUICraft.make_icon_rect("crown", 28.0, EWTheme.col("gold")))
+	ic_c.add_child(EWTheme.bind_color(EWUICraft.make_icon_rect("crown", 28.0), "gold", "modulate"))
 	lbl_complete_title = _add_lbl(v, "", 0, "", false, false, &"LabelHeading", HORIZONTAL_ALIGNMENT_CENTER)
 	v.add_child(EWUICraft.make_ornament_divider(10.0, 0.85))
 	lbl_complete_desc = _add_lbl(v, "", EWTheme.FONT_BODY, "text", true, false, &"", HORIZONTAL_ALIGNMENT_CENTER)
@@ -402,7 +410,7 @@ func _build_codex_overlay(parent: Control) -> void:
 	v.add_theme_constant_override("separation", 10)
 
 	var hdr := _hbox(v, 8)
-	hdr.add_child(EWUICraft.make_icon_rect("codex", 20.0, EWTheme.col("gold")))
+	hdr.add_child(EWTheme.bind_color(EWUICraft.make_icon_rect("codex", 20.0), "gold", "modulate"))
 	_add_lbl(hdr, "隨身規則圖鑑", 0, "gold", false, true, &"LabelSubheading")
 	var tag := EWUICraft.make_keycap("H", 10)
 	hdr.add_child(tag)
@@ -421,13 +429,9 @@ func _build_codex_overlay(parent: Control) -> void:
 		tabs.add_child(tb)
 		codex_tab_btns.append(tb)
 
-	var body_frame := PanelContainer.new()
-	body_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_frame.add_theme_stylebox_override("panel", EWTheme.make_box(
-		Color(0.08, 0.10, 0.15, 0.68) if EWTheme.active_mode == EWTheme.Mode.BLUEPRINT_DARK else Color(0.995, 0.985, 0.958, 0.88),
-		Color(0.76, 0.60, 0.30, 0.48), 1, 8, 12, 16
-	))
-	v.add_child(body_frame)
+	codex_body_frame = PanelContainer.new()
+	codex_body_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(codex_body_frame)
 
 	codex_body = RichTextLabel.new()
 	codex_body.bbcode_enabled = true
@@ -436,7 +440,8 @@ func _build_codex_overlay(parent: Control) -> void:
 	codex_body.add_theme_font_size_override("bold_font_size", EWTheme.FONT_SMALL)
 	codex_body.add_theme_font_override("bold_font", EWTheme.create_bold_font())
 	codex_body.add_theme_constant_override("line_separation", 6)
-	body_frame.add_child(codex_body)
+	codex_body_frame.add_child(codex_body)
+	_sync_codex_theme()
 	select_codex_tab(0)
 
 
@@ -460,7 +465,39 @@ func is_codex_visible() -> bool:
 	return codex_backdrop != null and codex_backdrop.visible
 
 
+func _sync_welcome_theme() -> void:
+	var dark := EWTheme.active_mode == EWTheme.Mode.BLUEPRINT_DARK
+	if welcome_subtitle_lbl != null:
+		welcome_subtitle_lbl.add_theme_color_override(
+			"font_shadow_color", Color(0.02, 0.04, 0.08, 0.55) if dark else Color(0.95, 0.80, 0.42, 0.45)
+		)
+	for entry: Dictionary in welcome_feature_pills:
+		var tok := String(entry["token"])
+		var c := EWTheme.col(tok)
+		var pill: PanelContainer = entry["pill"] as PanelContainer
+		var lbl: Label = entry["label"] as Label
+		if pill != null:
+			pill.add_theme_stylebox_override("panel", EWTheme.make_box(
+				Color(c.r, c.g, c.b, 0.16 if dark else 0.10), Color(c.r, c.g, c.b, 0.62 if dark else 0.48), 1, 5, 2, 7
+			))
+		if lbl != null:
+			lbl.add_theme_color_override("font_color", c)
+	for card in welcome_entry_cards:
+		EWUICraft.refresh_entry_card_theme(card)
+
+
+func _sync_codex_theme() -> void:
+	if codex_body_frame != null:
+		var dark := EWTheme.active_mode == EWTheme.Mode.BLUEPRINT_DARK
+		codex_body_frame.add_theme_stylebox_override("panel", EWTheme.make_box(
+			Color(0.08, 0.10, 0.15, 0.68) if dark else Color(0.995, 0.985, 0.958, 0.88),
+			Color(0.76, 0.60, 0.30, 0.48), 1, 8, 12, 16
+		))
+
+
 func refresh_theme() -> void:
+	_sync_welcome_theme()
+	_sync_codex_theme()
 	if codex_body != null:
 		select_codex_tab(active_codex_tab)
 

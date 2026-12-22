@@ -136,6 +136,8 @@ static func bind_color(ctrl: Control, token: String, prop: String = "font_color"
 	ctrl.set_meta("_ew_color_prop", prop)
 	if ctrl is ColorRect and prop == "color":
 		(ctrl as ColorRect).color = col(token)
+	elif prop == "modulate":
+		ctrl.modulate = col(token)
 	else:
 		ctrl.add_theme_color_override(prop, col(token))
 	return ctrl
@@ -149,6 +151,8 @@ static func apply_bound_colors(node: Node) -> void:
 		var prop := String(node.get_meta("_ew_color_prop", "font_color"))
 		if node is ColorRect and prop == "color":
 			(node as ColorRect).color = col(tok)
+		elif prop == "modulate":
+			(node as Control).modulate = col(tok)
 		else:
 			(node as Control).add_theme_color_override(prop, col(tok))
 	if node is Button and node.has_meta("_ew_icon_token"):

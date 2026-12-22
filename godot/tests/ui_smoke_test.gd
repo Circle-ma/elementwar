@@ -597,6 +597,7 @@ func _run_all() -> void:
 		bool(snap_1600_sch.get("ok", false)) and bool(snap_1600_sch.get("layout_fits", false)),
 		"NextGenHUD: 1600x900 schematic_2d snapshot reports 0 defects (%s)" % str(snap_1600_sch.get("defects", []))
 	)
+	_assert_modal_theme_contrast(tut_ui, true, "BLUEPRINT_DARK")
 
 	main.size = Vector2(1280, 720)
 	await process_frame
@@ -615,6 +616,7 @@ func _run_all() -> void:
 		bv.skin.get_skin_id() == "diorama_3d" and EWTheme.active_mode == EWTheme.Mode.ATELIER_LIGHT and main.state.compute_hash() == h_pre_dio,
 		"Diorama: Toggle back to diorama_3d restores ATELIER_LIGHT with zero simulation hash change"
 	)
+	_assert_modal_theme_contrast(tut_ui, false, "ATELIER_LIGHT")
 	_assert_layout_fits(main, "compact_1280x720_diorama", 1280.0, 720.0)
 	var snap_1280_dio: Dictionary = main.call("get_agent_ui_snapshot")
 	_assert(
@@ -639,3 +641,44 @@ func _run_all() -> void:
 
 	print("  >> UI Smoke Result: %d passed, %d failed" % [passed, failed])
 	quit(0 if failed == 0 else 1)
+
+
+static func _color_luma(c: Color) -> float:
+	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+
+
+func _assert_modal_theme_contrast(tut_ui: TutorialUI, expect_dark: bool, label: String) -> void:
+	if tut_ui == null:
+		return
+	if tut_ui.codex_body_frame != null:
+		var sb := tut_ui.codex_body_frame.get_theme_stylebox("panel") as StyleBoxFlat
+		var bg_ok: bool = sb != null and (_color_luma(sb.bg_color) < 0.25 if expect_dark else _color_luma(sb.bg_color) > 0.80)
+		_assert(bg_ok, "DualTheme (%s): Codex body_frame matches active mode luminance" % label)
+	if tut_ui.welcome_subtitle_lbl != null:
+		var sub_c := tut_ui.welcome_subtitle_lbl.get_theme_color("font_color")
+		var sub_ok: bool = _color_luma(sub_c) > 0.55 if expect_dark else _color_luma(sub_c) < 0.48
+		_assert(sub_ok, "DualTheme (%s): Welcome subtitle contrast matches active mode" % label)
+	for entry: Dictionary in tut_ui.welcome_feature_pills:
+		var lbl := entry.get("label", null) as Label
+		if lbl != null:
+			var pc := lbl.get_theme_color("font_color")
+			var p_ok: bool = _color_luma(pc) > 0.42 if expect_dark else _color_luma(pc) < 0.52
+			_assert(p_ok, "DualTheme (%s): Welcome pill '%s' adapts contrast" % [label, String(entry.get("token", ""))])
+	for card in tut_ui.welcome_entry_cards:
+		var meta: Dictionary = card.get_meta("_ew_entry_meta", {}) as Dictionary
+		if bool(meta.get("featured", false)):
+			continue
+		var ic := meta.get("icon", null) as TextureRect
+		var bl := meta.get("badge_lbl", null) as Label
+		var ok_ic: bool = ic != null and (_color_luma(ic.modulate) > 0.42 if expect_dark else _color_luma(ic.modulate) < 0.48)
+		var ok_bl: bool = bl != null and (
+			_color_luma(bl.get_theme_color("font_color")) > 0.42 if expect_dark else _color_luma(bl.get_theme_color("font_color")) < 0.48
+		)
+		_assert(ok_ic and ok_bl, "DualTheme (%s): Welcome non-featured card icon/badge adapt contrast" % label)
+		for child in card.find_children("*", "Label", true, false):
+			var cl := child as Label
+			if cl.has_meta("_ew_color_token"):
+				var tok := String(cl.get_meta("_ew_color_token"))
+				var fc := cl.get_theme_color("font_color")
+				var f_ok: bool = _color_luma(fc) > 0.55 if expect_dark else _color_luma(fc) < 0.42
+				_assert(f_ok, "DualTheme (%s): Welcome card '%s' text adapts cleanly" % [label, tok])

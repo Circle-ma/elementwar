@@ -324,7 +324,7 @@ static func _build_top_capsules(main: MainController, root_vbox: VBoxContainer) 
 	var nav_h := _mk_box(nav_cap, false, 3, "TopNavBar")
 
 	var crest_h := _mk_box(nav_h, false, 4, "LogoCrest", true)
-	crest_h.add_child(EWUICraft.make_icon_rect("star_crest", 14.0, Color(0.76, 0.54, 0.14)))
+	crest_h.add_child(EWTheme.bind_color(EWUICraft.make_icon_rect("star_crest", 14.0), "gold", "modulate"))
 	var lbl_logo := _mk_lbl(crest_h, "EW5", EWTheme.FONT_BODY, "gold", "LblLogo", "ELEMENT WARS v5 · 萬物律動", EWTheme.create_display_font())
 	lbl_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nav_h.add_child(VSeparator.new())

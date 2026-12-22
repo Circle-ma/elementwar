@@ -1,6 +1,6 @@
 # AGENTS.md — Element Wars v5 AI-Native Engineering & Debugging Guide
 
-> **Start here if you are an AI coding agent.** This repository is architected from first principles as a **Full-Stack Agent-Native** Godot 4.7 game: 100% pure zero-I/O deterministic simulation core with 64-bit FNV-1a hashing, 100% JSON data-driven built-in scenarios, unified CLI / persistent JSONL REPL / 20-tool Editor MCP facade, versioned Run Save & Command Replay verification, unified causal A/V timeline, swappable skin & coordinate projection, `zh_TW`/`en` i18n service, multimodal PNG screenshot & layout telemetry, modular filterable JSON test suites, portable lifecycle hooks, and CI enforcement.
+> **Start here if you are an AI coding agent.** This repository is architected from first principles as a **Full-Stack Agent-Native** Godot 4.8 game: 100% pure zero-I/O deterministic simulation core with 64-bit FNV-1a hashing, 100% JSON data-driven built-in scenarios, unified CLI / persistent JSONL REPL / 20-tool Editor MCP facade, versioned Run Save & Command Replay verification, unified causal A/V timeline, swappable skin & coordinate projection, `zh_TW`/`en` i18n service, multimodal PNG screenshot & layout telemetry, modular filterable JSON test suites, portable lifecycle hooks, and CI enforcement.
 
 ---
 
@@ -25,7 +25,7 @@
 ├── tools/
 │   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | art | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package | export | release
 │   ├── repo_check.py         # 24-check static gate: auto-discovered DAG/services/presentation/UI boundaries, zero-IO/zero-sfx/zero-RNG core purity, relic hygiene, UID (incl. shaders), MCP/CLI/RPC parity, test_integrity, file-budget, portability, art/manifest/shader hygiene & doc_sync (<0.1s)
-│   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 20 EW tools live)
+│   ├── mcp_probe.py          # End-to-end Godot 4.8 Editor MCP bridge verification (verifies all 20 EW tools live)
 │   ├── visual_critic.py      # Anti-Goodhart hard-veto + CV optical metrics + dual-image Gemini Vision critic
 │   ├── build_fonts.py        # Reproducible SIL OFL 1.1 static-weight font subsetter (Cinzel, Noto Serif TC, Noto Sans TC)
 │   ├── build_ui_assets.py    # Original monochrome SVG icon atlas + 4x supersampled vellum/lacquer/seal 9-slice frames
@@ -33,7 +33,7 @@
 │   ├── build_biome_models.py / build_frost_models.py # Procedural sculpted 3D GLB biome model builders
 │   ├── build_audio_foley.py / build_biome_audio.py   # 48kHz stereo physical-modeling foley & biome BGM/ambience builders
 │   └── hooks/                # Portable git pre-commit & pre-push hooks (`./tools/ew_dev.sh install-hooks`)
-└── godot/                    # Godot 4.7 project root (res://)
+└── godot/                    # Godot 4.8 project root (res://)
     ├── assets/               # Runtime media: audio/ (48kHz OGG foley/BGM/ambience), fonts/ (5 static SIL OFL 1.1 TTFs + LICENSES.md), models/ (sculpted biome GLBs), papercraft/ (pack_manifest.json + textures + UI 9-slices), ui/icons/ (42 original SVG icons)
     ├── shaders/              # 5 custom Godot shaders (paper_cardstock_3d, paper_element_3d, papercraft_unit_3d, diorama_post_2d, foil_tarot_2d)
     ├── levels/
@@ -77,7 +77,7 @@
 - **Headless, Zero-I/O Core & Read-Only Presentation**: `scripts/core/` must contain ZERO UI/render/Color APIs (`core_headless`), ZERO `FileAccess`/`DirAccess`/`DisplayServer`/`ProjectSettings`/`ConfigFile`/`OS`/`ResourceLoader`/`SceneTree` (`core_no_io` — put I/O in `EWStorage`), ZERO `"sfx_key"` literals (`core_no_sfx` — emit `EWEvents.ELEM_*`), and ZERO scattered `has_relic_hook()` calls outside `ew_state.gd`/`ew_relics.gd` (`relic_hygiene`). `scripts/services/` must not import UI/presentation (`services_bound`). `scripts/presentation/` must stay strictly read-only (`pres_isolation`). Swap art incrementally via `EWVisualPack.register_texture()` / `register_texture_manifest()`, toggle flat blueprint mode via `EWVisualPack.create_wireframe()`, or replace `BoardView`'s renderer AND coordinate projection (e.g. isometric 2.5D) via `set_skin(EWBoardSkin)`. Both `EWBoardFX` and `EWAudio` consume one compiled `EWTimeline` for guaranteed A/V sync.
 - **Single Source of Truth**: Define static entities in `EWTypes` and built-in stages in `godot/levels/builtin/*.json`.
 - **Strict Beat FSM**: `Beat.PLAYER` accepts hero actions / `WORLD_PULSE` / `END_TURN`; `PULSE` accepts `ENEMY_EXEC`; `ENEMY_EXEC` accepts `ADVANCE_ROUND`.
-- **Typed GDScript 4.7 & Size Hygiene**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`). Pass `gdlint` (`max-line-length: 160`, `max-file-lines: 1400`) and stay within `tools/repo_check.py`'s agent ceiling (`<= 1350` lines/file). Keep `@mcp_tool` declarations in `ew_mcp_tools.gd` single-line and delegating solely through `EWAgentTools`.
+- **Typed GDScript 4.8 & Size Hygiene**: Explicitly annotate variables when RHS is Variant (`var x: String = ...`). Pass `gdlint` (`max-line-length: 160`, `max-file-lines: 1400`) and stay within `tools/repo_check.py`'s agent ceiling (`<= 1350` lines/file). Keep `@mcp_tool` declarations in `ew_mcp_tools.gd` single-line and delegating solely through `EWAgentTools`.
 - **Prop & Entity Removal Hygiene**: Any removal path MUST set `body.hp = 0` before `state.remove_body(body.id)`.
 
 ---

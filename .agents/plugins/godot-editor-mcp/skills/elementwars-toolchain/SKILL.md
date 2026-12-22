@@ -1,7 +1,7 @@
 ---
 name: elementwars-toolchain
 description: >-
-  Project-specific toolchain runbook for ELEMENT WARS v5 (Godot 4.7): running the 5-tier
+  Project-specific toolchain runbook for ELEMENT WARS v5 (Godot 4.8): running the 5-tier
   verification & 6-axis diversity benchmark, targeted JSON test filtering, visual screenshot &
   layout auditing, headless AI Agent CLI/REPL (EWAgentTools / agent_cli.gd), and Godot MCP tools (EWMCPTools).
 ---
@@ -20,9 +20,9 @@ Run from the repository root (`<repo-root>`):
 - `./tools/ew_dev.sh snap --level=<id> [--size=1600x900] [--out=<png>] [--headless-audit] [--pulse-preview] [--hover=x,y] [--sandbox] [--codex]` — Visual PNG screenshot capture + pure-JSON UI bounding rect & layout defect telemetry
 - `./tools/ew_dev.sh repl` — Persistent JSONL headless server (boot Godot once, stream unlimited `ping/schema/list/inspect/step/preview/recommend/replay/verify_replay/inspect_save/audit_contracts/campaign/validate/create/patch/delete/export/bench/sweep/session/smoke` requests over stdin/stdout)
 - `./tools/ew_dev.sh lint` / `format` — Run `gdlint` / `gdformat` across `godot/scripts` and `godot/tests`
-- `./tools/ew_dev.sh mcp-probe` — Live MCP JSON-RPC + Godot 4.7 Editor WebSocket handshake check (verifies all 20 EW MCP tools)
+- `./tools/ew_dev.sh mcp-probe` — Live MCP JSON-RPC + Godot 4.8 Editor WebSocket handshake check (verifies all 20 EW MCP tools)
 - `./tools/ew_dev.sh install-hooks` — Install portable git `pre-commit` and `pre-push` verification hooks
-- `./tools/ew_dev.sh doctor [--json]` — Verify Godot 4.7, `uvx`, `repo_check`, and `godot-editor-mcp` bridge diagnostics
+- `./tools/ew_dev.sh doctor [--json]` — Verify Godot 4.8, `uvx`, `repo_check`, and `godot-editor-mcp` bridge diagnostics
 - `./tools/ew_dev.sh editor` / `play` / `lsp` / `package` / `export [all|mac|win] [--no-release]` / `release [tag]` — Launch Godot Editor, playable window, headless GDScript LSP (`127.0.0.1:6005`), clean ZIP bundle, standalone macOS/Windows release builds + `SHA256SUMS.txt`, or upload builds to GitHub Releases
 - `uv run --with fonttools --with brotli python3 tools/build_fonts.py` / `uv run --with pillow --with numpy python3 tools/build_ui_assets.py` — Rebuild SIL OFL 1.1 static font suite (`LICENSES.md`) or original SVG icon atlas & 9-slice UI frames
 

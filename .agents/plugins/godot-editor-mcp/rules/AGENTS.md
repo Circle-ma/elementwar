@@ -1,4 +1,4 @@
-# Godot 4.7 & Element Wars v5 Engineering Rules
+# Godot 4.8 & Element Wars v5 Engineering Rules
 
 > See repository root `AGENTS.md` for full DAG map, CLI/REPL/MCP runbook, and extension checklists.
 
@@ -15,7 +15,7 @@
 - **Single Source of Truth (`EWTypes`, `EWState`, `godot/levels/builtin/*.json`)**: Register static defs in `EWTypes` (`HEROES`, `ENEMIES`, `PROPS`, `RELICS`, `SKILLS`); author built-in scenarios in Schema v5 JSON under `godot/levels/builtin/`; query dynamic traits via `EWState.get_*_traits()`.
 - **Strict Beat FSM**: Only `PLAYER` accepts hero actions / `WORLD_PULSE` / `END_TURN`; `PULSE` accepts `ENEMY_EXEC`; `ENEMY_EXEC` accepts `ADVANCE_ROUND`. Never mutate `round` or `EWAI` directly from UI controllers. Atomic `END_TURN` & `preview_end_turn()` call `ctx.reset_beat_throttle()` between beats to guarantee bit-exact parity with stepped execution.
 - **Data-Driven Config (`EWConfig`)**: Never hardcode balance constants inside `EWSim`; read from `state.config` and validate overrides with `apply_dict_checked()`.
-- **Typed GDScript 4.7 & Agent Hygiene**: Type variables cleanly when inferring from Variant expressions (`var x: String = ...`). Respect `godot/.gdlintrc` (`max-line-length: 160`, `max-file-lines: 1400`, soft agent budget `<= 1350` enforced by `tools/repo_check.py`). Keep single-line `@mcp_tool` declarations in `ew_mcp_tools.gd` delegating cleanly to `EWAgentTools`, and always set `body.hp = 0` before `state.remove_body(body.id)`.
+- **Typed GDScript 4.8 & Agent Hygiene**: Type variables cleanly when inferring from Variant expressions (`var x: String = ...`). Respect `godot/.gdlintrc` (`max-line-length: 160`, `max-file-lines: 1400`, soft agent budget `<= 1350` enforced by `tools/repo_check.py`). Keep single-line `@mcp_tool` declarations in `ew_mcp_tools.gd` delegating cleanly to `EWAgentTools`, and always set `body.hp = 0` before `state.remove_body(body.id)`.
 
 - **Asset & Font Licensing Hygiene**: Keep fonts static-weight instanced from SIL OFL 1.1 sources via `tools/build_fonts.py` (notices in `godot/assets/fonts/LICENSES.md`). Author UI icons via `tools/build_ui_assets.py` (original monochrome SVGs, zero OS emojis) and shared UI widgets/introspector helpers in `EWUICraft`.
 
