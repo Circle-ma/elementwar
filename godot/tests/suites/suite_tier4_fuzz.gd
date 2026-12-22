@@ -37,6 +37,8 @@ static func test_fuzz_18_invariants(t: EWTestCtx, steps: int = 2000) -> void:
 		elif roll < 0.28 and st.flux >= 1:
 			var d := rng.randi() % 4
 			cmd = {"type": "FLUX_SHIFT", "body_id": h.id, "target": h.pos + EWTypes.dir_vec(d)}
+		elif roll < 0.31 and EWRelics.can_free_flip_wind(h):
+			cmd = {"type": "FLIP_WIND", "body_id": h.id}
 		elif roll < 0.34 and st.sequence_rank <= 7 and st.flux >= 1 and not h.acted_this_turn:
 			var ows := EWQueries.get_overwatch_valid_targets(st, h.id)
 			cmd = {"type": "OVERWATCH", "body_id": h.id, "target": ows[rng.randi() % ows.size()]} if not ows.is_empty() else {"type": "END_TURN"}

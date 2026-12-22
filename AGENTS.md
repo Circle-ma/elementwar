@@ -12,6 +12,8 @@
 ├── README.md                 # Human overview, 1-min quickstart, v5 highlights
 ├── manual.md                 # Game design whitepaper (rules, 2x3 matter, 6 relics, 6 enemies + 2-phase boss)
 ├── tech_spec.md              # Data model, Schema v5 JSON spec, 18 automated invariants
+├── art/                      # Art Direction Bible (art_bible.md), generation manifest & QA snaps
+├── docs/nextgen_rubric.md    # 100-point Next-Gen visual & optical rubric
 ├── .github/workflows/ci.yml  # Mechanical CI gate (audit, gdlint, boot, smoke, ui-test, snap audit, test --json, bench)
 ├── .agents/plugins/godot-editor-mcp/
 │   ├── mcp_config.json       # Portable POSIX stdio MCP launcher (zero hardcoded home paths)
@@ -19,11 +21,17 @@
 │   ├── rules/AGENTS.md       # Workspace agent rules
 │   └── skills/               # elementwars-toolchain, godot-expert, godot-getting-started, godot-playtest-and-debug
 ├── tools/
-│   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package | export
-│   ├── repo_check.py         # 21-check static DAG, headless/zero-IO/zero-sfx core purity, relic hygiene, services/UI/presentation boundaries, cross-private, debug-print, remove_body, UID, MCP parity, file-budget, portability & JSON audit (<0.1s)
+│   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | art | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package | export
+│   ├── repo_check.py         # 22-check static gate: auto-discovered DAG/services/presentation/UI boundaries, zero-IO/zero-sfx/zero-RNG core purity, relic hygiene, UID (incl. shaders), MCP parity, file-budget, portability, art/manifest/shader hygiene & doc_sync (<0.1s)
 │   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 20 EW tools live)
+│   ├── visual_critic.py      # Anti-Goodhart hard-veto + CV optical metrics + dual-image Gemini Vision critic
+│   ├── art_gen.py / art_process.py / reprocess_units_birefnet.py / gen_stage3_assets.py # Asset-as-Code 2K papercraft generation & chroma matting pipeline
+│   ├── build_biome_models.py / build_frost_models.py # Procedural sculpted 3D GLB biome model builders
+│   ├── build_audio_foley.py / build_biome_audio.py   # 48kHz stereo physical-modeling foley & biome BGM/ambience builders
 │   └── hooks/                # Portable git pre-commit & pre-push hooks (`./tools/ew_dev.sh install-hooks`)
 └── godot/                    # Godot 4.7 project root (res://)
+    ├── assets/               # Runtime media: audio/ (48kHz OGG foley/BGM/ambience), fonts/ (Cinzel + NotoSerifTC), models/ (sculpted biome GLBs), papercraft/ (pack_manifest.json + textures)
+    ├── shaders/              # 5 custom Godot shaders (paper_cardstock_3d, paper_element_3d, papercraft_unit_3d, diorama_post_2d, foil_tarot_2d)
     ├── levels/
     │   ├── builtin/*.json    # All 10 official Expedition stages & Emergent Puzzles (Schema v5 JSON)
     │   └── bridge_ambush.json # Example custom Schema v5 level
@@ -31,9 +39,9 @@
     ├── scripts/
     │   ├── core/             # 100% pure headless, zero-IO, zero-sfx, zero-UI, zero-Color, zero-RNG acyclic simulation DAG (see §2)
     │   ├── services/         # Thin I/O & i18n adapters: EWStorage (all FileAccess/DirAccess/DisplayServer + auto-save/replay) & EWLocale (zh_TW/en)
-    │   ├── presentation/     # Strictly read-only swappable art/projection/timeline layer (EWVisualPack, EWPresentationFrame, EWBoardSkin, EWSchematicSkin, EWTimeline, EWBoardFX)
+    │   ├── presentation/     # Strictly read-only swappable art/projection/motion/timeline layer: EWVisualPack, EWPresentationFrame, EWBoardSkin, EWSchematicSkin, EWDioramaSkin, EWDioramaStage, EWDioramaTerrainBuilder, EWDioramaBiomeKits, EWDioramaFrostKit, EWDioramaMeshBatcher, EWDioramaUnitRig, EWDioramaFX3D, EWDioramaOverlay2D, EWMotion (2nd-order damped springs), EWTimeline, EWBoardFX
     │   ├── tools/            # EWAgentTools (shared CLI/REPL/MCP service) + EWMCPTools (20 @mcp_tool entries)
-    │   └── ui/               # Modular input/flow/layout shell: MainController, EWBattleInput (pure input FSM), EWAppFlow (screen router + lockstep undo/replay/auto-save), EWMainHUD, BoardView (delegating projection + render to EWBoardSkin), EWAudio (EWTimeline consumer), CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel
+    │   └── ui/               # Modular input/flow/layout shell: MainController, EWBattleInput (pure input FSM), EWAppFlow (screen router + lockstep undo/replay/auto-save), EWMainHUD, BoardView (delegating projection + render to active EWBoardSkin), EWAudio (48kHz OGG + procedural synth fallback consuming EWTimeline), CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel
     └── tests/                # agent_cli.gd (CLI + JSONL REPL), test_runner.gd + suites/*, ui_smoke_test.gd, ui_snapshot.gd, playability_bench.gd
 ```
 
@@ -74,9 +82,9 @@
 
 ### A. Verification Gates & Targeted JSON Testing
 ```bash
-./tools/ew_dev.sh quick                           # Fast loop (~4s): 21-check repo_check + gdlint + headless boot + smoke
+./tools/ew_dev.sh quick                           # Fast loop (~4s): 22-check repo_check + gdlint + headless boot + smoke
 ./tools/ew_dev.sh check                           # Full 6-stage gate: audit -> gdlint -> boot -> ui-test -> 4-tier fuzz -> 6-axis bench
-./tools/ew_dev.sh test --list                     # List all 7 modular suites & 58 test cases
+./tools/ew_dev.sh test --list                     # List all 7 modular suites & 59 test cases
 ./tools/ew_dev.sh cli --mode=audit-contracts      # Live in-engine architecture & registry contract audit
 ./tools/ew_dev.sh test --tier=toolchain --json    # Pure JSON targeted suite execution
 ./tools/ew_dev.sh test --filter=relic --json      # Sub-second single-test JSON feedback

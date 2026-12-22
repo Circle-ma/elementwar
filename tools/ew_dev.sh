@@ -32,7 +32,7 @@ require_godot() {
   fi
   local cache="$GODOT_DIR/.godot/global_script_class_cache.cfg"
   if [[ ! -f "$cache" ]] || find "$GODOT_DIR/scripts" "$GODOT_DIR/tests" "$GODOT_DIR/assets" "$GODOT_DIR/shaders" \
-    \( -name "*.gd" -o -name "*.png" -o -name "*.jpg" -o -name "*.gdshader" \) -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
+    \( -name "*.gd" -o -name "*.png" -o -name "*.jpg" -o -name "*.glb" -o -name "*.ogg" -o -name "*.ttf" -o -name "*.gdshader" \) -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
     "$GODOT_BIN" --headless --path "$GODOT_DIR" --import >/dev/null 2>&1 || true
   fi
 }
@@ -44,7 +44,7 @@ Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
   play          Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
-  quick         Fast AI dev gate (21-check static audit + lint + boot + smoke)
+  quick         Fast AI dev gate (22-check static audit + lint + boot + smoke)
   check         Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
   audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
   smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)

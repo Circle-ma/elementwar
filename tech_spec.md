@@ -32,12 +32,13 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
 15. **服務層（`godot/scripts/services/`，隔離所有 I/O 與多語系，禁止依賴 UI/表現層）**：
     - `EWStorage`：承接全部 `FileAccess`/`DirAccess`/`ProjectSettings`/`DisplayServer`、內建關卡快取注入、自訂關卡 CRUD、遠征中途自動存檔續關（`user://ew_active_run.json`）、教學進度與指令重播檔讀寫。
     - `EWLocale`：`zh_TW` / `en` 多語系翻譯與語義事件／錯誤碼／連鎖名稱格式化器（設定面板即時切換）。
-16. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI、常駐 JSONL REPL 與 **20 項編輯器 MCP 工具**（含 `ew_verify_replay`、`ew_inspect_save`、`ew_audit_contracts`），配合 `tools/repo_check.py` **14 項靜態守門**驗證 DAG、無頭／零 I/O／零 `sfx_key` 純淨度、封印物鉤子集中度、服務與表現層隔離、可攜性、檔案行數預算與 MCP 對等性。
+16. `ew_agent_tools.gd` (`EWAgentTools`) & `ew_mcp_tools.gd` (`EWMCPTools`)：統一純 JSON 無頭 CLI、常駐 JSONL REPL 與 **20 項編輯器 MCP 工具**（含 `ew_verify_replay`、`ew_inspect_save`、`ew_audit_contracts`），配合 `tools/repo_check.py` **22 項靜態守門**（自動掃描各層 `class_name` 邊界、無頭／零 I/O／零 `sfx_key`／零 RNG 核心純淨度、封印物鉤子集中度、UID 含 `shaders/`、資源 manifest 全欄位與檔名引用完整性、可攜性、檔案行數預算、MCP 對等性與文件數據同步 `doc_sync`）。
 17. **可插拔表現層（`godot/scripts/presentation/`，嚴格唯讀、零邏輯與 I/O 呼叫）**：
-    - `EWVisualPack`：將核心純語意鍵映射至選配 `Texture2D` 貼圖與零資源向量退回配色；內建 `create_schematic()` 與扁平線框 `create_wireframe()`。
+    - `EWVisualPack`：將核心純語意鍵映射至選配 `Texture2D`（含法線／發光／深度／粗糙度 PBR 貼圖與 `pack_manifest.json`）與零資源向量退回配色；內建 `create_papercraft()`、`create_schematic()` 與扁平線框 `create_wireframe()`。
     - `EWPresentationFrame`：由 `BoardView` 產生的唯讀單幀快照 DTO，座標查詢委派至 `EWBoardSkin`。
-    - `EWBoardSkin` / `EWSchematicSkin`：抽象畫筆與**座標投影介面**（`compute_layout` / `tile_to_rect` / `tile_to_center` / `tile_to_polygon` / `screen_to_tile`），可整組抽換為像素、手繪、2.5D 等角（Isometric）或 3D 視圖而不改動核心或輸入代碼。
-    - `EWTimeline`：**統一視聽因果編排器**——將語義事件一次性編譯為帶時間戳的視覺與音效 Cue，`EWBoardFX` 與 `EWAudio` 共用同一份 `timeline`，徹底杜絕音畫延遲漂移。
+    - `EWBoardSkin` / `EWSchematicSkin` / `EWDioramaSkin`：抽象畫筆與**座標投影介面**（`compute_layout` / `tile_to_rect` / `tile_to_center` / `tile_to_polygon` / `screen_to_tile`），支援 **3D 日本立體紙雕微縮盆景**（`EWDioramaStage`、`EWDioramaTerrainBuilder`、`EWDioramaBiomeKits`、`EWDioramaFrostKit`、`EWDioramaMeshBatcher`、`EWDioramaUnitRig`、`EWDioramaFX3D`、`EWDioramaOverlay2D` + `godot/shaders/` 5 支著色器）與 **2D 示意圖**即時抽換，且 headless CI 走純數學投影退回。
+    - `EWMotion`：純數學二階阻尼彈簧與微子步積分動作核心（30/60/120/240Hz 手感一致）。
+    - `EWTimeline`：**統一視聽因果編排器**——將語義事件一次性編譯為帶時間戳的視覺與音效 Cue，`EWBoardFX` 與 `EWAudio`（48kHz 立體聲 `.ogg` + 零資源程序合成退回）共用同一份 `timeline`，徹底杜絕音畫延遲漂移。
 18. **模組化 UI 殼層（`godot/scripts/ui/`）**：將 `EWBattleInput`（純戰鬥輸入與瞄準 FSM）與 `EWAppFlow`（頂層畫面路由、與悔棋鎖步同步的指令重播錄製器與遠征自動存檔）自 `MainController` 抽離。
 
 ---

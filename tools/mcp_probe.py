@@ -143,7 +143,7 @@ def main() -> int:
             f"godot={info_json.get('godot_version')}, scene={info_json.get('active_scene')}"
         )
 
-        # 3. Enable `project` toolset -> call `godot_project_scan_tools` -> verify ALL 17 tools + 0 rejections
+        # 3. Enable `project` toolset -> call `godot_project_scan_tools` -> verify ALL 20 tools + 0 rejections
         call_tool(mcp_proc, 3, "godot_enable_toolset", {"category": "project"}, timeout=10.0)
         scan_json = call_tool(mcp_proc, 31, "godot_project_scan_tools", {}, timeout=10.0)
         rejected = scan_json.get("rejected", [])

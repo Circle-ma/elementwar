@@ -38,37 +38,65 @@ CORE_DAG: list[tuple[str, str, int]] = [
     ("ew_bot.gd", "EWBot", 13),
 ]
 
-NON_CORE_CLASSES = [
-    "EWStorage",
-    "EWLocale",
-    "MainController",
-    "EWBattleInput",
-    "EWAppFlow",
-    "BoardView",
-    "EWTimeline",
-    "EWBoardFX",
-    "EWVisualPack",
-    "EWPresentationFrame",
-    "EWBoardSkin",
-    "EWSchematicSkin",
-    "EWDioramaSkin",
-    "EWDioramaStage",
-    "EWDioramaTerrainBuilder",
-    "EWDioramaUnitRig",
-    "EWDioramaFX3D",
-    "EWDioramaOverlay2D",
-    "EWDioramaMeshBatcher",
-    "EWTheme",
-    "EWSettings",
-    "TutorialUI",
-    "SandboxPanel",
-    "EWAudio",
-    "EWInspectorFormatter",
-    "EWMainHUD",
-    "CampaignDraftUI",
-    "EWAgentTools",
-    "EWMCPTools",
-]
+CLASS_NAME_RE = re.compile(r"^class_name\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.MULTILINE)
+PRESENTATION_ALLOWED_CORE = {"EWTypes", "EWConfig", "EWEvents", "EWState"}
+TOTAL_STATIC_CHECKS = 22
+
+
+def discover_layer_classes(layer: str) -> list[str]:
+    """Auto-discover every GDScript class_name under godot/scripts/<layer>/ so boundary lists never drift."""
+    layer_dir = GODOT_DIR / "scripts" / layer
+    if not layer_dir.exists():
+        return []
+    found: list[str] = []
+    for gd in sorted(layer_dir.glob("*.gd")):
+        m = CLASS_NAME_RE.search(gd.read_text(encoding="utf-8"))
+        if m:
+            found.append(m.group(1))
+    return found
+
+
+def get_non_core_classes() -> list[str]:
+    out: set[str] = set()
+    for layer in ("services", "presentation", "ui", "tools"):
+        out.update(discover_layer_classes(layer))
+    return sorted(out)
+
+
+def get_services_forbidden_classes() -> list[str]:
+    out: set[str] = set()
+    for layer in ("presentation", "ui", "tools"):
+        out.update(discover_layer_classes(layer))
+    return sorted(out)
+
+
+def get_presentation_forbidden_classes() -> list[str]:
+    out: set[str] = {cls for _fn, cls, _tier in CORE_DAG if cls not in PRESENTATION_ALLOWED_CORE}
+    for layer in ("services", "ui", "tools"):
+        out.update(discover_layer_classes(layer))
+    return sorted(out)
+
+
+def collect_live_metrics() -> dict[str, int]:
+    """Compute exact live repository counts from source files (single source of truth for doc_sync & JSON)."""
+    mcp_path = GODOT_DIR / "scripts" / "tools" / "ew_mcp_tools.gd"
+    n_mcp = 0
+    if mcp_path.exists():
+        n_mcp = sum(1 for line in mcp_path.read_text(encoding="utf-8").splitlines() if line.strip().startswith("## @mcp_tool"))
+    suites_dir = GODOT_DIR / "tests" / "suites"
+    suite_files = sorted(suites_dir.glob("suite_*.gd")) if suites_dir.exists() else []
+    n_tests = 0
+    for sf in suite_files:
+        n_tests += len(re.findall(r"^static func test_[A-Za-z0-9_]+\s*\(", sf.read_text(encoding="utf-8"), re.MULTILINE))
+    builtin_dir = GODOT_DIR / "levels" / "builtin"
+    n_builtin = len(list(builtin_dir.glob("*.json"))) if builtin_dir.exists() else 0
+    return {
+        "static_checks": TOTAL_STATIC_CHECKS,
+        "mcp_tools": n_mcp,
+        "test_suites": len(suite_files),
+        "test_cases": n_tests,
+        "builtin_levels": n_builtin,
+    }
 
 CORE_FORBIDDEN_PRESENTATION_RE = re.compile(
     r"\b(?:"
@@ -84,60 +112,9 @@ CORE_FORBIDDEN_PRESENTATION_RE = re.compile(
 CORE_FORBIDDEN_IO_RE = re.compile(
     r"\b(?:"
     r"FileAccess|DirAccess|DisplayServer|ProjectSettings|ConfigFile|"
-    r"OS|ResourceLoader|HTTPRequest|SceneTree"
-    r")\b"
+    r"OS|ResourceLoader|HTTPRequest|SceneTree|RandomNumberGenerator"
+    r")\b|(?<!\.)\b(?:load|preload|randf|randi|randomize)\s*\("
 )
-
-SERVICES_FORBIDDEN_CLASSES = [
-    "MainController",
-    "EWBattleInput",
-    "EWAppFlow",
-    "BoardView",
-    "EWTimeline",
-    "EWBoardFX",
-    "EWVisualPack",
-    "EWPresentationFrame",
-    "EWBoardSkin",
-    "EWSchematicSkin",
-    "EWDioramaSkin",
-    "EWDioramaStage",
-    "EWDioramaTerrainBuilder",
-    "EWDioramaUnitRig",
-    "EWDioramaFX3D",
-    "EWDioramaOverlay2D",
-    "EWDioramaMeshBatcher",
-    "EWTheme",
-    "EWSettings",
-    "TutorialUI",
-    "SandboxPanel",
-    "EWAudio",
-    "EWInspectorFormatter",
-    "EWMainHUD",
-    "CampaignDraftUI",
-]
-
-PRESENTATION_FORBIDDEN_CLASSES = [
-    "EWStorage",
-    "EWLocale",
-    "EWSim",
-    "EWMatter",
-    "EWKinetics",
-    "EWTurn",
-    "EWAI",
-    "EWQueries",
-    "EWCampaign",
-    "EWTutorial",
-    "EWBot",
-    "EWScenarios",
-    "EWSerializer",
-    "MainController",
-    "EWBattleInput",
-    "EWAppFlow",
-    "EWMainHUD",
-    "SandboxPanel",
-    "TutorialUI",
-    "CampaignDraftUI",
-]
 
 STALE_TERMS = [
     "免費觸媒",
@@ -155,6 +132,10 @@ STALE_TERMS = [
     "140,920",
     "(+1 HP)",
     "~23.8%",
+    "~25.8%",
+    "零外部音檔",
+    "17-tool",
+    "17 tools",
 ]
 
 HARDCODED_HOME_RE = re.compile(r"/(?:Users|home)/[A-Za-z0-9._-]+/")
@@ -215,12 +196,13 @@ def check_core_dag() -> list[str]:
     for missing in sorted(known_files - actual_files):
         errors.append(f"DAG: Missing registered core module godot/scripts/core/{missing}")
 
+    non_core_classes = get_non_core_classes()
     for fname, _cls, tier in CORE_DAG:
         path = core_dir / fname
         if not path.exists():
             continue
         code = strip_gd_comments(path.read_text(encoding="utf-8"))
-        for bad_ui in NON_CORE_CLASSES:
+        for bad_ui in non_core_classes:
             if re.search(rf"\b{re.escape(bad_ui)}\b", code):
                 errors.append(f"DAG: Core module {fname} must not reference non-core {bad_ui}")
         for other_file, other_cls, other_tier in CORE_DAG:
@@ -296,30 +278,32 @@ def check_relic_hook_hygiene() -> list[str]:
 
 
 def check_services_boundary() -> list[str]:
-    """Ensure scripts/services/ never imports UI or presentation renderers."""
+    """Ensure scripts/services/ never imports UI, tools, or presentation renderers (auto-discovered)."""
     errors: list[str] = []
     svc_dir = GODOT_DIR / "scripts" / "services"
     if not svc_dir.exists():
         return ["Services: missing godot/scripts/services/ directory"]
+    forbidden = get_services_forbidden_classes()
     for gd in sorted(svc_dir.glob("*.gd")):
         code = strip_gd_comments(gd.read_text(encoding="utf-8"))
-        for bad in SERVICES_FORBIDDEN_CLASSES:
+        for bad in forbidden:
             if re.search(rf"\b{re.escape(bad)}\b", code):
                 errors.append(
-                    f"Services: {gd.relative_to(ROOT)} must not reference UI/presentation class {bad}"
+                    f"Services: {gd.relative_to(ROOT)} must not reference UI/presentation/tools class {bad}"
                 )
     return errors
 
 
 def check_presentation_isolation() -> list[str]:
-    """Ensure scripts/presentation/ is strictly read-only (zero simulation, AI, or HUD controller calls)."""
+    """Ensure scripts/presentation/ is strictly read-only (auto-discovered forbidden classes)."""
     errors: list[str] = []
     pres_dir = GODOT_DIR / "scripts" / "presentation"
     if not pres_dir.exists():
         return ["Presentation: missing godot/scripts/presentation/ directory"]
+    forbidden = get_presentation_forbidden_classes()
     for gd in sorted(pres_dir.glob("*.gd")):
         code = strip_gd_comments(gd.read_text(encoding="utf-8"))
-        for bad in PRESENTATION_FORBIDDEN_CLASSES:
+        for bad in forbidden:
             if re.search(rf"\b{re.escape(bad)}\b", code):
                 errors.append(
                     f"Presentation: {gd.relative_to(ROOT)} must stay read-only and not reference {bad}"
@@ -329,7 +313,7 @@ def check_presentation_isolation() -> list[str]:
 
 def check_uid_hygiene() -> list[str]:
     errors: list[str] = []
-    for sub in ("scripts", "tests", "scenes"):
+    for sub in ("scripts", "tests", "scenes", "shaders"):
         base = GODOT_DIR / sub
         if not base.exists():
             continue
@@ -523,22 +507,39 @@ def check_art_integrity() -> list[str]:
                 for vk, ent in entries.items():
                     if not isinstance(ent, dict):
                         continue
-                    for fk in ("texture", "normal", "emission", "back_texture", "back_normal", "back_emission"):
-                        rp = str(ent.get(fk, ""))
-                        if not rp:
+                    for fk, raw_val in ent.items():
+                        if not isinstance(raw_val, str):
                             continue
-                        if not rp.startswith("res://"):
-                            errors.append(f"Art: {vk}.{fk} must start with res:// ({rp})")
+                        is_known_slot = fk in {
+                            "texture", "normal", "emission", "depth", "roughness",
+                            "cast_texture", "back_texture", "back_normal", "back_emission", "back_depth",
+                        }
+                        if not (is_known_slot or raw_val.startswith("res://")):
                             continue
-                        fs_p = GODOT_DIR / rp[6:]
+                        if not raw_val:
+                            continue
+                        if not raw_val.startswith("res://"):
+                            errors.append(f"Art: {vk}.{fk} must start with res:// ({raw_val})")
+                            continue
+                        fs_p = GODOT_DIR / raw_val[6:]
                         if not fs_p.exists():
-                            errors.append(f"Art: Missing asset referenced by pack_manifest {vk}.{fk}: {rp}")
+                            errors.append(f"Art: Missing asset referenced by pack_manifest {vk}.{fk}: {raw_val}")
                         elif fs_p.stat().st_size > 2_000_000:
                             errors.append(
                                 f"Art: Oversized runtime texture ({fs_p.stat().st_size} bytes > 2MB): {fs_p.relative_to(ROOT)}"
                             )
         except Exception as exc:
             errors.append(f"Art: pack_manifest.json parse error: {exc}")
+
+    # Verify every res://assets/ literal referenced in GDScript resolves to a real file.
+    asset_ref_re = re.compile(r'"(res://assets/[^"%*<>]+\.(?:ogg|glb|ttf|png|jpg|json))"')
+    for gd in sorted((GODOT_DIR / "scripts").rglob("*.gd")):
+        code = strip_gd_comments(gd.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(code.splitlines(), 1):
+            for m in asset_ref_re.finditer(line):
+                rp = m.group(1)
+                if not (GODOT_DIR / rp[6:]).exists():
+                    errors.append(f"Art: Missing runtime asset {rp} referenced at {gd.relative_to(ROOT)}:{lineno}")
     return errors
 
 
@@ -663,6 +664,45 @@ def check_remove_body_hygiene() -> list[str]:
     return errors
 
 
+def check_doc_sync() -> list[str]:
+    """Verify live counts & key architecture markers across docs/rules/runner match repository reality."""
+    errors: list[str] = []
+    m = collect_live_metrics()
+    doc_targets = [
+        ROOT / "README.md",
+        ROOT / "AGENTS.md",
+        ROOT / "tech_spec.md",
+        ROOT / ".agents" / "plugins" / "godot-editor-mcp" / "rules" / "AGENTS.md",
+        ROOT / ".agents" / "plugins" / "godot-editor-mcp" / "skills" / "elementwars-toolchain" / "SKILL.md",
+        ROOT / "tools" / "ew_dev.sh",
+    ]
+    rules = [
+        (re.compile(r"\b(\d+)(?:-check\b|\s*項靜態(?:稽核|守門)|\s*項\s*repo_check)"), m["static_checks"], "static_checks"),
+        (re.compile(r"\b(\d+)\s+test cases\b"), m["test_cases"], "test_cases"),
+        (re.compile(r"\b(\d+)\s+modular suites\b"), m["test_suites"], "test_suites"),
+        (re.compile(r"\b(\d+)(?:-tool\b|\s*項編輯器 MCP|\s*Element Wars tools\b)"), m["mcp_tools"], "mcp_tools"),
+    ]
+    for path in doc_targets:
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for pat, expected, label in rules:
+                for hit in pat.finditer(line):
+                    got = int(hit.group(1))
+                    if got != expected:
+                        errors.append(
+                            f"DocSync: {path.relative_to(ROOT)}:{lineno} claims {label}={got}, live repo has {expected}"
+                        )
+    agents_md = ROOT / "AGENTS.md"
+    if agents_md.exists():
+        atxt = agents_md.read_text(encoding="utf-8")
+        for marker in ("EWDioramaSkin", "EWMotion", "shaders/", "audio/", "art_bible.md", "visual_critic.py"):
+            if marker not in atxt:
+                errors.append(f"DocSync: AGENTS.md is missing active architecture marker '{marker}'")
+    return errors
+
+
 def main() -> int:
     as_json = "--json" in sys.argv[1:]
     checks = {
@@ -687,7 +727,9 @@ def main() -> int:
         "custom_levels": check_custom_levels(),
         "art_integrity": check_art_integrity(),
         "shader_hygiene": check_shader_hygiene(),
+        "doc_sync": check_doc_sync(),
     }
+    assert len(checks) == TOTAL_STATIC_CHECKS, f"TOTAL_STATIC_CHECKS mismatch: {TOTAL_STATIC_CHECKS} != {len(checks)}"
     all_errors = [e for errs in checks.values() for e in errs]
     ok = len(all_errors) == 0
 
@@ -705,6 +747,7 @@ def main() -> int:
                 {
                     "ok": ok,
                     "error_count": len(all_errors),
+                    "repo_metrics": collect_live_metrics(),
                     "largest_gd_file": {"path": max_file[1], "lines": max_file[0], "ceiling": SOFT_MAX_FILE_LINES},
                     "checks": checks,
                 },

@@ -592,6 +592,7 @@ static func simulate_campaign(
 	var fam_totals: Dictionary = {}
 	var wins := 0
 	var relics_drafted := 0
+	var total_rounds := 0
 
 	for s_idx in range(EWCampaign.STAGES.size()):
 		if not cfg_dict.is_empty():
@@ -600,6 +601,7 @@ static func simulate_campaign(
 		var det := EWBot.run_match_detailed(exp_st, "SYSTEMIC", max_rounds)
 		var em: Dictionary = det["metrics"]
 		var end_st: EWState = det["final_state"]
+		total_rounds += maxi(1, int(em["rounds"]))
 		var won := String(em["status"]) == "VICTORY"
 		if won:
 			wins += 1
@@ -648,7 +650,7 @@ static func simulate_campaign(
 		"wins": wins,
 		"total_stages": EWCampaign.STAGES.size(),
 		"relics_drafted": relics_drafted,
-		"total_rounds": camp.total_rounds,
+		"total_rounds": total_rounds,
 		"active_axes": fam_sum["distinct_families"],
 		"reaction_families": fam_totals,
 		"dominant_family": fam_sum["dominant_family"],

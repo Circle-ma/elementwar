@@ -148,8 +148,13 @@ static func test_recommend_campaign_sweep_and_validation(t: EWTestCtx) -> void:
 		"Recommend: top ranked command on puzzle_flashover wins in 1 action!")
 
 	var camp := EWAgentTools.simulate_campaign("{}", "[]", 10, 0)
+	var stage_round_sum := 0
+	for sr: Dictionary in (camp.get("stages", []) as Array):
+		stage_round_sum += maxi(1, int(sr.get("rounds", 0)))
 	t.check(bool(camp["ok"]) and bool(camp["all_won"]) and int(camp["wins"]) == 4,
 		"CampaignSim: full 4-stage Expedition simulated cleanly (4/4 wins)")
+	t.check(int(camp.get("total_rounds", 0)) == stage_round_sum and stage_round_sum >= 4,
+		"CampaignSim: total_rounds equals sum across all simulated stages including final boss")
 
 	var bad_sweep := EWAgentTools.sweep_param("bridge_ambush", "typo_nonexistent_key", "1,2")
 	t.check(not bool(bad_sweep["ok"]) and bad_sweep.has("valid_keys"),

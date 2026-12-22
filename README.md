@@ -38,7 +38,7 @@
    - **統一靈能速投觸媒 (`[C]`)**：淨水瓶／火油瓶／鐵楔皆為不佔主行動、耗 1 靈能的速投準備技（每英雄每輪限 1 次）；基礎主行動觸發對敵湧現賺取靈能，所有免動特技統一消耗 1 靈能！
 3. **嚴格四拍律動 × 增援裂隙 × 三大氣候**：`Beat 1 敵勢鎖定（直線狙擊射線＋蓄電獵犬主動充能）` → `Beat 2 我方介入` → **`Beat 3 世界脈搏（先於敵人結算！）`** → `Beat 4 敵勢結算（交錯節拍清晰演出）` → **`增援裂隙現身`**（可站人／推敵／釘鐵楔堵門延遲並造成穿甲壓傷，甚至燒斷裂隙木橋直接墜淵秒殺！）。四關遠征更結合 **溫帶 / 燥熱 / 凜冬** 三大氣候與 **雙態輪換最終首領**。
 4. **序列途徑 × 雙刃封印物 × 戰間抉擇**：四關遠征可從 **序列 9** 晉升至 **序列 6**（`[Shift]` 靈能增幅、`[T]` 空地／裂隙延時符、`[L]` 全隊 4 格物質轉律），戰間更須於「**收容雙刃封印物 (+2 HP)**」與「**休整淨化 (+3 HP & 下關起手 +1 靈能)**」間權衡取捨。
-5. **程序合成元素音效 ＋ 內建開發者沙盒 (`[F2]`)**：零外部音檔即時合成雷／冰／火／磁／裂隙與連鎖音效（頂部可一鍵靜音），並提供完整地形／物質／增援裂隙畫筆與 6 個高濃度「湧現試煉」關卡。
+5. **3D 日本立體紙雕微縮盆景 × 雙皮膚切換 × 實體擬音 (`[F2]` 沙盒)**：內建「高彩日光 3D 立體紙雕盆景（`EWDioramaSkin` + 5 支自訂著色器 + `EWMotion` 二階阻尼彈簧物理動作）」與「極簡 2D 示意圖（`EWSchematicSkin`）」即時切換；音效採 **48kHz 立體聲物理建模擬音與三氣候 BGM／環境音（`.ogg`）**，並保留零資源 8 聲道程序合成退回機制（頂部可一鍵靜音），另附完整地形／物質／增援裂隙畫筆與 6 個高濃度「湧現試煉」關卡。
 
 ---
 
@@ -63,14 +63,15 @@
 ## 開發者與 Agent-Native 工具鏈
 
 ```bash
-./tools/ew_dev.sh quick                           # 快速 AI 迭代閘門：14 項靜態稽核 + gdlint + 場景啟動 + 序列化煙霧
-./tools/ew_dev.sh check                           # 完整六階閘門：14 項 repo_check + gdlint + 場景啟動 + UI 煙霧 + 模組化 4 階測試 (含 2,000 步 Fuzz 與 18 不變量) + Tier 5 六軸平衡基準
+./tools/ew_dev.sh quick                           # 快速 AI 迭代閘門：22 項靜態稽核 + gdlint + 場景啟動 + 序列化煙霧
+./tools/ew_dev.sh check                           # 完整六階閘門：22 項 repo_check + gdlint + 場景啟動 + UI 煙霧 + 模組化 4 階測試 (含 2,000 步 Fuzz 與 18 不變量) + Tier 5 六軸平衡基準
 ./tools/ew_dev.sh cli --mode=audit-contracts      # 實機契約自檢（註冊表、封印物鉤子、64-bit 雜湊、語義事件、雙語覆蓋、視聽時間軸）
 ./tools/ew_dev.sh test --filter=relic --json      # 毫秒級精準單測＋純 JSON 報告
 ./tools/ew_dev.sh snap --level=boss_furnace --out=/tmp/boss.png  # 實機 PNG 截圖＋UI 座標與版面缺陷 JSON 清單
 ./tools/ew_dev.sh repl                            # 常駐 JSONL 無頭伺服器（支援 step / preview / recommend / campaign / session / sweep）
 ./tools/ew_dev.sh install-hooks                   # 安裝可攜式 git pre-commit / pre-push 驗證鉤子
 ./tools/ew_dev.sh package                         # 產出乾淨可分享試玩包 dist/ELEMENT-WARS-v5-playtest.zip
+./tools/ew_dev.sh export [all|mac|win]            # 編譯獨立 macOS .app 與 Windows .exe（含 ZIP）至 dist/
 ```
 
 詳細規範請參閱：[AI Agent 開發指南 (AGENTS.md)](AGENTS.md) ｜ [遊戲設計白皮書 (manual.md)](manual.md) ｜ [工程架構規格書 (tech_spec.md)](tech_spec.md)
