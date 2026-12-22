@@ -23,7 +23,8 @@ Run from the repository root (`<repo-root>`):
 - `./tools/ew_dev.sh mcp-probe` — Live MCP JSON-RPC + Godot 4.7 Editor WebSocket handshake check (verifies all 20 EW MCP tools)
 - `./tools/ew_dev.sh install-hooks` — Install portable git `pre-commit` and `pre-push` verification hooks
 - `./tools/ew_dev.sh doctor [--json]` — Verify Godot 4.7, `uvx`, `repo_check`, and `godot-editor-mcp` bridge diagnostics
-- `./tools/ew_dev.sh editor` / `play` / `lsp` / `package` / `export [all|mac|win]` — Launch Godot Editor, playable window, headless GDScript LSP (`127.0.0.1:6005`), clean ZIP bundle, or standalone macOS/Windows release builds
+- `./tools/ew_dev.sh editor` / `play` / `lsp` / `package` / `export [all|mac|win] [--no-release]` / `release [tag]` — Launch Godot Editor, playable window, headless GDScript LSP (`127.0.0.1:6005`), clean ZIP bundle, standalone macOS/Windows release builds + `SHA256SUMS.txt`, or upload builds to GitHub Releases
+- `uv run --with fonttools --with brotli python3 tools/build_fonts.py` / `uv run --with pillow --with numpy python3 tools/build_ui_assets.py` — Rebuild SIL OFL 1.1 static font suite (`LICENSES.md`) or original SVG icon atlas & 9-slice UI frames
 
 ## 2. Project-Defined Godot MCP Tools (`res://scripts/tools/ew_mcp_tools.gd`)
 When Godot Editor is open and `godot-editor-mcp` is connected, call `godot_enable_toolset(category="project")` and `godot_project_scan_tools()` to expose all **20 Element Wars tools** (`godot_project_ew_mcp_tools_ew_*`, 100% parity with CLI/REPL):

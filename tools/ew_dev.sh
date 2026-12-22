@@ -60,7 +60,8 @@ Commands:
   audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
   smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
   package       Build a clean shareable ZIP archive in dist/ELEMENT-WARS-v5-playtest.zip
-  export        Compile standalone release builds: export [all|mac|win] -> dist/{mac,windows} + ZIPs
+  export        Compile standalone builds: export [all|mac|win] [--no-release] -> dist/ (+ auto GitHub Release if gh logged in)
+  release       Upload dist/ ZIPs + SHA256SUMS.txt to GitHub Releases: release [tag] (uses gh CLI)
   lint          Run gdlint static analysis on godot/scripts and godot/tests
   format        Format GDScript files cleanly with gdformat (pass --check to verify only)
   boot          Verify Main.tscn headless parse & boot cleanly
@@ -121,8 +122,73 @@ package_playtest() {
   echo "Packaged clean playtest archive: $out_zip ($(du -h "$out_zip" | awk '{print $1}'))"
 }
 
+write_checksums() {
+  local sum_file="$DIST_DIR/SHA256SUMS.txt"
+  local files=()
+  for f in "$DIST_DIR/ELEMENT-WARS-v5-macOS.zip" "$DIST_DIR/ELEMENT-WARS-v5-Windows.zip"; do
+    [[ -f "$f" ]] && files+=("$(basename "$f")")
+  done
+  [[ ${#files[@]} -eq 0 ]] && return 0
+  if command -v shasum >/dev/null 2>&1; then
+    (cd "$DIST_DIR" && shasum -a 256 "${files[@]}" > "$sum_file")
+  elif command -v sha256sum >/dev/null 2>&1; then
+    (cd "$DIST_DIR" && sha256sum "${files[@]}" > "$sum_file")
+  else
+    return 0
+  fi
+  echo "  >> Checksums: $sum_file"
+}
+
+publish_github_release() {
+  local tag="${1:-}"
+  if [[ -z "$tag" ]]; then
+    local app_ver
+    app_ver="$(sed -nE 's/^application\/short_version="([^"]+)"/\1/p' "$GODOT_DIR/export_presets.cfg" | head -n 1 || true)"
+    tag="v${app_ver:-5.0.0}-$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d)"
+  fi
+  local assets=()
+  for f in "$DIST_DIR/ELEMENT-WARS-v5-macOS.zip" "$DIST_DIR/ELEMENT-WARS-v5-Windows.zip" "$DIST_DIR/SHA256SUMS.txt"; do
+    [[ -f "$f" ]] && assets+=("$f")
+  done
+  if [[ ${#assets[@]} -eq 0 ]]; then
+    echo "ERROR: No release archives found in $DIST_DIR. Run './tools/ew_dev.sh export' first." >&2
+    exit 1
+  fi
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "ERROR: 'gh' CLI not installed. Install with 'brew install gh && gh auth login', or push tag '$tag' to trigger .github/workflows/release.yml." >&2
+    exit 1
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    echo "ERROR: 'gh' CLI not authenticated. Run 'gh auth login', or push tag '$tag' to trigger .github/workflows/release.yml." >&2
+    exit 1
+  fi
+  if gh release view "$tag" >/dev/null 2>&1; then
+    echo "[release] Updating existing GitHub Release '$tag'..."
+    gh release upload "$tag" "${assets[@]}" --clobber
+  else
+    echo "[release] Creating GitHub Release '$tag'..."
+    gh release create "$tag" "${assets[@]}" \
+      --title "ELEMENT WARS v5 ($tag)" \
+      --generate-notes \
+      --latest
+  fi
+  echo "=== GITHUB RELEASE PUBLISHED: $tag ==="
+}
+
 export_builds() {
-  local target="${1:-all}"
+  local target="all"
+  local auto_release=1
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --no-release) auto_release=0 ;;
+      all|mac|win) target="$arg" ;;
+      *)
+        echo "Usage: ./tools/ew_dev.sh export [all|mac|win] [--no-release]" >&2
+        exit 1
+        ;;
+    esac
+  done
   require_godot
   local gver_full gver_tpl tpl_dir
   gver_full="$("$GODOT_BIN" --version 2>/dev/null | head -n 1)"
@@ -134,10 +200,6 @@ export_builds() {
   fi
   if [[ ! -d "$tpl_dir" ]]; then
     echo "ERROR: Godot export templates not found at $tpl_dir (detected version: $gver_full)" >&2
-    exit 1
-  fi
-  if [[ "$target" != "all" && "$target" != "mac" && "$target" != "win" ]]; then
-    echo "Usage: ./tools/ew_dev.sh export [all|mac|win]" >&2
     exit 1
   fi
 
@@ -178,7 +240,16 @@ export_builds() {
     echo "  >> Windows exe: $win_exe ($(du -h "$win_exe" | awk '{print $1}'))"
     echo "  >> Windows zip: $win_zip ($(du -h "$win_zip" | awk '{print $1}'))"
   fi
+  write_checksums
   echo "=== STANDALONE EXPORT COMPLETE ==="
+  if [[ "$auto_release" -eq 1 ]]; then
+    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+      publish_github_release ""
+    else
+      echo "  [note] GitHub Release upload skipped locally (gh not logged in)."
+      echo "         Run 'gh auth login' + './tools/ew_dev.sh release <tag>', OR 'git tag vX.Y.Z && git push --tags' (runs .github/workflows/release.yml)."
+    fi
+  fi
 }
 
 run_snap() {
@@ -421,7 +492,10 @@ case "$cmd" in
     package_playtest
     ;;
   export)
-    export_builds "${1:-all}"
+    export_builds "$@"
+    ;;
+  release)
+    publish_github_release "${1:-}"
     ;;
   check)
     echo "[1/6] Static Repo, DAG, Portability & MCP Audit..."

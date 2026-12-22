@@ -39,7 +39,7 @@ EWSim.simulate(orig_state: EWState, cmd: Dictionary) -> Dictionary
     - `EWBoardSkin` / `EWSchematicSkin` / `EWDioramaSkin`：抽象畫筆與**座標投影介面**（`compute_layout` / `tile_to_rect` / `tile_to_center` / `tile_to_polygon` / `screen_to_tile`），支援 **3D 日本立體紙雕微縮盆景**（`EWDioramaStage`、`EWDioramaTerrainBuilder`、`EWDioramaBiomeKits`、`EWDioramaFrostKit`、`EWDioramaMeshBatcher`、`EWDioramaUnitRig`、`EWDioramaFX3D`、`EWDioramaOverlay2D` + `godot/shaders/` 5 支著色器）與 **2D 示意圖**即時抽換，且 headless CI 走純數學投影退回。
     - `EWMotion`：純數學二階阻尼彈簧與微子步積分動作核心（30/60/120/240Hz 手感一致）。
     - `EWTimeline`：**統一視聽因果編排器**——將語義事件一次性編譯為帶時間戳的視覺與音效 Cue，`EWBoardFX` 與 `EWAudio`（48kHz 立體聲 `.ogg` + 零資源程序合成退回）共用同一份 `timeline`，徹底杜絕音畫延遲漂移。
-18. **模組化 UI 殼層（`godot/scripts/ui/`）**：將 `EWBattleInput`（純戰鬥輸入與瞄準 FSM）與 `EWAppFlow`（頂層畫面路由、與悔棋鎖步同步的指令重播錄製器與遠征自動存檔）自 `MainController` 抽離。
+18. **模組化 UI 殼層與自動化發行（`godot/scripts/ui/` + `.github/workflows/release.yml`）**：將 `EWBattleInput`（純戰鬥輸入與瞄準 FSM）、`EWAppFlow`（頂層畫面路由、與悔棋鎖步同步的指令重播錄製器與遠征自動存檔）及 `EWUICraft`（42 枚原創 SVG 圖標、按鍵帽、技能圓幣卡磚、入口銘牌與執行期 UI 截圖／缺陷遙測）自 `MainController` / `EWMainHUD` 抽離；字型由 `tools/build_fonts.py` 自 SIL OFL 1.1 上游烘焙為 5 套靜態權重子集（`Cinzel` + `Noto Serif TC` + `Noto Sans TC`，完整授權見 `godot/assets/fonts/LICENSES.md`），UI 9-Slice 與飾紋由 `tools/build_ui_assets.py` 程序生成，並透過 `./tools/ew_dev.sh export` / `release` 與 `.github/workflows/release.yml` 自動附帶 `SHA256SUMS.txt` 發佈至 GitHub Releases。
 
 ---
 

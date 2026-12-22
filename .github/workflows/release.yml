@@ -1,0 +1,95 @@
+name: Release Builds
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v5.0.0); blank uses v<version>-<short-sha>"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  export-and-release:
+    name: Build macOS & Windows and Publish Release
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.8-stable"
+      TEMPLATE_DIR_NAME: "4.8.stable"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run static audit
+        run: python3 tools/repo_check.py
+
+      - name: Cache Godot ${{ env.GODOT_VERSION }} Linux binary & export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot-bin
+            ~/.local/share/godot/export_templates/${{ env.TEMPLATE_DIR_NAME }}
+          key: godot-export-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Download Godot ${{ env.GODOT_VERSION }} & export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/godot-bin" "$HOME/.local/share/godot/export_templates/${TEMPLATE_DIR_NAME}"
+          BIN_ZIP="Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${BIN_ZIP}" -o "/tmp/${BIN_ZIP}"
+          unzip -q "/tmp/${BIN_ZIP}" -d "$HOME/.cache/godot-bin"
+          chmod +x "$HOME/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64"
+          TPL_TPZ="Godot_v${GODOT_VERSION}_export_templates.tpz"
+          curl -fsSL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/${TPL_TPZ}" -o "/tmp/${TPL_TPZ}"
+          unzip -q -j "/tmp/${TPL_TPZ}" "templates/*" -d "$HOME/.local/share/godot/export_templates/${TEMPLATE_DIR_NAME}"
+          rm -f "/tmp/${BIN_ZIP}" "/tmp/${TPL_TPZ}"
+
+      - name: Import Godot assets & export macOS/Windows standalone builds
+        run: |
+          set -euo pipefail
+          BIN="$HOME/.cache/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64"
+          export GODOT_BIN="$BIN"
+          "$BIN" --version
+          "$BIN" --headless --path godot --import --quit
+          ./tools/ew_dev.sh export all --no-release
+          ls -lh dist/
+
+      - name: Determine release tag
+        id: rel_tag
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            if [[ -n "${{ inputs.tag }}" ]]; then
+              echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+            else
+              APP_VER="$(sed -nE 's/^application\/short_version="([^"]+)"/\1/p' godot/export_presets.cfg | head -n 1 || true)"
+              echo "tag=v${APP_VER:-5.0.0}-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel_tag.outputs.tag }}
+          name: "ELEMENT WARS v5 (${{ steps.rel_tag.outputs.tag }})"
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            dist/ELEMENT-WARS-v5-macOS.zip
+            dist/ELEMENT-WARS-v5-Windows.zip
+            dist/SHA256SUMS.txt

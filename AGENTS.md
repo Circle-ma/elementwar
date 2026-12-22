@@ -14,23 +14,27 @@
 ├── tech_spec.md              # Data model, Schema v5 JSON spec, 18 automated invariants
 ├── art/                      # Art Direction Bible (art_bible.md), generation manifest & QA snaps
 ├── docs/nextgen_rubric.md    # 100-point Next-Gen visual & optical rubric
-├── .github/workflows/ci.yml  # Mechanical CI gate (audit, gdlint, boot, smoke, ui-test, snap audit, test --json, bench)
+├── .github/workflows/
+│   ├── ci.yml                # Mechanical CI gate (audit, gdlint, boot, smoke, ui-test, snap audit, test --json, bench)
+│   └── release.yml           # Automated macOS/Windows build + SHA256SUMS + GitHub Release publish on v* tags / dispatch
 ├── .agents/plugins/godot-editor-mcp/
 │   ├── mcp_config.json       # Portable POSIX stdio MCP launcher (zero hardcoded home paths)
 │   ├── hooks.json            # PreToolUse (res:// guard), PostToolUse (<50ms repo_check), SessionStart (env pulse)
 │   ├── rules/AGENTS.md       # Workspace agent rules
 │   └── skills/               # elementwars-toolchain, godot-expert, godot-getting-started, godot-playtest-and-debug
 ├── tools/
-│   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | art | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package | export
+│   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | art | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package | export | release
 │   ├── repo_check.py         # 24-check static gate: auto-discovered DAG/services/presentation/UI boundaries, zero-IO/zero-sfx/zero-RNG core purity, relic hygiene, UID (incl. shaders), MCP/CLI/RPC parity, test_integrity, file-budget, portability, art/manifest/shader hygiene & doc_sync (<0.1s)
 │   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 20 EW tools live)
 │   ├── visual_critic.py      # Anti-Goodhart hard-veto + CV optical metrics + dual-image Gemini Vision critic
+│   ├── build_fonts.py        # Reproducible SIL OFL 1.1 static-weight font subsetter (Cinzel, Noto Serif TC, Noto Sans TC)
+│   ├── build_ui_assets.py    # Original monochrome SVG icon atlas + 4x supersampled vellum/lacquer/seal 9-slice frames
 │   ├── art_gen.py / art_process.py / reprocess_units_birefnet.py / gen_stage3_assets.py # Asset-as-Code 2K papercraft generation & chroma matting pipeline
 │   ├── build_biome_models.py / build_frost_models.py # Procedural sculpted 3D GLB biome model builders
 │   ├── build_audio_foley.py / build_biome_audio.py   # 48kHz stereo physical-modeling foley & biome BGM/ambience builders
 │   └── hooks/                # Portable git pre-commit & pre-push hooks (`./tools/ew_dev.sh install-hooks`)
 └── godot/                    # Godot 4.7 project root (res://)
-    ├── assets/               # Runtime media: audio/ (48kHz OGG foley/BGM/ambience), fonts/ (Cinzel + NotoSerifTC), models/ (sculpted biome GLBs), papercraft/ (pack_manifest.json + textures)
+    ├── assets/               # Runtime media: audio/ (48kHz OGG foley/BGM/ambience), fonts/ (5 static SIL OFL 1.1 TTFs + LICENSES.md), models/ (sculpted biome GLBs), papercraft/ (pack_manifest.json + textures + UI 9-slices), ui/icons/ (42 original SVG icons)
     ├── shaders/              # 5 custom Godot shaders (paper_cardstock_3d, paper_element_3d, papercraft_unit_3d, diorama_post_2d, foil_tarot_2d)
     ├── levels/
     │   ├── builtin/*.json    # All 10 official Expedition stages & Emergent Puzzles (Schema v5 JSON)
@@ -41,7 +45,7 @@
     │   ├── services/         # Thin I/O & i18n adapters: EWStorage (all FileAccess/DirAccess/DisplayServer + auto-save/replay) & EWLocale (zh_TW/en)
     │   ├── presentation/     # Strictly read-only swappable art/projection/motion/timeline layer: EWVisualPack, EWPresentationFrame, EWBoardSkin, EWSchematicSkin, EWDioramaSkin, EWDioramaStage, EWDioramaTerrainBuilder, EWDioramaBiomeKits, EWDioramaFrostKit, EWDioramaMeshBatcher, EWDioramaUnitRig, EWDioramaFX3D, EWDioramaOverlay2D, EWMotion (2nd-order damped springs), EWTimeline, EWBoardFX
     │   ├── tools/            # EWAgentTools (shared CLI/REPL/MCP service) + EWMCPTools (20 @mcp_tool entries)
-    │   └── ui/               # Modular input/flow/layout shell: MainController, EWBattleInput (pure input FSM), EWAppFlow (screen router + lockstep undo/replay/auto-save), EWMainHUD, BoardView (delegating projection + render to active EWBoardSkin), EWAudio (48kHz OGG + procedural synth fallback consuming EWTimeline), CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel
+    │   └── ui/               # Modular input/flow/layout shell: MainController, EWBattleInput (pure input FSM), EWAppFlow (screen router + lockstep undo/replay/auto-save), EWMainHUD, EWUICraft (SVG icons, skill medallions, keycaps, entry plaques & UI snapshot introspector), BoardView (delegating projection + render to active EWBoardSkin), EWAudio (48kHz OGG + procedural synth fallback consuming EWTimeline), CampaignDraftUI, EWInspectorFormatter, EWTheme, EWSettings, TutorialUI, SandboxPanel
     └── tests/                # agent_cli.gd (CLI + JSONL REPL), test_runner.gd + suites/*, ui_smoke_test.gd, ui_snapshot.gd, playability_bench.gd
 ```
 
@@ -90,10 +94,12 @@
 ./tools/ew_dev.sh test --filter=relic --json      # Sub-second single-test JSON feedback
 ./tools/ew_dev.sh doctor --json                   # Pure JSON workspace & toolchain health check
 ./tools/ew_dev.sh install-hooks                   # Install portable git pre-commit & pre-push hooks
-./tools/ew_dev.sh export [all|mac|win]            # Compile standalone macOS .app & Windows .exe (+ ZIPs) in dist/
+./tools/ew_dev.sh export [all|mac|win] [--no-release] # Compile standalone macOS/Windows builds (+ ZIPs & SHA256SUMS.txt) in dist/
+./tools/ew_dev.sh release [tag]                   # Upload dist/ release ZIPs + checksums to GitHub Releases via gh CLI
 ```
 - **Auto-Commit & Push**: After `./tools/ew_dev.sh check` passes on code/config/level changes, commit with a descriptive message and `git push origin main`.
-- **Auto-Export After Major Changes**: After every major gameplay, visual, audio, or UI milestone passes `./tools/ew_dev.sh check`, run `./tools/ew_dev.sh export` to rebuild standalone macOS (`dist/mac/ELEMENT WARS v5.app` + `dist/ELEMENT-WARS-v5-macOS.zip`) and Windows (`dist/windows/ELEMENT-WARS-v5.exe` + `dist/ELEMENT-WARS-v5-Windows.zip`) release builds (`dist/` stays gitignored).
+- **Auto-Export & GitHub Releases**: After every major gameplay, visual, audio, or UI milestone passes `./tools/ew_dev.sh check`, run `./tools/ew_dev.sh export` (builds macOS/Windows + `SHA256SUMS.txt` in gitignored `dist/`) and publish to GitHub Releases via `./tools/ew_dev.sh release <tag>` (when `gh` is logged in) or push an annotated `v*` tag to trigger `.github/workflows/release.yml`.
+- **Asset & Font Licensing Hygiene**: Keep fonts static-weight instanced from SIL OFL 1.1 sources via `tools/build_fonts.py` with full upstream notices in `godot/assets/fonts/LICENSES.md`. Author UI icons via `tools/build_ui_assets.py` (original monochrome SVGs, zero OS emojis or unlicensed art).
 
 ### B. Pure-JSON Headless AI Agent CLI & Persistent JSONL REPL (`EWAgentTools`)
 All JSON flags accept inline strings, `@path/to/file.json`, or `-` (stdin):
