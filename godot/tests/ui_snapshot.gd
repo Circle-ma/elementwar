@@ -22,7 +22,7 @@ func _run() -> void:
 		return
 	_started = true
 
-	var args := _parse_args(OS.get_cmdline_user_args())
+	var args := EWAgentTools.parse_cli_args(OS.get_cmdline_user_args())
 	var level := String(args.get("level", "aqueduct_trial"))
 	var tutorial_id := String(args.get("tutorial", ""))
 	var out_png := String(args.get("out", ""))
@@ -72,15 +72,33 @@ func _run() -> void:
 
 	await process_frame
 
-	# Optional command replay before snapshot
+	# Optional command replay before snapshot (fail loudly on malformed or rejected commands)
 	if args.has("commands"):
 		var cmds_raw: Variant = JSON.parse_string(String(args["commands"]))
-		if cmds_raw is Array:
-			for raw_c in (cmds_raw as Array):
-				if raw_c is Dictionary:
-					var norm := EWAgentTools.normalize_cmd(raw_c as Dictionary)
-					main.call("commit_command", norm)
-					await process_frame
+		if not (cmds_raw is Array):
+			print(JSON.stringify({"ok": false, "error": "--commands must be a JSON array"}))
+			quit(1)
+			return
+		var cmd_idx := 0
+		for raw_c in (cmds_raw as Array):
+			cmd_idx += 1
+			if not (raw_c is Dictionary):
+				print(JSON.stringify({"ok": false, "error": "Command %d must be a JSON object" % cmd_idx}))
+				quit(1)
+				return
+			var norm := EWAgentTools.normalize_cmd(raw_c as Dictionary)
+			var pre_st: EWState = main.get("state") as EWState
+			var check_res := EWSim.simulate(pre_st, norm)
+			if not bool(check_res.get("valid", false)):
+				print(JSON.stringify({
+					"ok": false,
+					"error": "Snapshot command %d rejected: %s" % [cmd_idx, String(check_res.get("error", ""))],
+					"error_code": String(check_res.get("error_code", "")),
+				}))
+				quit(1)
+				return
+			main.call("commit_command", norm)
+			await process_frame
 
 	# Optional UI modes / overlays
 	if args.has("sandbox"):
@@ -204,16 +222,3 @@ func _parse_coord(raw: String) -> Vector2i:
 	if parts.size() == 2 and parts[0].strip_edges().is_valid_int() and parts[1].strip_edges().is_valid_int():
 		return Vector2i(parts[0].strip_edges().to_int(), parts[1].strip_edges().to_int())
 	return Vector2i(-1, -1)
-
-
-func _parse_args(raw: PackedStringArray) -> Dictionary:
-	var out: Dictionary = {}
-	for tok in raw:
-		if tok.begins_with("--"):
-			var body := tok.substr(2)
-			var eq := body.find("=")
-			if eq >= 0:
-				out[body.substr(0, eq)] = body.substr(eq + 1)
-			elif not body.is_empty():
-				out[body] = "true"
-	return out

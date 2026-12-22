@@ -65,14 +65,43 @@ static func load_config_dict(path: String, schema: Dictionary) -> Dictionary:
 	return out
 
 
-static func save_config_dict(path: String, schema: Dictionary, values: Dictionary, allow_headless: bool = false) -> void:
+static func _skip_default_in_headless(path: String, default_path: String, allow_headless: bool = false) -> bool:
+	return is_headless() and not allow_headless and path == default_path
+
+
+static func _write_text_atomic(path: String, content: String) -> Dictionary:
+	ensure_dir(path.get_base_dir())
+	var tmp_path := path + ".tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "error": "Cannot write file: " + path, "path": path}
+	f.store_string(content)
+	var write_err := f.get_error()
+	f.flush()
+	f.close()
+	if write_err != OK:
+		remove_file(tmp_path)
+		return {"ok": false, "error": "Write failed (%d): %s" % [write_err, path], "path": path}
+	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
+	var abs_dst := ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(abs_dst)
+	var ren_err := DirAccess.rename_absolute(abs_tmp, abs_dst)
+	if ren_err != OK:
+		remove_file(tmp_path)
+		return {"ok": false, "error": "Atomic commit failed (%d): %s" % [ren_err, path], "path": path}
+	return {"ok": true, "path": path}
+
+
+static func save_config_dict(path: String, schema: Dictionary, values: Dictionary, allow_headless: bool = false) -> int:
 	if is_headless() and not allow_headless:
-		return
+		return OK
+	ensure_dir(path.get_base_dir())
 	var cfg := ConfigFile.new()
 	for k in schema.keys():
 		var spec: Array = schema[k]
 		cfg.set_value(String(spec[0]), String(spec[1]), values.get(k, spec[2]))
-	cfg.save(path)
+	return cfg.save(path)
 
 
 static func install_scenario_loader(force: bool = false) -> void:
@@ -107,13 +136,7 @@ static func remove_file(path: String) -> int:
 
 
 static func write_json_file(path: String, data: Variant, indent: String = "  ") -> Dictionary:
-	ensure_dir(path.get_base_dir())
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return {"ok": false, "error": "Cannot write file: " + path, "path": path}
-	f.store_string(JSON.stringify(data, indent))
-	f.close()
-	return {"ok": true, "path": path}
+	return _write_text_atomic(path, JSON.stringify(data, indent))
 
 
 static func read_json_file(path: String) -> Dictionary:
@@ -133,13 +156,7 @@ static func read_json_file(path: String) -> Dictionary:
 # ==============================================================================
 
 static func save_level(st: EWState, path: String, include_runtime_state: bool = false) -> Dictionary:
-	ensure_dir(path.get_base_dir())
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return {"ok": false, "error": "Cannot write file: " + path}
-	f.store_string(EWSerializer.to_json_string(st, include_runtime_state))
-	f.close()
-	return {"ok": true, "path": path}
+	return _write_text_atomic(path, EWSerializer.to_json_string(st, include_runtime_state))
 
 
 static func load_level(path: String, auto_telegraph_if_missing: bool = true) -> Dictionary:
@@ -160,9 +177,11 @@ static func list_custom_levels(dir_path: String = EWSerializer.LEVELS_DIR) -> Ar
 		if not d.current_is_dir() and fname.ends_with(".json"):
 			var full := dir_path.path_join(fname)
 			var title := fname.get_basename()
-			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(full))
-			if parsed is Dictionary and (parsed as Dictionary).has("meta"):
-				title = String((parsed as Dictionary)["meta"].get("title", title))
+			var rj := read_json_file(full)
+			if bool(rj.get("ok", false)):
+				var d_obj: Dictionary = rj["data"] as Dictionary
+				if d_obj.has("meta") and d_obj["meta"] is Dictionary:
+					title = String((d_obj["meta"] as Dictionary).get("title", title))
 			res.append({"path": full, "filename": fname, "title": title})
 		fname = d.get_next()
 	d.list_dir_end()
@@ -177,7 +196,7 @@ static func list_custom_levels(dir_path: String = EWSerializer.LEVELS_DIR) -> Ar
 # ==============================================================================
 
 static func load_campaign_run_counter(path: String = CAMPAIGN_META_PATH) -> int:
-	if is_headless() and path == CAMPAIGN_META_PATH:
+	if _skip_default_in_headless(path, CAMPAIGN_META_PATH):
 		return 0
 	var r := read_json_file(path)
 	if not bool(r.get("ok", false)):
@@ -187,25 +206,25 @@ static func load_campaign_run_counter(path: String = CAMPAIGN_META_PATH) -> int:
 
 static func next_campaign_run_counter(path: String = CAMPAIGN_META_PATH) -> int:
 	var nxt := load_campaign_run_counter(path) + 1
-	if not is_headless() or path != CAMPAIGN_META_PATH:
+	if not _skip_default_in_headless(path, CAMPAIGN_META_PATH):
 		write_json_file(path, {"run_counter": nxt}, "")
 	return nxt
 
 
 static func has_active_run(path: String = ACTIVE_RUN_PATH) -> bool:
-	if is_headless() and path == ACTIVE_RUN_PATH:
+	if _skip_default_in_headless(path, ACTIVE_RUN_PATH):
 		return false
 	return FileAccess.file_exists(path)
 
 
 static func save_active_run(run_dict: Dictionary, path: String = ACTIVE_RUN_PATH, allow_headless: bool = false) -> Dictionary:
-	if is_headless() and not allow_headless and path == ACTIVE_RUN_PATH:
+	if _skip_default_in_headless(path, ACTIVE_RUN_PATH, allow_headless):
 		return {"ok": true, "skipped_headless": true, "path": path}
 	return write_json_file(path, run_dict)
 
 
 static func load_active_run(path: String = ACTIVE_RUN_PATH, allow_headless: bool = false) -> Dictionary:
-	if is_headless() and not allow_headless and path == ACTIVE_RUN_PATH:
+	if _skip_default_in_headless(path, ACTIVE_RUN_PATH, allow_headless):
 		return {"valid": false, "errors": ["No saved run in headless mode"]}
 	var r := read_json_file(path)
 	if not bool(r.get("ok", false)):
@@ -214,7 +233,7 @@ static func load_active_run(path: String = ACTIVE_RUN_PATH, allow_headless: bool
 
 
 static func clear_active_run(path: String = ACTIVE_RUN_PATH, allow_headless: bool = false) -> void:
-	if is_headless() and not allow_headless and path == ACTIVE_RUN_PATH:
+	if _skip_default_in_headless(path, ACTIVE_RUN_PATH, allow_headless):
 		return
 	if FileAccess.file_exists(path):
 		remove_file(path)
@@ -233,7 +252,7 @@ static func save_replay(replay_dict: Dictionary, path: String) -> Dictionary:
 # ==============================================================================
 
 static func load_tutorial_progress(path: String = TUTORIAL_PROGRESS_PATH) -> Dictionary:
-	if is_headless() and path == TUTORIAL_PROGRESS_PATH:
+	if _skip_default_in_headless(path, TUTORIAL_PROGRESS_PATH):
 		return {}
 	var r := read_json_file(path)
 	if not bool(r.get("ok", false)):
@@ -242,6 +261,6 @@ static func load_tutorial_progress(path: String = TUTORIAL_PROGRESS_PATH) -> Dic
 
 
 static func save_tutorial_progress(done: Dictionary, path: String = TUTORIAL_PROGRESS_PATH) -> void:
-	if is_headless() and path == TUTORIAL_PROGRESS_PATH:
+	if _skip_default_in_headless(path, TUTORIAL_PROGRESS_PATH):
 		return
 	write_json_file(path, done, "")

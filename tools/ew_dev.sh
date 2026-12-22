@@ -25,6 +25,16 @@ find_godot_bin() {
 GODOT_BIN="$(find_godot_bin || true)"
 UVX_BIN="${UVX_BIN:-$(command -v uvx 2>/dev/null || printf '%s' "$HOME/.local/bin/uvx")}"
 
+run_gdtool() {
+  local tool="$1"
+  shift
+  if command -v "$tool" >/dev/null 2>&1; then
+    (cd "$GODOT_DIR" && "$tool" "$@")
+  else
+    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit "$tool" "$@")
+  fi
+}
+
 require_godot() {
   if [[ -z "$GODOT_BIN" || ! -x "$GODOT_BIN" ]]; then
     echo "ERROR: Godot 4.7+ executable not found. Install Godot 4.7 or set GODOT_BIN=/path/to/Godot." >&2
@@ -32,7 +42,8 @@ require_godot() {
   fi
   local cache="$GODOT_DIR/.godot/global_script_class_cache.cfg"
   if [[ ! -f "$cache" ]] || find "$GODOT_DIR/scripts" "$GODOT_DIR/tests" "$GODOT_DIR/assets" "$GODOT_DIR/shaders" \
-    \( -name "*.gd" -o -name "*.png" -o -name "*.jpg" -o -name "*.glb" -o -name "*.ogg" -o -name "*.ttf" -o -name "*.gdshader" \) -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
+    \( -name "*.gd" -o -name "*.png" -o -name "*.jpg" -o -name "*.svg" -o -name "*.glb" -o -name "*.ogg" -o -name "*.ttf" -o -name "*.gdshader" \) \
+    -newer "$cache" -print -quit 2>/dev/null | grep -q .; then
     "$GODOT_BIN" --headless --path "$GODOT_DIR" --import >/dev/null 2>&1 || true
   fi
 }
@@ -44,7 +55,7 @@ Usage: ./tools/ew_dev.sh <command> [args...]
 
 Commands:
   play          Launch playable game window directly ([H] Codex, [F2] Sandbox, [F11] Fullscreen)
-  quick         Fast AI dev gate (22-check static audit + lint + boot + smoke)
+  quick         Fast AI dev gate (24-check static audit + lint + boot + smoke)
   check         Run full 6-stage gate (audit + lint + boot + ui-test + test + bench)
   audit         Run static DAG, UID, MCP parity, budget, portability & level audit [--json]
   smoke         Run pure-JSON serializer & level roundtrip smoke check (cli --mode=smoke)
@@ -68,13 +79,15 @@ Commands:
 EOF
 }
 
+GODOT_FAIL_RE="SCRIPT ERROR:|ERROR: Failed to load|Parse Error:|USER ERROR:|ASSERTION FAILED|\[FAIL\]"
+
 run_godot_checked() {
   require_godot
   local out
   local rc=0
   out="$("$GODOT_BIN" --no-header "$@" 2>&1)" || rc=$?
   printf '%s\n' "$out"
-  if [[ $rc -ne 0 ]] || printf '%s' "$out" | grep -qE "SCRIPT ERROR:|ERROR: Failed to load|\[FAIL\]"; then
+  if [[ $rc -ne 0 ]] || printf '%s' "$out" | grep -qE "$GODOT_FAIL_RE"; then
     echo "ERROR: Godot execution reported script or assertion failure!" >&2
     return 1
   fi
@@ -85,7 +98,7 @@ run_godot_stage_bg() {
   shift
   local rc=0
   "$GODOT_BIN" --no-header "$@" >"$log_file" 2>&1 || rc=$?
-  if [[ $rc -ne 0 ]] || grep -qE "SCRIPT ERROR:|ERROR: Failed to load|\[FAIL\]" "$log_file"; then
+  if [[ $rc -ne 0 ]] || grep -qE "$GODOT_FAIL_RE" "$log_file"; then
     return 1
   fi
   return 0
@@ -214,24 +227,29 @@ run_doctor() {
     audit_json="$(python3 "$ROOT_DIR/tools/repo_check.py" --json || true)"
     local pre_commit_ok="false"
     local pre_push_ok="false"
-    [[ -x "$ROOT_DIR/.git/hooks/pre-commit" ]] && pre_commit_ok="true"
-    [[ -x "$ROOT_DIR/.git/hooks/pre-push" ]] && pre_push_ok="true"
+    [[ -x "$ROOT_DIR/.git/hooks/pre-commit" ]] && cmp -s "$ROOT_DIR/.git/hooks/pre-commit" "$ROOT_DIR/tools/hooks/pre-commit" && pre_commit_ok="true"
+    [[ -x "$ROOT_DIR/.git/hooks/pre-push" ]] && cmp -s "$ROOT_DIR/.git/hooks/pre-push" "$ROOT_DIR/tools/hooks/pre-push" && pre_push_ok="true"
     GODOT_BIN="$GODOT_BIN" GVER="$gver" UVX_BIN="$UVX_BIN" AUDIT_JSON="$audit_json" \
       PRE_COMMIT_OK="$pre_commit_ok" PRE_PUSH_OK="$pre_push_ok" python3 - <<'PY'
-import json, os, shutil
+import json, os, re, shutil
 audit = {}
 try:
     audit = json.loads(os.environ.get("AUDIT_JSON", "{}"))
 except Exception:
     audit = {"ok": False}
 gbin = os.environ.get("GODOT_BIN", "")
+gver = os.environ.get("GVER", "")
 uvx = os.environ.get("UVX_BIN", "")
+mv = re.match(r"(\d+)\.(\d+)", gver)
+ver_ok = bool(mv and (int(mv.group(1)), int(mv.group(2))) >= (4, 7))
 print(json.dumps({
-    "ok": bool(gbin) and bool(audit.get("ok", False)),
+    "ok": bool(gbin) and ver_ok and bool(audit.get("ok", False)),
     "godot_bin": gbin,
-    "godot_version": os.environ.get("GVER", ""),
+    "godot_version": gver,
+    "godot_version_ok": ver_ok,
     "uvx_available": bool(uvx and os.path.exists(uvx)) or bool(shutil.which("uvx")),
-    "git_hooks": {
+    "gdlint_local": bool(shutil.which("gdlint")),
+    "git_hooks_synced": {
         "pre_commit": os.environ.get("PRE_COMMIT_OK") == "true",
         "pre_push": os.environ.get("PRE_PUSH_OK") == "true",
     },
@@ -259,10 +277,10 @@ shift || true
 
 case "$cmd" in
   lint)
-    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
+    run_gdtool gdlint scripts tests
     ;;
   format)
-    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdformat --line-length 140 "$@" scripts tests)
+    run_gdtool gdformat --line-length 140 "$@" scripts tests
     ;;
   audit)
     python3 "$ROOT_DIR/tools/repo_check.py" "$@"
@@ -355,7 +373,7 @@ case "$cmd" in
     local_tmp="$(mktemp -d)"
     bg_pids=()
     trap 'for p in "${bg_pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$local_tmp"' EXIT INT TERM
-    (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests) >"$local_tmp/lint.log" 2>&1 &
+    run_gdtool gdlint scripts tests >"$local_tmp/lint.log" 2>&1 &
     pid_lint=$!
     run_godot_stage_bg "$local_tmp/boot.log" --headless --path "$GODOT_DIR" --quit-after 15 &
     pid_boot=$!
@@ -410,7 +428,7 @@ case "$cmd" in
     python3 "$ROOT_DIR/tools/repo_check.py"
     if [[ "${1:-}" == "--sequential" ]]; then
       echo "[2/6] GDScript Static Lint (gdlint)..."
-      (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests)
+      run_gdtool gdlint scripts tests
       echo "[3/6] Headless Scene Boot (Main.tscn)..."
       run_godot_checked --headless --path "$GODOT_DIR" --quit-after 15
       echo "[4/6] End-to-End UI, Sandbox & Agent Snapshot Smoke Test..."
@@ -424,7 +442,7 @@ case "$cmd" in
       local_tmp="$(mktemp -d)"
       bg_pids=()
       trap 'for p in "${bg_pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$local_tmp"' EXIT INT TERM
-      (cd "$GODOT_DIR" && "$UVX_BIN" --from gdtoolkit gdlint scripts tests) >"$local_tmp/lint.log" 2>&1 &
+      run_gdtool gdlint scripts tests >"$local_tmp/lint.log" 2>&1 &
       pid_lint=$!
       run_godot_stage_bg "$local_tmp/boot.log" --headless --path "$GODOT_DIR" --quit-after 15 &
       pid_boot=$!

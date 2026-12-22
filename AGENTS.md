@@ -22,7 +22,7 @@
 │   └── skills/               # elementwars-toolchain, godot-expert, godot-getting-started, godot-playtest-and-debug
 ├── tools/
 │   ├── ew_dev.sh             # Single entrypoint: quick | check | play | test | ui-test | bench | cli | repl | snap | art | audit | smoke | lint | format | doctor | mcp-probe | install-hooks | package | export
-│   ├── repo_check.py         # 22-check static gate: auto-discovered DAG/services/presentation/UI boundaries, zero-IO/zero-sfx/zero-RNG core purity, relic hygiene, UID (incl. shaders), MCP parity, file-budget, portability, art/manifest/shader hygiene & doc_sync (<0.1s)
+│   ├── repo_check.py         # 24-check static gate: auto-discovered DAG/services/presentation/UI boundaries, zero-IO/zero-sfx/zero-RNG core purity, relic hygiene, UID (incl. shaders), MCP/CLI/RPC parity, test_integrity, file-budget, portability, art/manifest/shader hygiene & doc_sync (<0.1s)
 │   ├── mcp_probe.py          # End-to-end Godot 4.7 Editor MCP bridge verification (verifies all 20 EW tools live)
 │   ├── visual_critic.py      # Anti-Goodhart hard-veto + CV optical metrics + dual-image Gemini Vision critic
 │   ├── art_gen.py / art_process.py / reprocess_units_birefnet.py / gen_stage3_assets.py # Asset-as-Code 2K papercraft generation & chroma matting pipeline
@@ -82,7 +82,7 @@
 
 ### A. Verification Gates & Targeted JSON Testing
 ```bash
-./tools/ew_dev.sh quick                           # Fast loop (~4s): 22-check repo_check + gdlint + headless boot + smoke
+./tools/ew_dev.sh quick                           # Fast loop (~4s): 24-check repo_check + gdlint + headless boot + smoke
 ./tools/ew_dev.sh check                           # Full 6-stage gate: audit -> gdlint -> boot -> ui-test -> 4-tier fuzz -> 6-axis bench
 ./tools/ew_dev.sh test --list                     # List all 7 modular suites & 59 test cases
 ./tools/ew_dev.sh cli --mode=audit-contracts      # Live in-engine architecture & registry contract audit

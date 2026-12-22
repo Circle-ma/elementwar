@@ -1020,12 +1020,19 @@ static func build_agent_ui_snapshot(main: MainController) -> Dictionary:
 
 	var truncated_labels: Array[String] = []
 	_collect_truncated_controls(main, truncated_labels)
+	if not truncated_labels.is_empty():
+		defects.append("Truncated labels detected (%d): %s" % [truncated_labels.size(), ", ".join(truncated_labels)])
 	var overlay_metrics: Dictionary = {"face_occlusion_count": 0, "face_occlusion_px": 0.0}
 	var optical_metrics: Dictionary = {"subviewport_size": [0, 0], "dof_enabled": false, "sdfgi_enabled": false}
 	if main.board_view != null and main.board_view.skin is EWDioramaSkin:
 		var ds: EWDioramaSkin = main.board_view.skin as EWDioramaSkin
 		overlay_metrics = ds.get_last_overlay_metrics()
 		optical_metrics = ds.get_optical_telemetry()
+	if int(overlay_metrics.get("face_occlusion_count", 0)) > 0:
+		defects.append("Face occlusion detected: %d badge(s) (%.1f px)" % [
+			int(overlay_metrics.get("face_occlusion_count", 0)),
+			float(overlay_metrics.get("face_occlusion_px", 0.0)),
+		])
 	var ogg_cnt: int = int(main.audio.call("get_loaded_ogg_count")) if (main.audio != null and main.audio.has_method("get_loaded_ogg_count")) else 0
 
 	var st := main.state

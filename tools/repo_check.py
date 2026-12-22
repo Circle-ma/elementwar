@@ -40,7 +40,26 @@ CORE_DAG: list[tuple[str, str, int]] = [
 
 CLASS_NAME_RE = re.compile(r"^class_name\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.MULTILINE)
 PRESENTATION_ALLOWED_CORE = {"EWTypes", "EWConfig", "EWEvents", "EWState"}
-TOTAL_STATIC_CHECKS = 22
+TOTAL_STATIC_CHECKS = 24
+
+
+def discover_mcp_tool_names() -> list[str]:
+    """Parse all @mcp_tool function names from godot/scripts/tools/ew_mcp_tools.gd (single source for probe & parity)."""
+    mcp_path = GODOT_DIR / "scripts" / "tools" / "ew_mcp_tools.gd"
+    if not mcp_path.exists():
+        return []
+    lines = mcp_path.read_text(encoding="utf-8").splitlines()
+    names: list[str] = []
+    for idx, line in enumerate(lines):
+        if line.strip().startswith("## @mcp_tool"):
+            ni = idx + 1
+            while ni < len(lines) and lines[ni].strip().startswith("@"):
+                ni += 1
+            if ni < len(lines):
+                m = re.match(r"func\s+([a-zA-Z0-9_]+)\s*\(", lines[ni].strip())
+                if m:
+                    names.append(m.group(1))
+    return names
 
 
 def discover_layer_classes(layer: str) -> list[str]:
@@ -79,10 +98,7 @@ def get_presentation_forbidden_classes() -> list[str]:
 
 def collect_live_metrics() -> dict[str, int]:
     """Compute exact live repository counts from source files (single source of truth for doc_sync & JSON)."""
-    mcp_path = GODOT_DIR / "scripts" / "tools" / "ew_mcp_tools.gd"
-    n_mcp = 0
-    if mcp_path.exists():
-        n_mcp = sum(1 for line in mcp_path.read_text(encoding="utf-8").splitlines() if line.strip().startswith("## @mcp_tool"))
+    n_mcp = len(discover_mcp_tool_names())
     suites_dir = GODOT_DIR / "tests" / "suites"
     suite_files = sorted(suites_dir.glob("suite_*.gd")) if suites_dir.exists() else []
     n_tests = 0
@@ -112,7 +128,7 @@ CORE_FORBIDDEN_PRESENTATION_RE = re.compile(
 CORE_FORBIDDEN_IO_RE = re.compile(
     r"\b(?:"
     r"FileAccess|DirAccess|DisplayServer|ProjectSettings|ConfigFile|"
-    r"OS|ResourceLoader|HTTPRequest|SceneTree|RandomNumberGenerator"
+    r"OS|ResourceLoader|HTTPRequest|SceneTree|RandomNumberGenerator|Time|Engine"
     r")\b|(?<!\.)\b(?:load|preload|randf|randi|randomize)\s*\("
 )
 
@@ -387,11 +403,17 @@ def check_portability() -> list[str]:
         ROOT / "README.md",
         ROOT / "manual.md",
         ROOT / "tech_spec.md",
+        ROOT / "play_mac.command",
+        ROOT / "play_win.bat",
+        GODOT_DIR / "project.godot",
     ]
-    for folder in (ROOT / ".agents", ROOT / "tools", GODOT_DIR / "scripts", GODOT_DIR / "tests"):
+    for folder in (ROOT / ".agents", ROOT / "tools", ROOT / "art", ROOT / "docs", GODOT_DIR / "scripts", GODOT_DIR / "tests"):
         if not folder.exists():
             continue
         for p in sorted(folder.rglob("*")):
+            rel_parts = p.relative_to(ROOT).parts
+            if len(rel_parts) >= 2 and rel_parts[0] == "art" and rel_parts[1] in {"raw", "qa"}:
+                continue
             if p.is_file() and p.suffix in {".md", ".json", ".py", ".sh", ".gd", ".yml", ".yaml"}:
                 scan_paths.append(p)
     for path in scan_paths:
@@ -463,6 +485,10 @@ def check_builtin_levels() -> list[str]:
             errors.append(f"BuiltinLevels: missing canonical JSON {jp.relative_to(ROOT)}")
         else:
             errors.extend(_validate_level_json_file(jp, "BuiltinLevels"))
+    reg_set = set(ids)
+    for jp in sorted(builtin_dir.glob("*.json")):
+        if jp.stem not in reg_set:
+            errors.append(f"BuiltinLevels: orphan unregistered JSON {jp.relative_to(ROOT)}")
     return errors
 
 
@@ -664,6 +690,89 @@ def check_remove_body_hygiene() -> list[str]:
     return errors
 
 
+def check_test_integrity() -> list[str]:
+    """Ensure every suite_*.gd is registered in test_runner.gd and every test_* matches get_test_names()."""
+    errors: list[str] = []
+    runner_p = GODOT_DIR / "tests" / "test_runner.gd"
+    suites_dir = GODOT_DIR / "tests" / "suites"
+    if not runner_p.exists() or not suites_dir.exists():
+        return ["TestIntegrity: missing test_runner.gd or suites/ directory"]
+    runner_txt = strip_gd_comments(runner_p.read_text(encoding="utf-8"))
+    for sf in sorted(suites_dir.glob("suite_*.gd")):
+        txt = sf.read_text(encoding="utf-8")
+        mc = CLASS_NAME_RE.search(txt)
+        if not mc:
+            errors.append(f"TestIntegrity: {sf.relative_to(ROOT)} missing class_name")
+            continue
+        cls_name = mc.group(1)
+        if not re.search(rf"\b{re.escape(cls_name)}\b", runner_txt):
+            errors.append(f"TestIntegrity: suite {cls_name} ({sf.name}) is not registered in test_runner.gd")
+        funcs = set(re.findall(r"^static func (test_[A-Za-z0-9_]+)\s*\(", txt, re.MULTILINE))
+        m_list = re.search(r"func get_test_names\(\).*?return\s*\[(.*?)\]", txt, re.DOTALL)
+        if not m_list:
+            errors.append(f"TestIntegrity: {sf.name} missing get_test_names() return list")
+            continue
+        listed = re.findall(r'"(test_[A-Za-z0-9_]+)"', m_list.group(1))
+        listed_set = set(listed)
+        if len(listed) != len(listed_set):
+            errors.append(f"TestIntegrity: {sf.name} has duplicate entries in get_test_names()")
+        for missing in sorted(funcs - listed_set):
+            errors.append(f"TestIntegrity: {sf.name} defines {missing}() but omits it from get_test_names()")
+        for ghost in sorted(listed_set - funcs):
+            errors.append(f"TestIntegrity: {sf.name} lists nonexistent {ghost}() in get_test_names()")
+    return errors
+
+
+def check_agent_parity() -> list[str]:
+    """Verify unique @mcp_tool names delegating to EWAgentTools plus CLI/RPC/MCP surface parity."""
+    errors: list[str] = []
+    mcp_p = GODOT_DIR / "scripts" / "tools" / "ew_mcp_tools.gd"
+    cli_p = GODOT_DIR / "tests" / "agent_cli.gd"
+    tools_p = GODOT_DIR / "scripts" / "tools" / "ew_agent_tools.gd"
+    if not (mcp_p.exists() and cli_p.exists() and tools_p.exists()):
+        return ["AgentParity: missing ew_mcp_tools.gd, agent_cli.gd, or ew_agent_tools.gd"]
+
+    mcp_raw = mcp_p.read_text(encoding="utf-8")
+    names = discover_mcp_tool_names()
+    if len(names) != len(set(names)):
+        errors.append(f"AgentParity: duplicate @mcp_tool names in ew_mcp_tools.gd: {names}")
+    blocks = re.split(r"(?=^func ew_)", mcp_raw, flags=re.MULTILINE)
+    for blk in blocks[1:]:
+        m = re.match(r"func\s+(ew_[a-zA-Z0-9_]+)\s*\(", blk)
+        if m and "EWAgentTools." not in blk:
+            errors.append(f"AgentParity: {m.group(1)}() does not delegate to EWAgentTools")
+
+    # Map canonical MCP tool names -> expected RPC ops & CLI modes
+    mcp_to_op = {
+        "ew_get_schema": "schema", "ew_list_levels": "list", "ew_inspect_level": "inspect",
+        "ew_step_state": "step", "ew_preview_turn": "preview", "ew_recommend_actions": "recommend",
+        "ew_validate_level": "validate", "ew_bench_level": "bench", "ew_simulate_campaign": "campaign",
+        "ew_sweep_param": "sweep", "ew_replay_commands": "replay", "ew_create_level": "create",
+        "ew_patch_level": "patch", "ew_export_level": "export", "ew_delete_level": "delete",
+        "ew_session_cmd": "session", "ew_run_smoke_check": "smoke", "ew_verify_replay": "verify_replay",
+        "ew_inspect_save": "inspect_save", "ew_audit_contracts": "audit_contracts",
+    }
+    tools_txt = tools_p.read_text(encoding="utf-8")
+    m_rpc = re.search(r"static func dispatch_rpc\(.*?(?=\nstatic func |\Z)", tools_txt, re.DOTALL)
+    rpc_ops = set(re.findall(r'^\t\t"([a-z_]+)"', m_rpc.group(0), re.MULTILINE)) if m_rpc else set()
+    cli_txt = cli_p.read_text(encoding="utf-8")
+    cli_modes = {s.replace("-", "_") for s in re.findall(r'^\t\t"([a-z_-]+)"', cli_txt, re.MULTILINE)}
+
+    for name in names:
+        op = mcp_to_op.get(name)
+        if op is None:
+            errors.append(f"AgentParity: new MCP tool '{name}' not mapped in mcp_to_op parity table")
+            continue
+        if op not in rpc_ops:
+            errors.append(f"AgentParity: MCP tool '{name}' missing RPC op '{op}' in EWAgentTools.dispatch_rpc()")
+        if op not in cli_modes:
+            errors.append(f"AgentParity: MCP tool '{name}' missing CLI mode '{op}' in agent_cli.gd")
+    for op in sorted(rpc_ops - {"ping", "quit", "exit"}):
+        if op not in mcp_to_op.values():
+            errors.append(f"AgentParity: RPC op '{op}' has no corresponding @mcp_tool in ew_mcp_tools.gd")
+    return errors
+
+
 def check_doc_sync() -> list[str]:
     """Verify live counts & key architecture markers across docs/rules/runner match repository reality."""
     errors: list[str] = []
@@ -727,6 +836,8 @@ def main() -> int:
         "custom_levels": check_custom_levels(),
         "art_integrity": check_art_integrity(),
         "shader_hygiene": check_shader_hygiene(),
+        "test_integrity": check_test_integrity(),
+        "agent_parity": check_agent_parity(),
         "doc_sync": check_doc_sync(),
     }
     assert len(checks) == TOTAL_STATIC_CHECKS, f"TOTAL_STATIC_CHECKS mismatch: {TOTAL_STATIC_CHECKS} != {len(checks)}"

@@ -18,7 +18,7 @@ func _get_suites() -> Array[Dictionary]:
 
 func _init() -> void:
 	EWStorage.install_scenario_loader()
-	var args := _parse_args(OS.get_cmdline_user_args())
+	var args := EWAgentTools.parse_cli_args(OS.get_cmdline_user_args())
 	var json_mode := args.has("json")
 	var tier_filter := String(args.get("tier", "")).to_lower()
 	var name_filter := String(args.get("filter", "")).to_lower()
@@ -103,16 +103,3 @@ func _emit_list(json_mode: bool) -> void:
 			print("[%s] %s" % [item["suite"], item["title"]])
 			for tn in item["tests"]:
 				print("  - %s" % tn)
-
-
-func _parse_args(raw: PackedStringArray) -> Dictionary:
-	var out: Dictionary = {}
-	for tok in raw:
-		if tok.begins_with("--"):
-			var body := tok.substr(2)
-			var eq := body.find("=")
-			if eq >= 0:
-				out[body.substr(0, eq)] = body.substr(eq + 1)
-			elif not body.is_empty():
-				out[body] = "true"
-	return out

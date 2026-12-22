@@ -29,9 +29,13 @@ extends SceneTree
 ##   repl      : Persistent JSONL server (reads 1 JSON request per stdin line, emits 1 compact JSON per stdout line)
 
 
+var _compact_json: bool = false
+
+
 func _init() -> void:
 	EWStorage.install_scenario_loader()
-	var args := _parse_args(OS.get_cmdline_user_args())
+	var args := EWAgentTools.parse_cli_args(OS.get_cmdline_user_args())
+	_compact_json = args.has("compact")
 	var mode: String = String(args.get("mode", "schema")).to_lower()
 	var exit_code := 0
 
@@ -179,6 +183,7 @@ func _init() -> void:
 				"config": _resolve_input(String(args.get("config", "{}"))),
 				"top_k": int(args.get("top_k", 5)),
 				"ascii": not args.has("no-ascii"),
+				"include_legal": not args.has("no-legal"),
 			}
 			if args.has("cmd"):
 				var c_raw: Variant = JSON.parse_string(_resolve_input(String(args["cmd"])))
@@ -229,59 +234,51 @@ func _init() -> void:
 
 func _run_repl() -> void:
 	while true:
-		var line := OS.read_string_from_stdin(1048576)
-		if line.is_empty():
+		var chunk := OS.read_string_from_stdin(1048576)
+		if chunk.is_empty():
 			break
-		var trimmed := line.strip_edges()
-		if trimmed.is_empty():
-			continue
-		var parsed: Variant = JSON.parse_string(trimmed)
-		if not (parsed is Dictionary):
-			print(JSON.stringify({"ok": false, "error": "Invalid JSONL request object"}))
-			continue
-		var req: Dictionary = parsed
-		var req_id: Variant = req.get("id", null)
-		var op := String(req.get("op", "")).strip_edges().to_lower()
-		if op == "quit" or op == "exit":
-			var bye: Dictionary = {"ok": true, "bye": true}
+		var should_quit := false
+		for line in chunk.split("\n"):
+			var trimmed := line.strip_edges()
+			if trimmed.is_empty():
+				continue
+			var parsed: Variant = JSON.parse_string(trimmed)
+			if not (parsed is Dictionary):
+				print(JSON.stringify({"ok": false, "error": "Invalid JSONL request object"}))
+				continue
+			var req: Dictionary = parsed
+			var req_id: Variant = req.get("id", null)
+			var op := String(req.get("op", "")).strip_edges().to_lower()
+			if op == "quit" or op == "exit":
+				var bye: Dictionary = {"ok": true, "bye": true}
+				if req_id != null:
+					bye["id"] = req_id
+				print(JSON.stringify(bye))
+				should_quit = true
+				break
+			var resp := EWAgentTools.dispatch_rpc(req)
 			if req_id != null:
-				bye["id"] = req_id
-			print(JSON.stringify(bye))
+				resp["id"] = req_id
+			print(JSON.stringify(resp))
+		if should_quit:
 			break
-		var resp := EWAgentTools.dispatch_rpc(req)
-		if req_id != null:
-			resp["id"] = req_id
-		print(JSON.stringify(resp))
 
 
 func _resolve_input(raw: String) -> String:
 	if raw == "-":
-		var acc := ""
+		var lines: PackedStringArray = PackedStringArray()
 		while true:
 			var chunk := OS.read_string_from_stdin(1048576)
 			if chunk.is_empty():
 				break
-			acc += chunk
-		return acc.strip_edges()
+			lines.append(chunk)
+		return "\n".join(lines).strip_edges()
 	if raw.begins_with("@") and raw.length() > 1:
 		var fpath := raw.substr(1)
-		if FileAccess.file_exists(fpath):
-			return FileAccess.get_file_as_string(fpath)
+		if EWStorage.file_exists(fpath):
+			return EWStorage.read_text_file(fpath)
 	return raw
 
 
-func _parse_args(raw: PackedStringArray) -> Dictionary:
-	var out: Dictionary = {}
-	for tok in raw:
-		if tok.begins_with("--"):
-			var body := tok.substr(2)
-			var eq := body.find("=")
-			if eq >= 0:
-				out[body.substr(0, eq)] = body.substr(eq + 1)
-			elif not body.is_empty():
-				out[body] = "true"
-	return out
-
-
 func _emit_json(obj: Dictionary) -> void:
-	print(JSON.stringify(obj, "  "))
+	print(JSON.stringify(obj) if _compact_json else JSON.stringify(obj, "  "))

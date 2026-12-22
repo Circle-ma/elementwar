@@ -199,10 +199,33 @@ static func test_stateful_sessions_and_rpc_dispatch(t: EWTestCtx) -> void:
 	t.check(bool(rpc_prev["ok"]) and String(rpc_prev["mode"]) == "END_TURN_PREVIEW",
 		"RPC: preview op dispatches cleanly")
 
-	# Verify dry_run on create_level and delete_level does not mutate disk
+	# Verify dry_run on delete_level does not mutate disk + path traversal / builtin guards hold
 	var dry_del := EWAgentTools.delete_level("bridge_ambush", true)
 	t.check(bool(dry_del["ok"]) and bool(dry_del["dry_run"]) and FileAccess.file_exists("res://levels/bridge_ambush.json"),
 		"Authoring: delete_level(dry_run=true) previews without deleting file")
+	t.check(not bool(EWAgentTools.create_level("../evil", "{}", true)["ok"]),
+		"Security: create_level rejects path-traversal level_id")
+	t.check(not bool(EWAgentTools.create_level("aqueduct_trial", "{}", true)["ok"]),
+		"Security: create_level refuses to shadow built-in scenario ID")
+	t.check(not bool(EWAgentTools.delete_level("aqueduct_trial", true)["ok"]),
+		"Security: delete_level refuses to delete built-in scenario ID")
+	t.check(not bool(EWAgentTools.export_level("aqueduct_trial", "res://project.godot")["ok"]),
+		"Security: export_level rejects non-json path")
+	t.check(not bool(EWAgentTools.export_level("aqueduct_trial", "res://levels/builtin/aqueduct_trial.json")["ok"]),
+		"Security: export_level refuses to overwrite built-in scenario")
+	t.check(not bool(EWAgentTools.patch_level("res://levels/../project.godot", "{}")["ok"]),
+		"Security: patch_level rejects path traversal")
+
+	# Verify session dict-config & compact token-saving flags
+	var s_cfg := EWAgentTools.session_cmd("start", "_unit_test_cfg", {
+		"level": "aqueduct_trial", "config": {"max_flux": 4}, "ascii": false, "include_legal": false,
+	})
+	t.check(bool(s_cfg["ok"]) and not s_cfg.has("ascii") and not s_cfg.has("legal_actions"),
+		"Session: start accepts dict config and honors ascii=false/include_legal=false")
+	EWAgentTools.session_cmd("delete", "_unit_test_cfg", {})
+	var parsed_args := EWAgentTools.parse_cli_args(PackedStringArray(["--mode=step", "--compact"]))
+	t.check(String(parsed_args.get("mode", "")) == "step" and parsed_args.has("compact"),
+		"CLI: shared parse_cli_args handles --key=val and boolean flags")
 
 
 static func test_ui_inspector_formatters(t: EWTestCtx) -> void:

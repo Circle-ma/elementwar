@@ -10,7 +10,11 @@ import sys
 from pathlib import Path
 
 
-WATCHED_SEGMENTS = ("/godot/scripts/", "/godot/tests/", "/godot/levels/", "/.agents/", "/tools/")
+WATCHED_SEGMENTS = (
+    "/godot/scripts/", "/godot/tests/", "/godot/levels/", "/godot/shaders/",
+    "/godot/assets/", "/art/manifest.json", "/.agents/", "/tools/",
+)
+WATCHED_ROOT_DOCS = ("/README.md", "/AGENTS.md", "/manual.md", "/tech_spec.md")
 
 
 def _resolve_repo_root(payload: dict) -> Path:
@@ -36,7 +40,9 @@ def main() -> None:
 
     args = (payload.get("toolCall", {}) or {}).get("args", {}) or {}
     path = str(args.get("Path", "") or args.get("TargetFile", "") or "")
-    if not path or not any(seg in path.replace("\\", "/") for seg in WATCHED_SEGMENTS):
+    norm = path.replace("\\", "/")
+    watched = any(seg in norm for seg in WATCHED_SEGMENTS) or any(norm.endswith(doc) for doc in WATCHED_ROOT_DOCS)
+    if not path or not watched:
         print("{}")
         return
 
@@ -69,6 +75,8 @@ def main() -> None:
     for check_name, errs in (data.get("checks", {}) or {}).items():
         for err in errs[:8]:
             lines.append(f"  - [{check_name}] {err}")
+        if len(errs) > 8:
+            lines.append(f"  - [{check_name}] ... (+{len(errs) - 8} more)")
     print(json.dumps({"overwriteResult": "\n".join(lines)}, ensure_ascii=False))
 
 

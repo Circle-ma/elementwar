@@ -27,11 +27,14 @@ func ew_inspect_level(level: String = "aqueduct_trial", config_json: String = "{
 
 ## Execute a single command on a level or state JSON, returning structured events, diff, next state & legal actions.
 ## @mcp_tool safety=read_only
-func ew_step_state(level: String = "aqueduct_trial", cmd_json: String = "{}", config_json: String = "{}", include_ascii: bool = true) -> Dictionary:
-	var cmd_raw: Variant = JSON.parse_string(cmd_json)
+func ew_step_state(level: String = "", cmd_json: String = "", config_json: String = "", include_ascii: bool = true, include_legal: bool = true) -> Dictionary:
+	var target_level := "aqueduct_trial" if level.strip_edges().is_empty() else level
+	var raw_cmd := "{}" if cmd_json.strip_edges().is_empty() else cmd_json
+	var raw_cfg := "{}" if config_json.strip_edges().is_empty() else config_json
+	var cmd_raw: Variant = JSON.parse_string(raw_cmd)
 	if not (cmd_raw is Dictionary):
 		return {"ok": false, "error": "cmd_json must be a JSON object"}
-	return EWAgentTools.step_state(level, cmd_raw as Dictionary, config_json, include_ascii, true)
+	return EWAgentTools.step_state(target_level, cmd_raw as Dictionary, raw_cfg, include_ascii, include_legal)
 
 
 ## Pure dry-run preview of a hero command or Beat 3+4 END_TURN (pass empty cmd_json for END_TURN preview).

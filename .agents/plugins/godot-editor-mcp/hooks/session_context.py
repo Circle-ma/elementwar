@@ -50,6 +50,7 @@ def main() -> None:
         pass
 
     audit_status = "unknown"
+    metrics_tag = ""
     checker = repo_root / "tools" / "repo_check.py"
     if checker.is_file():
         try:
@@ -57,17 +58,21 @@ def main() -> None:
                 [sys.executable, str(checker), "--json"], cwd=str(repo_root), capture_output=True, text=True, timeout=3
             )
             data = json.loads(proc.stdout)
-            audit_status = "PASS" if data.get("ok") else f"FAIL ({data.get('error_count', '?')} issues)"
+            audit_status = "PASS" if data.get("ok") else f"FAIL ({data.get('error_count', '?')})"
+            rm = data.get("repo_metrics") or {}
+            if rm:
+                metrics_tag = (
+                    f" | checks={rm.get('static_checks')} mcp={rm.get('mcp_tools')}"
+                    f" tests={rm.get('test_cases')} levels={rm.get('builtin_levels')}"
+                )
         except Exception:
             pass
 
     godot_bin = _find_godot()
-    godot_status = godot_bin if godot_bin else "NOT FOUND (set GODOT_BIN)"
+    godot_status = godot_bin if godot_bin else "MISSING"
     msg = (
-        f"[Element Wars v5 Agent Pulse] repo={repo_root} | git={branch} (dirty={dirty}) | "
-        f"repo_check={audit_status} | godot={godot_status}\n"
-        "Fast AI entrypoints: ./tools/ew_dev.sh quick | test --filter=<name> --json | "
-        "cli --mode=<schema|inspect|step|preview|recommend|campaign|session|replay|bench|sweep> | repl | snap --level=<id> --out=<png>"
+        f"[EW5 Pulse] git={branch} dirty={dirty} audit={audit_status}{metrics_tag} godot={godot_status}\n"
+        "Entry: ./tools/ew_dev.sh quick | check | test --filter=<x> --json | cli --mode=<op> | repl | snap --level=<id> --out=<png>"
     )
     print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}, ensure_ascii=False))
 
