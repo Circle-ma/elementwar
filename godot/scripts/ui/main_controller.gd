@@ -96,6 +96,7 @@ var btn_continue_run: Button
 var btn_codex: Button
 var btn_skin_toggle: Button
 var btn_settings: Button
+var btn_quit: Button
 var lbl_sequence: Label
 var lbl_biome: Label
 var lbl_round_beat: Label
@@ -161,6 +162,11 @@ func _ready() -> void:
 	resized.connect(func() -> void: EWMainHUD.sync_bottom_dock_width(self))
 	settings.build_modal(self)
 	settings.settings_changed.connect(on_settings_changed)
+	settings.return_to_title_requested.connect(func() -> void:
+		app_flow.set_screen(EWAppFlow.Screen.WELCOME)
+		tutorial_ui.show_welcome()
+	)
+	settings.quit_requested.connect(quit_game)
 	on_settings_changed()
 	_disable_plain_button_focus(self)
 	load_scenario(0)
@@ -245,35 +251,16 @@ func _apply_locale_chrome() -> void:
 		var b: Button = pair[0] as Button
 		if b != null:
 			b.text = EWLocale.t(String(pair[1]))
+	if btn_quit != null:
+		btn_quit.tooltip_text = EWLocale.t("tip_quit")
+	if tutorial_ui != null and tutorial_ui.btn_welcome_quit != null:
+		tutorial_ui.btn_welcome_quit.text = EWLocale.t("btn_quit_game")
+	settings.sync_localized_labels()
 	_sync_continue_run_btn()
 
 
 func _set_result_visible(vis: bool) -> void:
-	if _result_tween != null and _result_tween.is_valid():
-		_result_tween.kill()
-		_result_tween = null
-	if result_backdrop != null:
-		result_backdrop.visible = vis
-	if result_overlay != null:
-		result_overlay.visible = vis
-	if vis and not EWStorage.is_headless() and result_overlay != null and result_overlay.is_inside_tree():
-		result_overlay.pivot_offset = result_overlay.size * 0.5
-		result_overlay.scale = Vector2(0.92, 0.92)
-		result_overlay.modulate.a = 0.0
-		if result_backdrop != null:
-			result_backdrop.modulate.a = 0.0
-		_result_tween = result_overlay.create_tween()
-		_result_tween.set_parallel(true)
-		_result_tween.set_ease(Tween.EASE_OUT)
-		_result_tween.tween_property(result_overlay, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK)
-		_result_tween.tween_property(result_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC)
-		if result_backdrop != null:
-			_result_tween.tween_property(result_backdrop, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC)
-	elif result_overlay != null:
-		result_overlay.scale = Vector2.ONE
-		result_overlay.modulate.a = 1.0
-		if result_backdrop != null:
-			result_backdrop.modulate.a = 1.0
+	_result_tween = EWMainHUD.set_modal_visible_animated(result_backdrop, result_overlay, vis, _result_tween)
 
 
 func _build_ui() -> void:
@@ -351,6 +338,7 @@ func _wire_tutorial_ui(coach_slot: VBoxContainer) -> void:
 		exit_tutorial_mode()
 		refresh_ui()
 	)
+	tutorial_ui.quit_requested.connect(quit_game)
 
 
 func start_expedition() -> void:
@@ -855,7 +843,7 @@ func refresh_action_bar() -> void:
 
 func has_blocking_modal() -> bool:
 	return (
-		settings.is_modal_visible() or
+		settings.is_modal_visible() or settings.is_quit_confirm_visible() or
 		tutorial_ui.is_welcome_visible() or tutorial_ui.is_picker_visible() or
 		tutorial_ui.is_codex_visible() or tutorial_ui.is_complete_visible() or
 		(campaign_overlay != null and campaign_overlay.visible) or
@@ -864,13 +852,14 @@ func has_blocking_modal() -> bool:
 
 
 func _handle_global_hotkey(kc: int) -> bool:
-	var handled := true
 	if kc == KEY_F11:
 		toggle_fullscreen()
 	elif kc == KEY_H:
 		tutorial_ui.toggle_codex()
 	elif kc == KEY_ESCAPE:
-		if settings.is_modal_visible():
+		if settings.is_quit_confirm_visible():
+			settings.hide_quit_confirm()
+		elif settings.is_modal_visible():
 			settings.hide_modal()
 		elif tutorial_ui.is_codex_visible():
 			tutorial_ui.hide_codex()
@@ -880,11 +869,13 @@ func _handle_global_hotkey(kc: int) -> bool:
 			tutorial_ui.hide_welcome()
 		elif tutorial_ui.is_complete_visible():
 			tutorial_ui.hide_complete()
-		else:
+		elif active_mode != "IDLE":
 			set_mode("IDLE")
+		else:
+			settings.show_modal()
 	else:
-		handled = false
-	return handled
+		return false
+	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1294,33 +1285,23 @@ func sync_right_inspector_visibility() -> void:
 		var hovering_tile := state != null and board_view != null and state.in_bounds(board_view.hovered_tile)
 		var has_preview := board_view != null and not board_view.preview_result.is_empty()
 		want_vis = inspector_pinned or hovering_tile or end_turn_hovered or has_preview
-	if EWStorage.is_headless() or not right_panel.is_inside_tree():
-		_inspector_was_visible = want_vis
-		right_panel.visible = want_vis
-		right_panel.scale = Vector2.ONE
-		right_panel.modulate.a = 1.0
-		return
 	if want_vis == _inspector_was_visible and right_panel.visible == want_vis:
 		return
 	_inspector_was_visible = want_vis
-	if _inspector_tween != null and _inspector_tween.is_valid():
-		_inspector_tween.kill()
-		_inspector_tween = null
-	if want_vis:
-		right_panel.visible = true
-		right_panel.pivot_offset = Vector2(right_panel.size.x, 0.0)
-		right_panel.scale = Vector2(0.96, 0.96)
-		right_panel.modulate.a = 0.0
-		_inspector_tween = right_panel.create_tween()
-		_inspector_tween.set_parallel(true)
-		_inspector_tween.set_ease(Tween.EASE_OUT)
-		_inspector_tween.set_trans(Tween.TRANS_QUINT)
-		_inspector_tween.tween_property(right_panel, "scale", Vector2.ONE, 0.14)
-		_inspector_tween.tween_property(right_panel, "modulate:a", 1.0, 0.12)
-	else:
-		right_panel.visible = false
-		right_panel.scale = Vector2.ONE
-		right_panel.modulate.a = 1.0
+	_inspector_tween = EWMainHUD.set_drawer_visible_animated(right_panel, want_vis, _inspector_tween)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_game()
+
+
+func quit_game() -> void:
+	settings.save_to_disk()
+	if campaign.active and state != null and state.game_status == "PLAYING":
+		app_flow.auto_save_expedition(campaign, state)
+	if get_tree() != null:
+		get_tree().quit()
 
 
 func toggle_fullscreen() -> void:

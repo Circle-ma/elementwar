@@ -13,6 +13,7 @@ signal next_lesson_requested()
 signal exit_tutorial_requested()
 signal freeplay_requested()
 signal welcome_dismissed()
+signal quit_requested()
 
 var coach_panel: PanelContainer
 var lbl_coach_title: Label
@@ -24,6 +25,7 @@ var btn_coach_next: Button
 
 var welcome_backdrop: ColorRect
 var welcome_overlay: PanelContainer
+var btn_welcome_quit: Button
 
 var picker_backdrop: ColorRect
 var picker_grid: GridContainer
@@ -182,12 +184,16 @@ func _build_welcome_overlay(parent: Control) -> void:
 		)
 		cards.add_child(btn)
 
-	var foot := _hbox(v, 12)
-	_add_lbl(foot, "小提示：戰鬥中隨時按 [H] 開啟規則圖鑑 ｜ [Z] 免費悔棋 ｜ [⚙] 調整顯示與縮放 ｜ [Esc] 關閉", 0, "", false, true, &"LabelMuted")
+	var foot := _hbox(v, 10)
+	_add_lbl(foot, "小提示：[H] 規則圖鑑 ｜ [Z] 悔棋 ｜ [⚙ / Esc] 系統設定與退出", 0, "", false, true, &"LabelMuted")
 	_add_btn(foot, "自由演練第一關 (序列8)", func() -> void:
 		hide_welcome()
 		welcome_dismissed.emit()
 	)
+	btn_welcome_quit = _add_btn(foot, EWLocale.t("btn_quit_game"), func() -> void:
+		quit_requested.emit(), EWLocale.t("tip_quit"), "danger"
+	)
+	btn_welcome_quit.name = "BtnWelcomeQuit"
 
 
 func _make_welcome_card(head: String, body: String, accent_token: String, featured: bool) -> Button:

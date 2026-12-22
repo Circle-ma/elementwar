@@ -5,6 +5,8 @@ extends RefCounted
 ## Delegates all ConfigFile I/O to EWStorage and builds its live modal from declarative helpers.
 
 signal settings_changed()
+signal return_to_title_requested()
+signal quit_requested()
 
 const SETTINGS_PATH := "user://ew_settings.cfg"
 
@@ -59,6 +61,14 @@ var camera_parallax: bool = true
 
 var backdrop: ColorRect
 var panel: PanelContainer
+var quit_backdrop: ColorRect
+var quit_panel: PanelContainer
+var btn_return_title: Button
+var btn_quit_game: Button
+var _lbl_quit_title: Label
+var _lbl_quit_body: Label
+var _btn_quit_cancel: Button
+var _btn_quit_confirm: Button
 var _chk_fullscreen: CheckButton
 var _opt_aspect: OptionButton
 var _opt_scale: OptionButton
@@ -225,7 +235,81 @@ func build_modal(parent: Control) -> void:
 	btn_reset.text = "恢復預設"
 	btn_reset.pressed.connect(reset_defaults)
 	foot.add_child(btn_reset)
+
+	v.add_child(HSeparator.new())
+	var sys_row := HBoxContainer.new()
+	sys_row.add_theme_constant_override("separation", 10)
+	v.add_child(sys_row)
+	btn_return_title = EWTheme.make_button(
+		EWLocale.t("btn_title_menu"),
+		func() -> void:
+			hide_modal()
+			return_to_title_requested.emit(),
+		"", "sky", &"", EWTheme.FONT_BODY, true, "BtnSettingsTitle"
+	)
+	sys_row.add_child(btn_return_title)
+	btn_quit_game = EWTheme.make_button(
+		EWLocale.t("btn_quit_game"),
+		func() -> void:
+			hide_modal()
+			quit_requested.emit(),
+		EWLocale.t("tip_quit"), "danger", &"", EWTheme.FONT_BODY, true, "BtnSettingsQuit"
+	)
+	sys_row.add_child(btn_quit_game)
+
+	_build_quit_confirm_modal(parent)
 	_sync_modal_controls()
+	sync_localized_labels()
+
+
+func _build_quit_confirm_modal(parent: Control) -> void:
+	var qm := EWTheme.create_modal(parent, Vector2(440, 0), &"PanelModal", EWTheme.COLOR_BACKDROP, false)
+	quit_backdrop = qm["backdrop"]
+	quit_panel = qm["panel"]
+	var qv: VBoxContainer = qm["body"]
+	qv.add_theme_constant_override("separation", 12)
+
+	_lbl_quit_title = EWTheme.make_label(EWLocale.t("quit_title"), 0, "gold", "LblQuitTitle")
+	_lbl_quit_title.theme_type_variation = &"LabelSubheading"
+	_lbl_quit_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	qv.add_child(_lbl_quit_title)
+
+	_lbl_quit_body = EWTheme.make_label(EWLocale.t("quit_body"), EWTheme.FONT_BODY, "text", "LblQuitBody", true)
+	_lbl_quit_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	qv.add_child(_lbl_quit_body)
+
+	qv.add_child(HSeparator.new())
+	var qrow := HBoxContainer.new()
+	qrow.add_theme_constant_override("separation", 10)
+	qv.add_child(qrow)
+	_btn_quit_cancel = EWTheme.make_button(
+		EWLocale.t("btn_cancel_quit"), hide_quit_confirm, "", "", &"", EWTheme.FONT_BODY, true, "BtnQuitCancel"
+	)
+	qrow.add_child(_btn_quit_cancel)
+	_btn_quit_confirm = EWTheme.make_button(
+		EWLocale.t("btn_confirm_quit"),
+		func() -> void:
+			hide_quit_confirm()
+			quit_requested.emit(),
+		"", "danger", &"", EWTheme.FONT_BODY, true, "BtnQuitConfirm"
+	)
+	qrow.add_child(_btn_quit_confirm)
+
+
+func sync_localized_labels() -> void:
+	if btn_return_title != null:
+		btn_return_title.text = EWLocale.t("btn_title_menu")
+	if btn_quit_game != null:
+		btn_quit_game.text = EWLocale.t("btn_quit_game")
+		btn_quit_game.tooltip_text = EWLocale.t("tip_quit")
+	if _lbl_quit_title != null:
+		_lbl_quit_title.text = EWLocale.t("quit_title")
+	if _lbl_quit_body != null:
+		_lbl_quit_body.text = EWLocale.t("quit_body")
+	if _btn_quit_cancel != null:
+		_btn_quit_cancel.text = EWLocale.t("btn_cancel_quit")
+	if _btn_quit_confirm != null:
+		_btn_quit_confirm.text = EWLocale.t("btn_confirm_quit")
 
 
 func _add_section_grid(v: VBoxContainer, sec_title: String) -> GridContainer:
@@ -326,15 +410,53 @@ func _sync_modal_controls() -> void:
 	_syncing = false
 
 
+func _animate_modal_open(bg: ColorRect, card: PanelContainer) -> void:
+	if bg == null:
+		return
+	bg.visible = true
+	if EWStorage.is_headless() or card == null or not card.is_inside_tree():
+		if card != null:
+			card.scale = Vector2.ONE
+			card.modulate.a = 1.0
+		bg.modulate.a = 1.0
+		return
+	card.pivot_offset = card.size * 0.5
+	card.scale = Vector2(0.94, 0.94)
+	card.modulate.a = 0.0
+	bg.modulate.a = 0.0
+	var tw := card.create_tween()
+	tw.set_parallel(true)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.tween_property(bg, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(card, "scale", Vector2.ONE, 0.19).set_trans(Tween.TRANS_BACK)
+	tw.tween_property(card, "modulate:a", 1.0, 0.13).set_trans(Tween.TRANS_CUBIC)
+
+
 func show_modal() -> void:
+	hide_quit_confirm()
 	_sync_modal_controls()
-	if backdrop != null:
-		backdrop.visible = true
+	sync_localized_labels()
+	_animate_modal_open(backdrop, panel)
 
 
 func hide_modal() -> void:
 	if backdrop != null:
 		backdrop.visible = false
+
+
+func show_quit_confirm() -> void:
+	hide_modal()
+	sync_localized_labels()
+	_animate_modal_open(quit_backdrop, quit_panel)
+
+
+func hide_quit_confirm() -> void:
+	if quit_backdrop != null:
+		quit_backdrop.visible = false
+
+
+func is_quit_confirm_visible() -> bool:
+	return quit_backdrop != null and quit_backdrop.visible
 
 
 func toggle_modal() -> void:

@@ -81,6 +81,15 @@ func _run_all() -> void:
 	_assert(ew_set.stretch_aspect == "expand" and (main.get("board_view") as BoardView).shake_enabled, "Settings: Reset restores defaults cleanly")
 	ew_set.hide_modal()
 	_assert(not ew_set.is_modal_visible(), "Settings: Modal closes cleanly")
+	_assert(
+		main.get("btn_quit") != null and tut_ui.btn_welcome_quit != null
+		and ew_set.btn_quit_game != null and ew_set.btn_return_title != null,
+		"Quit UX: Top bar, Welcome launcher & Settings modal all expose Quit/Title controls"
+	)
+	ew_set.show_quit_confirm()
+	_assert(ew_set.is_quit_confirm_visible() and bool(main.call("has_blocking_modal")), "Quit UX: Quit confirm modal opens and blocks board input")
+	ew_set.hide_quit_confirm()
+	_assert(not ew_set.is_quit_confirm_visible(), "Quit UX: Quit confirm modal closes cleanly")
 
 	# 1. Hover Preview Test
 	main.call("set_mode", "SKILL", "ARC_LANCE")

@@ -159,6 +159,13 @@ const UI_STRINGS: Dictionary = {
 		"btn_next_stage": "下一個關卡 →",
 		"btn_restart_expedition": "⚔ 重新開始遠征",
 		"settings_lang": "介面語言",
+		"btn_title_menu": "⌂ 返回主選單",
+		"btn_quit_game": "✕ 退出遊戲",
+		"quit_title": "✦ 退出遊戲 ✦",
+		"quit_body": "系統設定與進行中的遠征進度將自動儲存。\n確定要結束《ELEMENT WARS v5》嗎？",
+		"btn_cancel_quit": "返回遊戲 (Esc)",
+		"btn_confirm_quit": "確認退出",
+		"tip_quit": "退出遊戲（自動保存設定與遠征進度）",
 	},
 	"en": {
 		"btn_tutorial": "📖 Academy",
@@ -191,6 +198,13 @@ const UI_STRINGS: Dictionary = {
 		"btn_next_stage": "Next Stage →",
 		"btn_restart_expedition": "⚔ Restart Expedition",
 		"settings_lang": "Language",
+		"btn_title_menu": "⌂ Title Menu",
+		"btn_quit_game": "✕ Quit Game",
+		"quit_title": "✦ Quit Game ✦",
+		"quit_body": "Settings and active Expedition progress are saved automatically.\nQuit ELEMENT WARS v5 now?",
+		"btn_cancel_quit": "Resume (Esc)",
+		"btn_confirm_quit": "Confirm Quit",
+		"tip_quit": "Quit Game (auto-saves settings & Expedition)",
 	},
 }
 

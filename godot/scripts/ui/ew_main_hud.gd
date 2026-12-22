@@ -141,6 +141,58 @@ static func attach_tactile_motion(btn: BaseButton, hover_sc: float = 1.038, pres
 	)
 
 
+static func set_modal_visible_animated(backdrop: Control, panel: Control, vis: bool, prev_tw: Tween) -> Tween:
+	if prev_tw != null and prev_tw.is_valid():
+		prev_tw.kill()
+	if backdrop != null:
+		backdrop.visible = vis
+	if panel != null:
+		panel.visible = vis
+	if vis and not EWStorage.is_headless() and panel != null and panel.is_inside_tree():
+		panel.pivot_offset = panel.size * 0.5
+		panel.scale = Vector2(0.92, 0.92)
+		panel.modulate.a = 0.0
+		if backdrop != null:
+			backdrop.modulate.a = 0.0
+		var tw := panel.create_tween()
+		tw.set_parallel(true)
+		tw.set_ease(Tween.EASE_OUT)
+		tw.tween_property(panel, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK)
+		tw.tween_property(panel, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC)
+		if backdrop != null:
+			tw.tween_property(backdrop, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC)
+		return tw
+	if panel != null:
+		panel.scale = Vector2.ONE
+		panel.modulate.a = 1.0
+	if backdrop != null:
+		backdrop.modulate.a = 1.0
+	return null
+
+
+static func set_drawer_visible_animated(panel: Control, vis: bool, prev_tw: Tween) -> Tween:
+	if prev_tw != null and prev_tw.is_valid():
+		prev_tw.kill()
+	if panel == null:
+		return null
+	if not vis or EWStorage.is_headless() or not panel.is_inside_tree():
+		panel.visible = vis
+		panel.scale = Vector2.ONE
+		panel.modulate.a = 1.0
+		return null
+	panel.visible = true
+	panel.pivot_offset = Vector2(panel.size.x, 0.0)
+	panel.scale = Vector2(0.96, 0.96)
+	panel.modulate.a = 0.0
+	var tw := panel.create_tween()
+	tw.set_parallel(true)
+	tw.set_ease(Tween.EASE_OUT)
+	tw.set_trans(Tween.TRANS_QUINT)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.14)
+	tw.tween_property(panel, "modulate:a", 1.0, 0.12)
+	return tw
+
+
 static func _add_action_btn(
 	parent: Node, label: String, tip: String, on_press: Callable,
 	node_name: String = "", opts: Dictionary = {}
@@ -345,9 +397,16 @@ static func _build_top_capsules(main: MainController, root_vbox: VBoxContainer) 
 	)
 	_mk_btn(tool_h, "⛶", "切換全螢幕 [F11]", main.toggle_fullscreen, "BtnFullscreen")
 	main.btn_settings = _mk_btn(
-		tool_h, "⚙", "顯示比例、介面縮放、音效與節奏設定",
+		tool_h, "⚙", "系統設定、主選單與退出 [Esc]",
 		func() -> void: main.settings.toggle_modal(), "BtnSettings"
 	)
+	attach_tactile_motion(main.btn_settings, 1.06, 0.94)
+	main.btn_quit = _mk_btn(
+		tool_h, "✕", EWLocale.t("tip_quit"),
+		func() -> void: main.settings.show_quit_confirm(),
+		"BtnQuit", EWTheme.FONT_SMALL, &"ButtonGhost", "danger"
+	)
+	attach_tactile_motion(main.btn_quit, 1.06, 0.94)
 
 
 static func _build_left_cluster(main: MainController, mid_h: HBoxContainer) -> void:
@@ -897,7 +956,7 @@ static func build_agent_ui_snapshot(main: MainController) -> Dictionary:
 		"BtnTutorial": main.btn_tutorial, "BtnExpedition": main.btn_expedition,
 		"BtnContinueRun": main.btn_continue_run, "ScenarioSelector": main.scenario_opt,
 		"BtnPulsePreview": main.btn_pulse_preview, "BtnCodex": main.btn_codex,
-		"BtnSandbox": main.btn_sandbox, "BtnSettings": main.btn_settings,
+		"BtnSandbox": main.btn_sandbox, "BtnSettings": main.btn_settings, "BtnQuit": main.btn_quit,
 		"LblSequence": main.lbl_sequence, "LblBiome": main.lbl_biome,
 		"LblRoundBeat": main.lbl_round_beat, "LblWind": main.lbl_wind, "LblFlux": main.lbl_flux,
 		"RightSidebar": main.right_panel, "SandboxPanel": main.sandbox_panel,
