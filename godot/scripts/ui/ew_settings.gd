@@ -123,6 +123,7 @@ func apply_to_runtime(host: Node, audio_node: Node, board: BoardView) -> void:
 		audio_node.set("master_volume", audio_volume)
 	if board != null:
 		board.shake_enabled = screen_shake
+		board.anim_speed = anim_speed
 		board.set_visual_options(post_fx_dof, camera_parallax)
 
 	var win: Window = host.get_window() if host != null and host.is_inside_tree() else null

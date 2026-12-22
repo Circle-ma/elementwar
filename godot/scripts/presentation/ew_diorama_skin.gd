@@ -220,6 +220,11 @@ func on_timeline_played(state: EWState, timeline: Dictionary) -> void:
 		stage.play_timeline(state, timeline)
 
 
+func clear_fx() -> void:
+	if stage != null:
+		stage.clear_fx()
+
+
 func tick_visuals(
 	delta: float,
 	frame: EWPresentationFrame,

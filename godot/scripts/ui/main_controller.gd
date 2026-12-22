@@ -143,6 +143,10 @@ var campaign_overlay: PanelContainer
 var lbl_camp_sub: Label
 var selected_draft_relic: String = ""
 var _syncing_chrome: bool = false
+var _banner_tween: Tween = null
+var _inspector_tween: Tween = null
+var _inspector_was_visible: bool = false
+var _result_tween: Tween = null
 
 
 func _ready() -> void:
@@ -245,10 +249,31 @@ func _apply_locale_chrome() -> void:
 
 
 func _set_result_visible(vis: bool) -> void:
+	if _result_tween != null and _result_tween.is_valid():
+		_result_tween.kill()
+		_result_tween = null
 	if result_backdrop != null:
 		result_backdrop.visible = vis
 	if result_overlay != null:
 		result_overlay.visible = vis
+	if vis and not EWStorage.is_headless() and result_overlay != null and result_overlay.is_inside_tree():
+		result_overlay.pivot_offset = result_overlay.size * 0.5
+		result_overlay.scale = Vector2(0.92, 0.92)
+		result_overlay.modulate.a = 0.0
+		if result_backdrop != null:
+			result_backdrop.modulate.a = 0.0
+		_result_tween = result_overlay.create_tween()
+		_result_tween.set_parallel(true)
+		_result_tween.set_ease(Tween.EASE_OUT)
+		_result_tween.tween_property(result_overlay, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK)
+		_result_tween.tween_property(result_overlay, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC)
+		if result_backdrop != null:
+			_result_tween.tween_property(result_backdrop, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_CUBIC)
+	elif result_overlay != null:
+		result_overlay.scale = Vector2.ONE
+		result_overlay.modulate.a = 1.0
+		if result_backdrop != null:
+			result_backdrop.modulate.a = 1.0
 
 
 func _build_ui() -> void:
@@ -1110,14 +1135,16 @@ func refresh_pulse_preview() -> void:
 		board_view.pulse_preview_result = {}
 
 
-func _play_events(events: Array, prefix: String, chain_callout: String = "", skip_beat_ev: bool = false) -> void:
-	var tl := EWTimeline.compile(events, chain_callout)
+func _play_events(events: Array, prefix: String, chain_callout: String = "", skip_beat_ev: bool = false) -> Dictionary:
+	var spd := settings.anim_speed if settings != null else 1.0
+	var tl := EWTimeline.compile(events, chain_callout, spd)
 	board_view.play_timeline(tl)
 	audio.play_timeline(tl)
 	for ev in events:
 		var txt := EWLocale.format_event(ev as Dictionary)
 		if txt != "" and (not skip_beat_ev or String(ev.get("type", "")) != "BEAT"):
 			append_log("  %s %s" % [prefix, txt])
+	return tl
 
 
 func _apply_beat_result(res: Dictionary, prefix: String, skip_beat_ev: bool = false) -> void:
@@ -1171,9 +1198,10 @@ func on_end_turn() -> void:
 			board_view.active_enemy_id = String(step.get("enemy_id", ""))
 			state = step["state"] as EWState
 			board_view.state = state
-			_play_events(step_evs, "[敵勢]")
+			var step_tl := _play_events(step_evs, "[敵勢]")
 			refresh_ui()
-			await get_tree().create_timer(step_sec).timeout
+			var wait_s := maxf(step_sec, float(step_tl.get("total_duration", 0.0)) + 0.06 / maxf(0.5, settings.anim_speed))
+			await get_tree().create_timer(minf(wait_s, beat_sec * 1.45)).timeout
 			if epoch != session_epoch:
 				board_view.active_enemy_id = ""
 				return
@@ -1212,11 +1240,41 @@ func on_end_turn() -> void:
 
 func _show_chain_banner(title: String) -> void:
 	var epoch := session_epoch
-	lbl_chain_banner.text = "✦ " + title + " ✦"
+	var full_txt := "✦ " + title + " ✦"
+	lbl_chain_banner.text = full_txt
+	if _banner_tween != null and _banner_tween.is_valid():
+		_banner_tween.kill()
+		_banner_tween = null
 	chain_banner.visible = true
+	if not EWStorage.is_headless() and chain_banner.is_inside_tree():
+		chain_banner.pivot_offset = chain_banner.size * 0.5
+		chain_banner.scale = Vector2(0.86, 0.86)
+		chain_banner.modulate.a = 0.0
+		_banner_tween = chain_banner.create_tween()
+		_banner_tween.set_parallel(true)
+		_banner_tween.set_ease(Tween.EASE_OUT)
+		_banner_tween.tween_property(chain_banner, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK)
+		_banner_tween.tween_property(chain_banner, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_CUBIC)
+	else:
+		chain_banner.scale = Vector2.ONE
+		chain_banner.modulate.a = 1.0
 	await get_tree().create_timer(settings.get_banner_duration_sec()).timeout
-	if epoch == session_epoch and lbl_chain_banner.text == "✦ " + title + " ✦":
-		chain_banner.visible = false
+	if epoch == session_epoch and lbl_chain_banner.text == full_txt:
+		if not EWStorage.is_headless() and chain_banner.is_inside_tree():
+			if _banner_tween != null and _banner_tween.is_valid():
+				_banner_tween.kill()
+			_banner_tween = chain_banner.create_tween()
+			_banner_tween.set_parallel(true)
+			_banner_tween.set_ease(Tween.EASE_IN)
+			_banner_tween.tween_property(chain_banner, "scale", Vector2(0.94, 0.94), 0.16).set_trans(Tween.TRANS_CUBIC)
+			_banner_tween.tween_property(chain_banner, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_CUBIC)
+			await _banner_tween.finished
+			if epoch == session_epoch and lbl_chain_banner.text == full_txt:
+				chain_banner.visible = false
+				chain_banner.scale = Vector2.ONE
+				chain_banner.modulate.a = 1.0
+		else:
+			chain_banner.visible = false
 
 
 func _update_tile_inspector(coord: Vector2i) -> void:
@@ -1231,12 +1289,38 @@ func sync_right_inspector_visibility() -> void:
 		inspector_pill.visible = not sandbox_open
 	if right_panel == null:
 		return
-	if sandbox_open:
-		right_panel.visible = false
+	var want_vis := false
+	if not sandbox_open:
+		var hovering_tile := state != null and board_view != null and state.in_bounds(board_view.hovered_tile)
+		var has_preview := board_view != null and not board_view.preview_result.is_empty()
+		want_vis = inspector_pinned or hovering_tile or end_turn_hovered or has_preview
+	if EWStorage.is_headless() or not right_panel.is_inside_tree():
+		_inspector_was_visible = want_vis
+		right_panel.visible = want_vis
+		right_panel.scale = Vector2.ONE
+		right_panel.modulate.a = 1.0
 		return
-	var hovering_tile := state != null and board_view != null and state.in_bounds(board_view.hovered_tile)
-	var has_preview := board_view != null and not board_view.preview_result.is_empty()
-	right_panel.visible = inspector_pinned or hovering_tile or end_turn_hovered or has_preview
+	if want_vis == _inspector_was_visible and right_panel.visible == want_vis:
+		return
+	_inspector_was_visible = want_vis
+	if _inspector_tween != null and _inspector_tween.is_valid():
+		_inspector_tween.kill()
+		_inspector_tween = null
+	if want_vis:
+		right_panel.visible = true
+		right_panel.pivot_offset = Vector2(right_panel.size.x, 0.0)
+		right_panel.scale = Vector2(0.96, 0.96)
+		right_panel.modulate.a = 0.0
+		_inspector_tween = right_panel.create_tween()
+		_inspector_tween.set_parallel(true)
+		_inspector_tween.set_ease(Tween.EASE_OUT)
+		_inspector_tween.set_trans(Tween.TRANS_QUINT)
+		_inspector_tween.tween_property(right_panel, "scale", Vector2.ONE, 0.14)
+		_inspector_tween.tween_property(right_panel, "modulate:a", 1.0, 0.12)
+	else:
+		right_panel.visible = false
+		right_panel.scale = Vector2.ONE
+		right_panel.modulate.a = 1.0
 
 
 func toggle_fullscreen() -> void:

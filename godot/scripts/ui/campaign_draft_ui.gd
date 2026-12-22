@@ -152,6 +152,40 @@ func open(campaign: EWCampaign, state: EWState, pack: EWVisualPack = null) -> vo
 		relics_box.add_child(_build_tarot_card(rid))
 	highlight_selection(false)
 	set_visible(true)
+	_animate_open_deal(offer)
+
+
+func _animate_open_deal(offer: Array[String]) -> void:
+	if EWStorage.is_headless() or overlay == null or not overlay.is_inside_tree():
+		return
+	if backdrop != null:
+		backdrop.modulate.a = 0.0
+		var btw := backdrop.create_tween()
+		btw.tween_property(backdrop, "modulate:a", 1.0, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	overlay.pivot_offset = overlay.size * 0.5
+	overlay.scale = Vector2(0.95, 0.95)
+	overlay.modulate.a = 0.0
+	var otw := overlay.create_tween()
+	otw.set_parallel(true)
+	otw.set_ease(Tween.EASE_OUT)
+	otw.tween_property(overlay, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK)
+	otw.tween_property(overlay, "modulate:a", 1.0, 0.10).set_trans(Tween.TRANS_CUBIC)
+	for i in range(offer.size()):
+		var rid := offer[i]
+		var pnl: PanelContainer = _card_panels.get(rid, null) as PanelContainer
+		if not is_instance_valid(pnl):
+			continue
+		var tgt := 1.016 if rid == selected_relic_id else 1.0
+		pnl.pivot_offset = pnl.size * 0.5
+		pnl.scale = Vector2(0.90, 0.90)
+		pnl.modulate.a = 0.0
+		var tw := pnl.create_tween()
+		tw.tween_interval(float(i) * 0.022)
+		tw.set_parallel(true)
+		tw.set_ease(Tween.EASE_OUT)
+		tw.tween_property(pnl, "modulate:a", 1.0, 0.08).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(pnl, "scale", Vector2(tgt, tgt), 0.16).set_trans(Tween.TRANS_BACK)
+		_card_tweens[rid] = tw
 
 
 func _build_tarot_card(rid: String) -> Control:
@@ -236,20 +270,16 @@ func _build_tarot_card(rid: String) -> Control:
 				(_card_mats[rid] as ShaderMaterial).set_shader_parameter("hover_uv", uv)
 	)
 	card.mouse_entered.connect(func() -> void:
-		if _card_mats.has(rid):
-			(_card_mats[rid] as ShaderMaterial).set_shader_parameter("hover_amount", 1.0)
-		_animate_card_scale(rid, 1.036, 2)
+		_animate_card_scale(rid, 1.040, 2, 1.0)
 	)
 	card.mouse_exited.connect(func() -> void:
-		if _card_mats.has(rid):
-			(_card_mats[rid] as ShaderMaterial).set_shader_parameter("hover_amount", 0.0)
 		var base_sc := 1.016 if rid == selected_relic_id else 1.0
-		_animate_card_scale(rid, base_sc, 1 if rid == selected_relic_id else 0)
+		_animate_card_scale(rid, base_sc, 1 if rid == selected_relic_id else 0, 0.0)
 	)
 	return card
 
 
-func _animate_card_scale(rid: String, target_scale: float, target_z: int) -> void:
+func _animate_card_scale(rid: String, target_scale: float, target_z: int, hover_foil: float = -1.0) -> void:
 	if not _card_panels.has(rid):
 		return
 	var pnl: PanelContainer = _card_panels[rid] as PanelContainer
@@ -262,9 +292,16 @@ func _animate_card_scale(rid: String, target_scale: float, target_z: int) -> voi
 		if old_tw != null and old_tw.is_valid():
 			old_tw.kill()
 	var tw := pnl.create_tween()
+	tw.set_parallel(true)
 	tw.set_ease(Tween.EASE_OUT)
-	tw.set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(pnl, "scale", Vector2(target_scale, target_scale), 0.14)
+	tw.tween_property(pnl, "scale", Vector2(target_scale, target_scale), 0.18).set_trans(Tween.TRANS_BACK)
+	if hover_foil >= 0.0 and _card_mats.has(rid):
+		var sm: ShaderMaterial = _card_mats[rid] as ShaderMaterial
+		var cur_h := float(sm.get_shader_parameter("hover_amount"))
+		tw.tween_method(func(v: float) -> void:
+			if is_instance_valid(sm):
+				sm.set_shader_parameter("hover_amount", v), cur_h, hover_foil, 0.14
+		).set_trans(Tween.TRANS_CUBIC)
 	_card_tweens[rid] = tw
 
 

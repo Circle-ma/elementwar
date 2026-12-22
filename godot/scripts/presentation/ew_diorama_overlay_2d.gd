@@ -635,8 +635,10 @@ static func _draw_projected_floaters(canvas: CanvasItem, skin: EWDioramaSkin, st
 	for fl: Dictionary in fx.floaters:
 		if float(fl.get("delay", 0.0)) > 0.0:
 			continue
-		var k := clampf(float(fl["life"]) / maxf(0.01, float(fl["max_life"])), 0.0, 1.0)
-		var alpha := minf(1.0, k * 2.2)
+		var u := clampf(1.0 - float(fl["life"]) / maxf(0.01, float(fl["max_life"])), 0.0, 1.0)
+		var env := EWMotion.floater_envelope(u)
+		var alpha := float(env["alpha"])
+		var fsz := maxi(9, int(round(11.0 * float(env["scale"]))))
 		var txt := String(fl["text"])
 		var col: Color = fl["color"]
 		col.a = alpha
@@ -644,13 +646,13 @@ static func _draw_projected_floaters(canvas: CanvasItem, skin: EWDioramaSkin, st
 		var base_px: Vector2
 		if st.in_bounds(coord):
 			var slot := int(fl.get("slot", 0))
-			var rise := (1.0 - k) * 34.0 + float(slot) * 18.0
-			base_px = _proj_tile(skin, st, coord, 1.25) - Vector2(0.0, rise)
+			var rise := float(env["rise_frac"]) * 38.0 + float(slot) * 18.0
+			base_px = _proj_tile(skin, st, coord, 1.22) - Vector2(0.0, rise)
 		else:
 			base_px = fl["pos_px"] as Vector2
 		_draw_chamfer_badge(
 			canvas, base_px, txt,
-			Color(0.10, 0.13, 0.20, alpha * 0.86),
-			Color(col.r, col.g, col.b, alpha * 0.88),
-			col, font, 11, Vector2(6.0, 2.5)
+			Color(0.10, 0.13, 0.20, alpha * 0.88),
+			Color(col.r, col.g, col.b, alpha * 0.90),
+			col, font, fsz, Vector2(6.0, 2.5)
 		)

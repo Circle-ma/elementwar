@@ -25,12 +25,12 @@ var _bolts: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
 var _flipbooks: Array[Dictionary] = []
 var _flashes: Array[Dictionary] = []
-var _hitstop_t: float = 0.0
 var _shards: Array[Dictionary] = []
 var _ambient: Array[Dictionary] = []
 var _last_ambient_biome: int = -99
 var _board_w: float = 8.0
 var _board_h: float = 8.0
+var _fx_time: float = 0.0
 
 
 func _ready() -> void:
@@ -122,7 +122,6 @@ func clear() -> void:
 		if is_instance_valid(ln):
 			ln.queue_free()
 	_flashes.clear()
-	_hitstop_t = 0.0
 	_shards.clear()
 	if _shards_mm != null:
 		_hide_all_mm(_shards_mm.multimesh)
@@ -154,7 +153,6 @@ func play_timeline(state: EWState, timeline: Dictionary) -> void:
 					_queue_ring(state, org, Color(1.0, 0.88, 0.25), 1.65, 0.44, delay)
 					_queue_flipbook(state, org, "spark", 1.75, 0.50, delay, Color(1.0, 0.90, 0.42))
 					_spawn_confetti(state, org, Color(1.0, 0.90, 0.34), Color(0.68, 0.48, 1.0), 18, delay)
-					_queue_hitstop(0.05)
 			"SPARK_CHARGE":
 				for pair in ev.get("edges", []):
 					if pair is Array and (pair as Array).size() == 2:
@@ -165,7 +163,6 @@ func play_timeline(state: EWState, timeline: Dictionary) -> void:
 						_queue_ring(state, t as Vector2i, Color(1.0, 0.42, 0.10), 1.35, 0.46, delay)
 						_queue_flipbook(state, t as Vector2i, "fire", 1.65, 0.52, delay, Color(1.0, 0.52, 0.16))
 						_spawn_confetti(state, t as Vector2i, Color(1.0, 0.46, 0.14), Color(1.0, 0.88, 0.34), 10, delay)
-				_queue_hitstop(0.055)
 			"MAGNET_SNAP":
 				var fp: Vector2i = ev.get("from", Vector2i(-1, -1))
 				var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
@@ -194,7 +191,6 @@ func play_timeline(state: EWState, timeline: Dictionary) -> void:
 					_queue_ring(state, dp, col, 1.10, 0.36, delay)
 					_queue_flipbook(state, dp, "smoke", 1.45, 0.56, delay, col)
 					_spawn_confetti(state, dp, col, Color(0.92, 0.84, 0.62), 16, delay)
-					_queue_hitstop(0.05)
 			"RESONANCE_CHAIN", "OVERWATCH_TRIGGER", "LAW_REWRITE":
 				var rp: Vector2i = ev.get("pos", Vector2i(-1, -1))
 				if state.in_bounds(rp):
@@ -213,13 +209,14 @@ func _queue_bolt(state: EWState, from_c: Vector2i, to_c: Vector2i, col: Color, d
 		return
 	var im := ImmediateMesh.new()
 	var mat := EWDioramaTerrainBuilder.make_glow_mat(col, col, 2.6)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var mi := EWDioramaTerrainBuilder.spawn_mesh(_bolts_root, im, mat, Vector3.ZERO, Vector3.ZERO, true)
 	mi.visible = false
 	_bolts.append({
 		"node": mi, "mesh": im, "mat": mat,
 		"p0": _tile_fx_pos(state, from_c, 0.58), "p1": _tile_fx_pos(state, to_c, 0.58),
-		"color": col, "delay": delay, "life": dur, "max_life": dur,
+		"color": col, "delay": delay, "life": dur, "max_life": dur, "step_accum": 1.0,
 	})
 
 
@@ -253,15 +250,11 @@ func _spawn_confetti(state: EWState, c: Vector2i, col_a: Color, col_b: Color, co
 			"rvel": Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)),
 			"color": col_a if (i % 2 == 0) else col_b,
 			"floor_y": floor_y,
+			"flutter_ph": randf() * TAU,
 			"delay": delay,
 			"life": randf_range(0.55, 0.92),
 			"max_life": 0.92,
 		})
-
-
-func _queue_hitstop(dur: float) -> void:
-	if DisplayServer.get_name() != "headless":
-		_hitstop_t = maxf(_hitstop_t, dur)
 
 
 func _get_sheet_tex(kind: String) -> Texture2D:
@@ -302,18 +295,18 @@ func _queue_flipbook(state: EWState, c: Vector2i, kind: String, sz: float, dur: 
 		_flashes.append({"light": omni, "base": 3.8, "delay": delay, "life": dur * 0.72, "max_life": dur * 0.72})
 
 
-func tick(delta: float, ambient_temp: int, wind: int) -> void:
-	if _hitstop_t > 0.0:
-		_hitstop_t = maxf(0.0, _hitstop_t - delta)
-		delta *= 0.14
+func tick(delta: float, ambient_temp: int, wind: int, delay_delta: float = -1.0) -> void:
+	var dt := clampf(delta, 0.0, 0.08)
+	var d_dt := dt if delay_delta < 0.0 else clampf(delay_delta, 0.0, 0.08)
+	_fx_time += dt
 	for i in range(_flipbooks.size() - 1, -1, -1):
 		var fb: Dictionary = _flipbooks[i]
 		var fd := float(fb["delay"])
 		if fd > 0.0:
-			fb["delay"] = fd - delta
+			fb["delay"] = maxf(0.0, fd - d_dt)
 			continue
 		var spr: Sprite3D = fb["node"] as Sprite3D
-		fb["life"] = float(fb["life"]) - delta
+		fb["life"] = float(fb["life"]) - dt
 		if float(fb["life"]) <= 0.0:
 			if is_instance_valid(spr):
 				spr.queue_free()
@@ -322,61 +315,84 @@ func tick(delta: float, ambient_temp: int, wind: int) -> void:
 		spr.visible = true
 		var prog := clampf(1.0 - float(fb["life"]) / maxf(0.01, float(fb["max_life"])), 0.0, 0.999)
 		spr.frame = mini(15, int(prog * 16.0))
+		var sc := lerpf(0.72, 1.0, EWMotion.ease_out_back(minf(1.0, prog / 0.22), 1.35))
+		spr.scale = Vector3.ONE * sc
+		var fade := 1.0 if prog < 0.78 else (1.0 - EWMotion.ease_in_cubic((prog - 0.78) / 0.22))
+		spr.modulate = Color(1.0, 1.0, 1.0, 0.96 * fade)
 	for i in range(_flashes.size() - 1, -1, -1):
 		var fl: Dictionary = _flashes[i]
 		var ld := float(fl["delay"])
 		if ld > 0.0:
-			fl["delay"] = ld - delta
+			fl["delay"] = maxf(0.0, ld - d_dt)
 			continue
 		var lgt: OmniLight3D = fl["light"] as OmniLight3D
-		fl["life"] = float(fl["life"]) - delta
+		fl["life"] = float(fl["life"]) - dt
 		if float(fl["life"]) <= 0.0:
 			if is_instance_valid(lgt):
 				lgt.queue_free()
 			_flashes.remove_at(i)
 			continue
 		lgt.visible = true
-		lgt.light_energy = float(fl["base"]) * clampf(float(fl["life"]) / maxf(0.01, float(fl["max_life"])), 0.0, 1.0)
-	# 1. Update 3D zigzag bolts
+		var k := clampf(float(fl["life"]) / maxf(0.01, float(fl["max_life"])), 0.0, 1.0)
+		lgt.light_energy = float(fl["base"]) * pow(k, 2.3)
+
+	# 1. Update 3D zigzag bolts (crisp 22Hz stepped crackle + smooth width/alpha envelope)
 	for i in range(_bolts.size() - 1, -1, -1):
 		var b: Dictionary = _bolts[i]
 		var dly := float(b["delay"])
 		if dly > 0.0:
-			b["delay"] = dly - delta
+			b["delay"] = maxf(0.0, dly - d_dt)
 			continue
 		var mi: MeshInstance3D = b["node"] as MeshInstance3D
-		b["life"] = float(b["life"]) - delta
+		b["life"] = float(b["life"]) - dt
 		if float(b["life"]) <= 0.0:
 			if is_instance_valid(mi):
 				mi.queue_free()
 			_bolts.remove_at(i)
 			continue
 		mi.visible = true
-		_rebuild_bolt_ribbon(b["mesh"] as ImmediateMesh, b["p0"] as Vector3, b["p1"] as Vector3, 0.055)
+		var u := clampf(1.0 - float(b["life"]) / maxf(0.01, float(b["max_life"])), 0.0, 1.0)
+		var accum := float(b.get("step_accum", 1.0)) + dt
+		if accum >= 0.045:
+			b["step_accum"] = fmod(accum, 0.045)
+			var w_env := 0.058 * maxf(0.28, pow(sin(clampf(u, 0.02, 0.98) * PI), 0.45)) * (1.0 - u * 0.35)
+			_rebuild_bolt_ribbon(b["mesh"] as ImmediateMesh, b["p0"] as Vector3, b["p1"] as Vector3, w_env)
+		else:
+			b["step_accum"] = accum
+		var bmat: StandardMaterial3D = b["mat"] as StandardMaterial3D
+		var bcol: Color = b["color"]
+		var ba := pow(1.0 - u, 1.35)
+		bmat.albedo_color = Color(bcol.r, bcol.g, bcol.b, ba)
+		bmat.emission_energy_multiplier = 2.8 * ba
 
-	# 2. Update 3D shockwave rings
+	# 2. Update 3D shockwave rings (explosive ease-out quartic wave + bright peak flash)
 	for i in range(_rings.size() - 1, -1, -1):
 		var r: Dictionary = _rings[i]
 		var dly := float(r["delay"])
 		if dly > 0.0:
-			r["delay"] = dly - delta
+			r["delay"] = maxf(0.0, dly - d_dt)
 			continue
 		var mi: MeshInstance3D = r["node"] as MeshInstance3D
-		r["life"] = float(r["life"]) - delta
+		r["life"] = float(r["life"]) - dt
 		if float(r["life"]) <= 0.0:
 			if is_instance_valid(mi):
 				mi.queue_free()
 			_rings.remove_at(i)
 			continue
 		mi.visible = true
-		var k := clampf(float(r["life"]) / maxf(0.01, float(r["max_life"])), 0.0, 1.0)
-		var sc := lerpf(float(r["max_r"]), 0.25, k)
-		mi.scale = Vector3(sc, 1.0, sc)
+		var u := clampf(1.0 - float(r["life"]) / maxf(0.01, float(r["max_life"])), 0.0, 1.0)
+		var env := EWMotion.ring_expansion(u)
+		var sc := float(r["max_r"]) * float(env["scale_frac"])
+		var sy := lerpf(1.45, 0.45, EWMotion.ease_out_cubic(u))
+		mi.scale = Vector3(sc, sy, sc)
 		var mat: StandardMaterial3D = r["mat"] as StandardMaterial3D
 		var col: Color = r["color"]
-		mat.albedo_color = Color(col.r, col.g, col.b, k * 0.85)
+		var flash_v := float(env["flash"])
+		var c_out := col.lerp(Color(1.0, 0.99, 0.94), flash_v * 0.55)
+		mat.albedo_color = Color(c_out.r, c_out.g, c_out.b, float(env["alpha"]) * 0.88)
+		mat.emission_energy_multiplier = 2.2 + flash_v * 1.4
 
-	# 3. Update 3D tumbling cut-paper confetti shards
+	# 3. Update 3D tumbling cut-paper confetti shards (with lateral flutter & smooth tail dissolve)
 	if _shards_mm != null:
 		var mm := _shards_mm.multimesh
 		var zt := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0))
@@ -385,29 +401,34 @@ func tick(delta: float, ambient_temp: int, wind: int) -> void:
 			var s: Dictionary = _shards[i]
 			var dly := float(s["delay"])
 			if dly > 0.0:
-				s["delay"] = dly - delta
+				s["delay"] = maxf(0.0, dly - d_dt)
 				continue
-			s["life"] = float(s["life"]) - delta
+			s["life"] = float(s["life"]) - dt
 			if float(s["life"]) <= 0.0:
 				_shards.remove_at(i)
 				continue
 			var pos: Vector3 = s["pos"]
 			var vel: Vector3 = s["vel"]
-			vel.y -= 9.2 * delta
-			vel *= pow(0.32, delta)
-			pos += vel * delta
+			var fph := float(s.get("flutter_ph", 0.0)) + dt * 9.5
+			s["flutter_ph"] = fph
+			vel.y -= 9.0 * dt
+			vel *= pow(0.30, dt)
+			var flutter := Vector3(sin(fph) * 0.36, 0.0, cos(fph * 0.82) * 0.36) if pos.y > float(s["floor_y"]) + 0.03 else Vector3.ZERO
+			pos += (vel + flutter) * dt
 			var fy := float(s["floor_y"])
 			if pos.y < fy:
 				pos.y = fy
-				vel.y = absf(vel.y) * 0.35
-				vel.x *= 0.6
-				vel.z *= 0.6
+				vel.y = absf(vel.y) * 0.32
+				vel.x *= 0.55
+				vel.z *= 0.55
+				s["rvel"] = (s["rvel"] as Vector3) * 0.65
 			s["pos"] = pos
 			s["vel"] = vel
-			var rot: Vector3 = (s["rot"] as Vector3) + (s["rvel"] as Vector3) * delta
+			var rot: Vector3 = (s["rot"] as Vector3) + (s["rvel"] as Vector3) * dt
 			s["rot"] = rot
-			var k := clampf(float(s["life"]) / float(s["max_life"]), 0.0, 1.0)
-			var b_mat := Basis.from_euler(rot).scaled(Vector3.ONE * (0.45 + 0.65 * k))
+			var k := clampf(float(s["life"]) / maxf(0.01, float(s["max_life"])), 0.0, 1.0)
+			var tail_sc := 1.0 if k > 0.35 else EWMotion.ease_out_cubic(k / 0.35)
+			var b_mat := Basis.from_euler(rot).scaled(Vector3.ONE * (0.18 + 0.92 * tail_sc))
 			if out_idx < MAX_SHARDS:
 				mm.set_instance_transform(out_idx, Transform3D(b_mat, pos))
 				mm.set_instance_color(out_idx, s["color"] as Color)
@@ -415,7 +436,7 @@ func tick(delta: float, ambient_temp: int, wind: int) -> void:
 		for j in range(out_idx, MAX_SHARDS):
 			mm.set_instance_transform(j, zt)
 
-	_tick_ambient(delta, ambient_temp, wind)
+	_tick_ambient(dt, ambient_temp, wind)
 
 
 func _rebuild_bolt_ribbon(im: ImmediateMesh, p0: Vector3, p1: Vector3, half_w: float) -> void:

@@ -105,6 +105,42 @@ static func _mk_toggle(
 	return btn
 
 
+static func attach_tactile_motion(btn: BaseButton, hover_sc: float = 1.038, press_sc: float = 0.955) -> void:
+	## Tactile Japanese-craft micro-spring hover lift & press bounce (zero layout flow impact).
+	if btn == null or EWStorage.is_headless():
+		return
+	btn.resized.connect(func() -> void:
+		btn.pivot_offset = btn.size * 0.5
+	)
+	var tween_to := func(sc: float, dur: float, trans: Tween.TransitionType) -> void:
+		if not is_instance_valid(btn) or not btn.is_inside_tree():
+			return
+		btn.pivot_offset = btn.size * 0.5
+		var old: Variant = btn.get_meta("_tactile_tw", null)
+		if old is Tween and (old as Tween).is_valid():
+			(old as Tween).kill()
+		var tw := btn.create_tween()
+		tw.set_ease(Tween.EASE_OUT)
+		tw.set_trans(trans)
+		tw.tween_property(btn, "scale", Vector2(sc, sc), dur)
+		btn.set_meta("_tactile_tw", tw)
+	btn.mouse_entered.connect(func() -> void:
+		if not btn.disabled:
+			tween_to.call(hover_sc, 0.14, Tween.TRANS_BACK)
+	)
+	btn.mouse_exited.connect(func() -> void:
+		tween_to.call(1.0, 0.13, Tween.TRANS_CUBIC)
+	)
+	btn.button_down.connect(func() -> void:
+		if not btn.disabled:
+			tween_to.call(press_sc, 0.06, Tween.TRANS_QUAD)
+	)
+	btn.button_up.connect(func() -> void:
+		var tgt := hover_sc if btn.is_hovered() and not btn.disabled else 1.0
+		tween_to.call(tgt, 0.16, Tween.TRANS_BACK)
+	)
+
+
 static func _add_action_btn(
 	parent: Node, label: String, tip: String, on_press: Callable,
 	node_name: String = "", opts: Dictionary = {}
@@ -119,6 +155,7 @@ static func _add_action_btn(
 		var idle_var: StringName = opts.get("variation", &"")
 		if idle_var != &"":
 			btn.theme_type_variation = idle_var
+	attach_tactile_motion(btn, 1.045, 0.945)
 	return btn
 
 
@@ -376,6 +413,7 @@ static func build_hero_medallion(
 	btn.theme_type_variation = (
 		&"ButtonTutorialGlow" if tut_glow else (&"ButtonHeroCardActive" if is_selected else &"ButtonHeroCard")
 	)
+	attach_tactile_motion(btn, 1.022, 0.975)
 
 	var pad := MarginContainer.new()
 	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -623,14 +661,17 @@ static func _build_bottom_dock(main: MainController, root_vbox: VBoxContainer) -
 	var ctrl_h := _mk_box(bot_h, false, 5, "TurnControls", false, -1, Control.SIZE_SHRINK_CENTER)
 
 	main.btn_undo = _mk_btn(ctrl_h, "悔棋", "免費悔棋一步 [Z]", main.on_undo, "BtnUndo", EWTheme.FONT_CAPTION)
+	attach_tactile_motion(main.btn_undo, 1.04, 0.94)
 	main.btn_reset_turn = _mk_btn(
 		ctrl_h, "重置", "重置本回合至回合初 [R]", main.on_reset_turn, "BtnResetTurn", EWTheme.FONT_CAPTION
 	)
+	attach_tactile_motion(main.btn_reset_turn, 1.04, 0.94)
 	main.btn_end_turn = _mk_btn(
 		ctrl_h, "結束回合",
 		"結束回合 [Space] → 脈搏與敵勢結算（懸停可預演完整結果）",
 		main.on_end_turn, "BtnEndTurn", EWTheme.FONT_SMALL, &"ButtonEndTurn"
 	)
+	attach_tactile_motion(main.btn_end_turn, 1.036, 0.95)
 	main.btn_end_turn.custom_minimum_size = Vector2(118, 42)
 	main.btn_end_turn.mouse_entered.connect(func() -> void:
 		main.end_turn_hovered = true

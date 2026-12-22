@@ -18,6 +18,7 @@ static func get_test_names() -> Array[String]:
 		"test_settings_clamping_and_timings",
 		"test_storage_io_edge_paths",
 		"test_board_fx_timeline_and_schematic_projection",
+		"test_motion_springs_curves_and_causal_sync",
 	]
 
 
@@ -409,3 +410,112 @@ static func test_board_fx_timeline_and_schematic_projection(t: EWTestCtx) -> voi
 	t.check(skin.screen_delta_to_dir(Vector2i(2, 3), Vector2(40, 2)) == EWTypes.Dir.E
 		and skin.screen_delta_to_dir(Vector2i(2, 3), Vector2(0, -30)) == EWTypes.Dir.N,
 		"SchematicSkin: screen_delta_to_dir maps drag deltas cleanly")
+
+
+static func test_motion_springs_curves_and_causal_sync(t: EWTestCtx) -> void:
+	# 1. Second-order spring convergence, bounded Japanese-craft overshoot & impulse decay
+	var sp := EWMotion.SpringF.new(EWMotion.SPRING_SQUASH.x, EWMotion.SPRING_SQUASH.y, EWMotion.SPRING_SQUASH.z, 0.0)
+	var peak := 0.0
+	for _i in range(90):
+		peak = maxf(peak, sp.step(1.0 / 60.0, 1.0))
+	t.check(peak > 1.08 and peak < 1.28 and sp.is_settled(1.0, 0.002),
+		"EWMotion: SPRING_SQUASH produces crisp bounded overshoot (peak=%.3f) and settles cleanly" % peak)
+	sp.snap(0.0)
+	sp.kick(-0.15)
+	var min_dip := 0.0
+	for _i in range(90):
+		min_dip = minf(min_dip, sp.step(1.0 / 60.0, 0.0))
+	t.check(min_dip < -0.135 and min_dip > -0.175 and sp.is_settled(0.0, 0.002),
+		"EWMotion: SpringF.kick(-0.15) hits calibrated peak (%.3f) and settles cleanly to 0" % min_dip)
+	var sp2 := EWMotion.Spring2.new(6.5, 0.82, 1.0, Vector2.ZERO)
+	var sp3 := EWMotion.Spring3.new(EWMotion.SPRING_RETICLE.x, EWMotion.SPRING_RETICLE.y, EWMotion.SPRING_RETICLE.z, Vector3.ZERO)
+	for _i in range(70):
+		sp2.step(1.0 / 60.0, Vector2(2.5, -1.5))
+		sp3.step(1.0 / 60.0, Vector3(4.0, 0.4, 3.0))
+	t.check(sp2.is_settled(Vector2(2.5, -1.5), 0.003) and sp3.is_settled(Vector3(4.0, 0.4, 3.0), 0.003),
+		"EWMotion: Spring2 & Spring3 converge accurately to targets")
+
+	# 2. Frame-rate independence (30Hz vs 60Hz vs 120Hz) via internal micro-substepping
+	var s30 := EWMotion.SpringF.new(EWMotion.SPRING_SQUASH.x, EWMotion.SPRING_SQUASH.y, EWMotion.SPRING_SQUASH.z, 0.0)
+	var s60 := EWMotion.SpringF.new(EWMotion.SPRING_SQUASH.x, EWMotion.SPRING_SQUASH.y, EWMotion.SPRING_SQUASH.z, 0.0)
+	var s120 := EWMotion.SpringF.new(EWMotion.SPRING_SQUASH.x, EWMotion.SPRING_SQUASH.y, EWMotion.SPRING_SQUASH.z, 0.0)
+	for _i in range(9):
+		s30.step(1.0 / 30.0, 1.0)
+	for _i in range(18):
+		s60.step(1.0 / 60.0, 1.0)
+	for _i in range(36):
+		s120.step(1.0 / 120.0, 1.0)
+	t.check(absf(s30.y - s120.y) < 0.025 and absf(s60.y - s120.y) < 0.012,
+		"EWMotion: 30Hz (%.4f) / 60Hz (%.4f) / 120Hz (%.4f) spring trajectories stay locked" % [s30.y, s60.y, s120.y])
+
+	# 3. Semantic easing & combat trajectory curves
+	t.check(
+		is_equal_approx(EWMotion.ease_out_cubic(0.0), 0.0) and is_equal_approx(EWMotion.ease_out_cubic(1.0), 1.0)
+		and EWMotion.ease_out_quart(0.5) > 0.90 and EWMotion.ease_out_expo(0.5) > 0.95
+		and EWMotion.ease_out_back(0.72) > 1.05 and is_equal_approx(EWMotion.ease_out_back(1.0), 1.0),
+		"EWMotion: semantic easings honor boundary & overshoot invariants"
+	)
+	var drop_lip := EWMotion.drop_trajectory(0.14, Vector3(1.0, 1.0, 1.0), Vector3(2.0, 0.0, 1.0))
+	var drop_end := EWMotion.drop_trajectory(1.0, Vector3(1.0, 1.0, 1.0), Vector3(2.0, 0.0, 1.0))
+	var fl_pop := EWMotion.floater_envelope(0.12)
+	var rg_mid := EWMotion.ring_expansion(0.5)
+	t.check(
+		is_equal_approx(EWMotion.hop_arc(0.42, 0.42), 1.0) and EWMotion.magnet_curve(0.09) < -0.05
+		and is_equal_approx(EWMotion.magnet_curve(1.0), 1.0) and drop_lip.y > 1.05
+		and drop_end.distance_to(Vector3(2.0, 0.0, 1.0)) < 0.001
+		and float(fl_pop["scale"]) > 1.0 and float(rg_mid["scale_frac"]) > 0.85,
+		"EWMotion: hop_arc, magnet_curve, drop_trajectory, ring_expansion & floater_envelope verified"
+	)
+
+	# 4. EWTimeline speed_scale scaling + impact_cues emission
+	var evs: Array = [
+		{"type": "MOVE", "body_id": "hero_kael", "from": Vector2i(1, 2), "to": Vector2i(2, 3), "path": [Vector2i(1, 2), Vector2i(2, 2), Vector2i(2, 3)]},
+		{"type": "OVERLOAD", "pos": Vector2i(4, 2), "edges": [[Vector2i(4, 2), Vector2i(5, 2)]], "element": EWEvents.ELEM_SPARK},
+		{"type": "FLASHOVER", "pos": Vector2i(4, 3), "tiles": [Vector2i(4, 3)], "element": EWEvents.ELEM_FIRE},
+		{"type": "PIT_KILL", "body_id": "e1", "pos": Vector2i(5, 2), "element": EWEvents.ELEM_KINETIC},
+	]
+	var tl1 := EWTimeline.compile(evs, "雷瀑連鎖", 1.0)
+	var tl2 := EWTimeline.compile(evs, "雷瀑連鎖", 2.0)
+	var ic1: Array = tl1.get("impact_cues", [])
+	t.check(
+		ic1.size() >= 3 and float(tl2["total_duration"]) < float(tl1["total_duration"]) * 0.58,
+		"EWTimeline: emits %d impact_cues and scales duration by anim_speed (1x=%.2fs, 2x=%.2fs)"
+		% [ic1.size(), float(tl1["total_duration"]), float(tl2["total_duration"])]
+	)
+
+	# 5. Live 3D Stage causal dispatch, multi-segment motion queue & hitstop synchronization
+	var st := EWScenarios.build("aqueduct_trial")
+	var pack := EWVisualPack.create_papercraft()
+	var fx := EWBoardFX.new()
+	fx.anim_speed = 1.6
+	var stage := EWDioramaStage.new()
+	stage._ready()
+	var frame := EWPresentationFrame.new()
+	frame.state = st
+	frame.hovered_tile = Vector2i(2, 2)
+	stage.set_viewport_metrics(Vector2(1280, 720), Rect2(180, 50, 920, 610))
+	stage.sync_frame(0.016, frame, pack, fx)
+	var kael := st.bodies.get("hero_kael", null) as EWState.BodyEntity
+	var orig_pos := kael.pos if kael != null else Vector2i(1, 2)
+	var mid_pos := Vector2i(mini(st.width - 1, orig_pos.x + 1), orig_pos.y)
+	var end_pos := Vector2i(mid_pos.x, mini(st.height - 1, mid_pos.y + 1))
+	var live_evs: Array = [
+		{"type": "MOVE", "body_id": "hero_kael", "from": orig_pos, "to": end_pos, "path": [orig_pos, mid_pos, end_pos]},
+		{"type": "OVERLOAD", "pos": end_pos, "edges": [[orig_pos, mid_pos]], "element": EWEvents.ELEM_SPARK},
+	]
+	var live_tl := EWTimeline.compile(live_evs, "", fx.anim_speed)
+	fx.play_timeline(st, live_tl, 64.0, func(c: Vector2i) -> Vector2: return Vector2(c) * 64.0)
+	stage.play_timeline(st, live_tl)
+	var rig_k := stage.unit_rigs.get("hero_kael", null) as EWDioramaUnitRig
+	t.check(rig_k != null and rig_k.has_active_motion() and fx.get_time_scale() < 0.25,
+		"DioramaStage: play_timeline queues multi-segment rig motion & engages unified hitstop")
+	for _i in range(45):
+		frame.anim_time += 0.02
+		fx.tick(0.02, Rect2(0, 0, 800, 600), st.ambient_temp, st.wind)
+		stage.sync_frame(0.02, frame, pack, fx)
+	t.check(fx.get_time_scale() > 0.99 and not fx.has_active_fx(),
+		"DioramaStage: hitstop & FX settle cleanly under synchronized anim_speed")
+	stage.clear_fx()
+	t.check(rig_k != null and not rig_k.has_active_motion(),
+		"DioramaStage: clear_fx() flushes rig motion queues cleanly")
+	stage.free()

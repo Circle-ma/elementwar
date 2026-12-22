@@ -12,12 +12,17 @@ const ELEM_FLOATER_COLORS: Dictionary = {
 }
 
 var hitstop_timer: float = 0.0
+var anim_speed: float = 1.0
 var shake_enabled: bool = true
 var shake_timer: float = 0.0
 var shake_duration: float = 0.22
 var shake_strength: float = 0.0
 var shake_dir: Vector2 = Vector2.ZERO
 var shake_queue: Array[Dictionary] = []
+var _shake_spring: EWMotion.Spring2 = EWMotion.Spring2.new(
+	EWMotion.SPRING_CAM_KICK.x, EWMotion.SPRING_CAM_KICK.y, EWMotion.SPRING_CAM_KICK.z, Vector2.ZERO
+)
+var _fx_clock: float = 0.0
 
 var visual_offsets: Dictionary = {} # body_id -> { "offset": Vector2, "delay": float }
 var body_flashes: Dictionary = {} # body_id -> { "life": float, "max_life": float, "delay": float, "color": Color, "pop": float }
@@ -35,6 +40,7 @@ func clear() -> void:
 	shake_strength = 0.0
 	shake_dir = Vector2.ZERO
 	shake_queue.clear()
+	_shake_spring.snap(Vector2.ZERO)
 	visual_offsets.clear()
 	body_flashes.clear()
 	ghost_bodies.clear()
@@ -44,9 +50,15 @@ func clear() -> void:
 	fx_rings.clear()
 
 
+func get_time_scale() -> float:
+	## Unified hitstop time dilation consumed identically by 2D FX, 3D VFX & 3D Unit Rigs.
+	return 0.08 if hitstop_timer > 0.0 else 1.0
+
+
 func has_active_fx() -> bool:
 	return (
 		hitstop_timer > 0.0 or shake_timer > 0.0 or not shake_queue.is_empty() or
+		not _shake_spring.is_settled(Vector2.ZERO, 0.25) or
 		not visual_offsets.is_empty() or not body_flashes.is_empty() or
 		not ghost_bodies.is_empty() or not particles.is_empty() or
 		not floaters.is_empty() or not fx_bolts.is_empty() or not fx_rings.is_empty()
@@ -64,34 +76,48 @@ func trigger_shake(strength: float = 6.0, duration: float = 0.22, dir: Vector2 =
 	shake_duration = maxf(0.08, maxf(shake_duration, duration))
 	if dir.length_squared() > 0.01:
 		shake_dir = dir.normalized()
+		_shake_spring.kick(shake_dir * strength * 0.85)
+	else:
+		_shake_spring.kick(Vector2(0.32, 0.95).normalized() * strength * 0.65)
 
 
 func compute_shake_offset(anim_time: float) -> Vector2:
-	if not shake_enabled or shake_timer <= 0.0:
+	if not shake_enabled:
 		return Vector2.ZERO
-	var k := clampf(shake_timer / maxf(0.08, shake_duration), 0.0, 1.0)
-	var decay := k * k
-	var osc := Vector2(sin(anim_time * 74.0), cos(anim_time * 61.0)) * shake_strength * decay
-	if shake_dir.length_squared() > 0.01:
-		osc += shake_dir * sin(anim_time * 52.0) * shake_strength * 0.45 * decay
-	return osc
+	var out := _shake_spring.y
+	if shake_timer > 0.0:
+		var k := clampf(shake_timer / maxf(0.08, shake_duration), 0.0, 1.0)
+		var decay := k * k * k
+		out += Vector2(sin(anim_time * 38.0), cos(anim_time * 31.0)) * (shake_strength * 0.42 * decay)
+	return out if out.length_squared() > 0.002 else Vector2.ZERO
 
 
 func tick(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void:
+	var raw_dt := clampf(delta, 0.0, 0.08)
+	_fx_clock += raw_dt
+	# Spring punch ticks smoothly even across micro-hitstop for crisp tactile recoil
+	if shake_enabled:
+		_shake_spring.step(raw_dt, Vector2.ZERO)
+	else:
+		_shake_spring.snap(Vector2.ZERO)
+
 	if hitstop_timer > 0.0:
-		hitstop_timer = maxf(0.0, hitstop_timer - delta)
+		hitstop_timer = maxf(0.0, hitstop_timer - raw_dt)
 		if shake_timer > 0.0:
-			shake_timer = maxf(0.0, shake_timer - delta * 0.5)
+			shake_timer = maxf(0.0, shake_timer - raw_dt * 0.35)
 		return
 
+	var spd := clampf(anim_speed, 0.5, 4.0)
+	var eff_dt := raw_dt * spd
+
 	if shake_timer > 0.0:
-		shake_timer = maxf(0.0, shake_timer - delta)
+		shake_timer = maxf(0.0, shake_timer - raw_dt)
 		if shake_timer <= 0.0:
 			shake_strength = 0.0
 			shake_dir = Vector2.ZERO
 
 	for i in range(shake_queue.size() - 1, -1, -1):
-		shake_queue[i]["delay"] = float(shake_queue[i]["delay"]) - delta
+		shake_queue[i]["delay"] = float(shake_queue[i]["delay"]) - raw_dt
 		if float(shake_queue[i]["delay"]) <= 0.0:
 			var sq: Dictionary = shake_queue[i]
 			shake_queue.remove_at(i)
@@ -103,16 +129,15 @@ func tick(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void
 			var vd: Dictionary = raw_v
 			var dly: float = float(vd.get("delay", 0.0))
 			if dly > 0.0:
-				vd["delay"] = maxf(0.0, dly - delta)
+				vd["delay"] = maxf(0.0, dly - raw_dt)
 				continue
-			var off: Vector2 = vd.get("offset", Vector2.ZERO)
-			off = off.lerp(Vector2.ZERO, clampf(delta * 18.0, 0.0, 1.0))
+			var off: Vector2 = EWMotion.damp_v2(vd.get("offset", Vector2.ZERO) as Vector2, Vector2.ZERO, 19.0, eff_dt)
 			if off.length() < 0.7:
 				visual_offsets.erase(bid)
 			else:
 				vd["offset"] = off
 		elif raw_v is Vector2:
-			var off2: Vector2 = (raw_v as Vector2).lerp(Vector2.ZERO, clampf(delta * 18.0, 0.0, 1.0))
+			var off2: Vector2 = EWMotion.damp_v2(raw_v as Vector2, Vector2.ZERO, 19.0, eff_dt)
 			if off2.length() < 0.7:
 				visual_offsets.erase(bid)
 			else:
@@ -122,9 +147,9 @@ func tick(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void
 		var bf: Dictionary = body_flashes[bid]
 		var dly: float = float(bf.get("delay", 0.0))
 		if dly > 0.0:
-			bf["delay"] = maxf(0.0, dly - delta)
+			bf["delay"] = maxf(0.0, dly - raw_dt)
 			continue
-		bf["life"] = float(bf["life"]) - delta
+		bf["life"] = float(bf["life"]) - eff_dt
 		if float(bf["life"]) <= 0.0:
 			body_flashes.erase(bid)
 
@@ -132,15 +157,15 @@ func tick(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void
 		var gb: Dictionary = ghost_bodies[i]
 		var dly: float = float(gb.get("delay", 0.0))
 		if dly > 0.0:
-			gb["delay"] = maxf(0.0, dly - delta)
+			gb["delay"] = maxf(0.0, dly - raw_dt)
 			continue
 		if not bool(gb.get("burst_done", false)):
 			gb["burst_done"] = true
 			var bcol: Color = gb.get("burst_color", Color(1.0, 0.45, 0.35))
 			spawn_burst(gb["pos_px"] as Vector2, bcol, 14 if not bool(gb.get("pit_fall", false)) else 8, 120.0)
 			if bool(gb.get("hitstop", false)):
-				hitstop_timer = maxf(hitstop_timer, 0.042)
-		gb["life"] = float(gb["life"]) - delta
+				hitstop_timer = maxf(hitstop_timer, 0.044)
+		gb["life"] = float(gb["life"]) - eff_dt
 		if float(gb["life"]) <= 0.0:
 			ghost_bodies.remove_at(i)
 
@@ -148,33 +173,33 @@ func tick(delta: float, board_rect: Rect2, ambient_temp: int, wind: int) -> void
 		var pt: Dictionary = particles[i]
 		var dly: float = float(pt.get("delay", 0.0))
 		if dly > 0.0:
-			pt["delay"] = maxf(0.0, dly - delta)
+			pt["delay"] = maxf(0.0, dly - raw_dt)
 			continue
-		pt["life"] = float(pt["life"]) - delta
+		pt["life"] = float(pt["life"]) - eff_dt
 		if float(pt["life"]) <= 0.0:
 			particles.remove_at(i)
 			continue
 		var vel: Vector2 = pt["vel"]
-		vel *= pow(0.18, delta)
-		vel.y += float(pt.get("gravity", 40.0)) * delta
+		vel *= pow(0.18, eff_dt)
+		vel.y += float(pt.get("gravity", 40.0)) * eff_dt
 		pt["vel"] = vel
-		pt["pos"] = (pt["pos"] as Vector2) + vel * delta
+		pt["pos"] = (pt["pos"] as Vector2) + vel * eff_dt
 
-	_tick_timed_list(floaters, delta, -24.0)
-	_tick_timed_list(fx_bolts, delta)
-	_tick_timed_list(fx_rings, delta)
-	_tick_ambient_particles(delta, board_rect, ambient_temp, wind)
+	_tick_timed_list(floaters, eff_dt, raw_dt, -26.0)
+	_tick_timed_list(fx_bolts, eff_dt, raw_dt)
+	_tick_timed_list(fx_rings, eff_dt, raw_dt)
+	_tick_ambient_particles(raw_dt, board_rect, ambient_temp, wind)
 
 
-static func _tick_timed_list(items: Array[Dictionary], delta: float, drift_y: float = 0.0) -> void:
+static func _tick_timed_list(items: Array[Dictionary], life_dt: float, delay_dt: float, drift_y: float = 0.0) -> void:
 	for i in range(items.size() - 1, -1, -1):
 		var it := items[i]
 		if float(it.get("delay", 0.0)) > 0.0:
-			it["delay"] = maxf(0.0, float(it["delay"]) - delta)
+			it["delay"] = maxf(0.0, float(it["delay"]) - delay_dt)
 			continue
-		it["life"] = float(it["life"]) - delta
+		it["life"] = float(it["life"]) - life_dt
 		if drift_y != 0.0:
-			it["pos_px"] = (it["pos_px"] as Vector2) + Vector2(0.0, drift_y * delta)
+			it["pos_px"] = (it["pos_px"] as Vector2) + Vector2(0.0, drift_y * life_dt)
 		if float(it["life"]) <= 0.0:
 			items.remove_at(i)
 
@@ -531,45 +556,57 @@ func draw_overlays(canvas: CanvasItem, font: Font) -> void:
 	for ring: Dictionary in fx_rings:
 		if float(ring.get("delay", 0.0)) > 0.0:
 			continue
-		var k: float = clampf(float(ring["life"]) / float(ring["max_life"]), 0.0, 1.0)
+		var u: float = clampf(1.0 - float(ring["life"]) / maxf(0.01, float(ring["max_life"])), 0.0, 1.0)
+		var env := EWMotion.ring_expansion(u)
 		var col: Color = ring["color"]
-		var rad := float(ring["max_r"]) * (1.0 - k * 0.72)
-		canvas.draw_arc(ring["center_px"] as Vector2, rad, 0, TAU, 32, Color(col.r, col.g, col.b, k), 3.2 * k + 1.0)
-		canvas.draw_arc(ring["center_px"] as Vector2, rad * 0.72, 0, TAU, 24, Color(1, 1, 1, k * 0.45), 1.4 * k + 0.5)
+		var rad := float(ring["max_r"]) * float(env["scale_frac"])
+		var a := float(env["alpha"])
+		canvas.draw_arc(ring["center_px"] as Vector2, rad, 0, TAU, 32, Color(col.r, col.g, col.b, a), 3.4 * a + 1.0)
+		canvas.draw_arc(ring["center_px"] as Vector2, rad * 0.76, 0, TAU, 24, Color(1, 1, 1, a * 0.52 + float(env["flash"]) * 0.35), 1.5 * a + 0.5)
 
-	for bolt: Dictionary in fx_bolts:
+	var bolt_tick := int(floor(_fx_clock * 22.0))
+	for bi in range(fx_bolts.size()):
+		var bolt: Dictionary = fx_bolts[bi]
 		if float(bolt.get("delay", 0.0)) > 0.0:
 			continue
-		var k: float = clampf(float(bolt["life"]) / float(bolt["max_life"]), 0.0, 1.0)
+		var u: float = clampf(1.0 - float(bolt["life"]) / maxf(0.01, float(bolt["max_life"])), 0.0, 1.0)
+		var env_a := pow(1.0 - u, 1.35)
+		var w_env := maxf(0.35, pow(sin(clampf(u, 0.02, 0.98) * PI), 0.45)) * (1.0 - u * 0.35)
 		var col: Color = bolt["color"]
 		var p1: Vector2 = bolt["from_px"]
 		var p2: Vector2 = bolt["to_px"]
-		var m1 := p1.lerp(p2, 0.33) + Vector2(randf_range(-6, 6), randf_range(-6, 6))
-		var m2 := p1.lerp(p2, 0.67) + Vector2(randf_range(-6, 6), randf_range(-6, 6))
+		var seed_v := float(bolt_tick * 13 + bi * 29)
+		var j1 := Vector2(sin(seed_v * 1.7) * 6.0, cos(seed_v * 2.3) * 6.0)
+		var j2 := Vector2(cos(seed_v * 1.9 + 1.4) * 6.0, sin(seed_v * 2.7 + 0.8) * 6.0)
+		var m1 := p1.lerp(p2, 0.33) + j1
+		var m2 := p1.lerp(p2, 0.67) + j2
 		var poly := PackedVector2Array([p1, m1, m2, p2])
-		canvas.draw_polyline(poly, Color(col.r, col.g, col.b, k * 0.38), float(bolt["width"]) * 2.1, true)
-		canvas.draw_polyline(poly, Color(col.r, col.g, col.b, k), float(bolt["width"]), true)
-		canvas.draw_polyline(poly, Color(1.0, 1.0, 1.0, k * 0.72), maxf(1.0, float(bolt["width"]) * 0.38), true)
+		var bw := float(bolt["width"]) * w_env
+		canvas.draw_polyline(poly, Color(col.r, col.g, col.b, env_a * 0.38), bw * 2.1, true)
+		canvas.draw_polyline(poly, Color(col.r, col.g, col.b, env_a), bw, true)
+		canvas.draw_polyline(poly, Color(1.0, 1.0, 1.0, env_a * 0.78), maxf(1.0, bw * 0.38), true)
 
 	for pt: Dictionary in particles:
 		if float(pt.get("delay", 0.0)) > 0.0:
 			continue
-		var k: float = clampf(float(pt["life"]) / float(pt["max_life"]), 0.0, 1.0)
+		var k: float = clampf(float(pt["life"]) / maxf(0.01, float(pt["max_life"])), 0.0, 1.0)
 		var col: Color = pt["color"]
-		col.a *= k
-		var sz := float(pt["size"]) * (0.4 + 0.6 * k)
+		col.a *= EWMotion.ease_out_cubic(k)
+		var sz := float(pt["size"]) * (0.35 + 0.65 * EWMotion.ease_out_cubic(k))
 		canvas.draw_rect(Rect2((pt["pos"] as Vector2) - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), col, true)
 
 	for fl: Dictionary in floaters:
 		if float(fl.get("delay", 0.0)) > 0.0:
 			continue
-		var k: float = clampf(float(fl["life"]) / float(fl["max_life"]), 0.0, 1.0)
-		var alpha := minf(1.0, k * 2.2)
+		var u: float = clampf(1.0 - float(fl["life"]) / maxf(0.01, float(fl["max_life"])), 0.0, 1.0)
+		var env := EWMotion.floater_envelope(u)
+		var alpha := float(env["alpha"])
+		var fsz := maxi(10, int(round(13.0 * float(env["scale"]))))
 		var txt: String = String(fl["text"])
 		var col: Color = fl["color"]
 		col.a = alpha
-		var t_sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var t_sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
 		var pos: Vector2 = (fl["pos_px"] as Vector2) - Vector2(t_sz.x * 0.5, 0.0)
-		var pill := Rect2(pos + Vector2(-5, -12), Vector2(t_sz.x + 10, 16))
+		var pill := Rect2(pos + Vector2(-5, -float(fsz) + 1.0), Vector2(t_sz.x + 10, float(fsz) + 3.0))
 		canvas.draw_rect(pill, Color(0.04, 0.05, 0.09, alpha * 0.78), true)
-		canvas.draw_string(font, pos + Vector2(0, 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+		canvas.draw_string(font, pos + Vector2(0, 1), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, col)

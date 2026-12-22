@@ -28,9 +28,11 @@ var fx_3d: EWDioramaFX3D = null
 
 var terrain_builder: EWDioramaTerrainBuilder = EWDioramaTerrainBuilder.new()
 var unit_rigs: Dictionary = {} # body_id -> EWDioramaUnitRig
+var _dying_rigs: Array[EWDioramaUnitRig] = []
 var _ghost_rigs: Array[EWDioramaUnitRig] = []
 var _lantern_lights: Array[Dictionary] = []
 var _astrolabe_rings: Array[Node3D] = []
+var _cam_impact_queue: Array[Dictionary] = []
 
 var _cur_biome: int = -99
 var _cur_scenario_id: String = ""
@@ -45,19 +47,14 @@ var _last_dof_focus_d: float = -1.0
 
 var _parallax_enabled: bool = true
 var _dof_enabled: bool = true
+var _shake_enabled: bool = true
 var _pointer_ndc: Vector2 = Vector2.ZERO
-var _smooth_parallax: Vector2 = Vector2.ZERO
 var _orbit_yaw_deg: float = 0.0
-var _smooth_orbit_yaw: float = 0.0
 var _orbit_pitch_deg: float = 0.0
-var _smooth_orbit_pitch: float = 0.0
 var _zoom_factor: float = 1.0
-var _smooth_zoom: float = 1.0
 var _pan_offset: Vector2 = Vector2.ZERO
-var _smooth_pan: Vector2 = Vector2.ZERO
 var _camera_dragging: bool = false
 var _focus_tile: Vector2i = Vector2i(-1, -1)
-var _smooth_focus_offset: Vector3 = Vector3.ZERO
 var _stage_time: float = 0.0
 var _safe_rect: Rect2 = Rect2()
 var _smooth_safe_rect: Rect2 = Rect2()
@@ -67,6 +64,30 @@ var _cam_yaw_rad: float = deg_to_rad(BASE_YAW_DEG)
 var _sky_mat: ProceduralSkyMaterial = null
 var _hover_reticle: MeshInstance3D = null
 var _hover_sandbox_mode: int = -1
+var _reticle_was_visible: bool = false
+var _last_hover_coord: Vector2i = Vector2i(-1, -1)
+
+# Second-order damped springs for weightless inertial camera & magnetic reticle glide
+var _yaw_spring: EWMotion.SpringF = EWMotion.SpringF.new(
+	EWMotion.SPRING_CAM_ORBIT.x, EWMotion.SPRING_CAM_ORBIT.y, EWMotion.SPRING_CAM_ORBIT.z, 0.0
+)
+var _pitch_spring: EWMotion.SpringF = EWMotion.SpringF.new(
+	EWMotion.SPRING_CAM_ORBIT.x, EWMotion.SPRING_CAM_ORBIT.y, EWMotion.SPRING_CAM_ORBIT.z, 0.0
+)
+var _zoom_spring: EWMotion.SpringF = EWMotion.SpringF.new(4.2, 0.86, 0.90, 1.0)
+var _pan_spring: EWMotion.Spring2 = EWMotion.Spring2.new(4.2, 0.88, 0.90, Vector2.ZERO)
+var _focus_spring: EWMotion.Spring3 = EWMotion.Spring3.new(3.2, 0.92, 0.65, Vector3.ZERO)
+var _parallax_spring: EWMotion.Spring2 = EWMotion.Spring2.new(2.8, 0.95, 0.50, Vector2.ZERO)
+var _cam_zoom_kick: EWMotion.SpringF = EWMotion.SpringF.new(
+	EWMotion.SPRING_CAM_KICK.x, EWMotion.SPRING_CAM_KICK.y, EWMotion.SPRING_CAM_KICK.z, 0.0
+)
+var _cam_pos_kick: EWMotion.Spring3 = EWMotion.Spring3.new(
+	EWMotion.SPRING_CAM_KICK.x, EWMotion.SPRING_CAM_KICK.y, EWMotion.SPRING_CAM_KICK.z, Vector3.ZERO
+)
+var _reticle_spring: EWMotion.Spring3 = EWMotion.Spring3.new(
+	EWMotion.SPRING_RETICLE.x, EWMotion.SPRING_RETICLE.y, EWMotion.SPRING_RETICLE.z, Vector3.ZERO
+)
+var _reticle_scale_spring: EWMotion.SpringF = EWMotion.SpringF.new(8.2, 0.62, 1.10, 1.0)
 
 
 func _add_layer(layer_name: String) -> Node3D:
@@ -230,21 +251,209 @@ func set_camera_pan(pan: Vector2) -> void:
 
 
 func set_camera_dragging(active: bool) -> void:
+	if _camera_dragging == active:
+		return
 	_camera_dragging = active
+	var cfg := EWMotion.SPRING_CAM_DRAG if active else EWMotion.SPRING_CAM_ORBIT
+	_yaw_spring.configure_vec(cfg)
+	_pitch_spring.configure_vec(cfg)
+	_pan_spring.configure_vec(cfg)
+
+
+func set_shake_enabled(on: bool) -> void:
+	_shake_enabled = on
+	if not on:
+		_cam_impact_queue.clear()
+		_cam_zoom_kick.snap(0.0)
+		_cam_pos_kick.snap(Vector3.ZERO)
 
 
 func set_focus_tile(coord: Vector2i) -> void:
 	_focus_tile = coord
 
 
+func _queue_waypoints_on_rig(
+	rig: EWDioramaUnitRig, state: EWState, pts: Array, default_kind: String, delay: float
+) -> void:
+	var n := pts.size()
+	if n < 2:
+		return
+	var first := true
+	var seg_from: Vector2i = pts[0] as Vector2i
+	var seg_kind := ""
+	for i in range(1, n):
+		var a: Vector2i = pts[i - 1] as Vector2i
+		var b: Vector2i = pts[i] as Vector2i
+		if not state.in_bounds(a) or not state.in_bounds(b) or a == b:
+			continue
+		var fa := state.cell_at(a)
+		var fb := state.cell_at(b)
+		var fy := EWDioramaTerrainBuilder.unit_stand_y(fa)
+		var ty := EWDioramaTerrainBuilder.unit_stand_y(fb)
+		var step_kind := default_kind
+		if default_kind == "MOVE":
+			step_kind = "STEP_MOVE" if n > 2 else "MOVE"
+			if fb.surface != null and (
+				(fb.surface.substance == EWTypes.Substance.WATER and fb.surface.phase == -1)
+				or (fb.surface.substance == EWTypes.Substance.OIL and fb.surface.phase == 0)
+			):
+				step_kind = "SLIDE"
+			elif fy > ty + 0.25:
+				step_kind = "DROP_SLAM"
+			rig.queue_motion_segment(
+				a, b, EWDioramaTerrainBuilder.coord_to_world(a, fy),
+				EWDioramaTerrainBuilder.coord_to_world(b, ty), step_kind, delay if first else 0.0
+			)
+			first = false
+			continue
+
+		# For PUSH / MAGNET_SNAP trails: coalesce consecutive flat slides while splitting at cliff drops!
+		var cur_kind := default_kind
+		if fy > ty + 0.25:
+			cur_kind = "DROP_SLAM"
+		elif default_kind == "PUSH" and fb.surface != null and (
+			(fb.surface.substance == EWTypes.Substance.WATER and fb.surface.phase == -1)
+			or (fb.surface.substance == EWTypes.Substance.OIL and fb.surface.phase == 0)
+		):
+			cur_kind = "SLIDE"
+		if seg_kind == "":
+			seg_from = a
+			seg_kind = cur_kind
+		if cur_kind != seg_kind or cur_kind == "DROP_SLAM":
+			if seg_from != a:
+				var sfy := EWDioramaTerrainBuilder.unit_stand_y(state.cell_at(seg_from))
+				rig.queue_motion_segment(
+					seg_from, a, EWDioramaTerrainBuilder.coord_to_world(seg_from, sfy),
+					EWDioramaTerrainBuilder.coord_to_world(a, fy), seg_kind, delay if first else 0.0
+				)
+				first = false
+			if cur_kind == "DROP_SLAM":
+				rig.queue_motion_segment(
+					a, b, EWDioramaTerrainBuilder.coord_to_world(a, fy),
+					EWDioramaTerrainBuilder.coord_to_world(b, ty), "DROP_SLAM", delay if first else 0.0
+				)
+				first = false
+				seg_from = b
+				seg_kind = ""
+			else:
+				seg_from = a
+				seg_kind = cur_kind
+	if seg_kind != "":
+		var last_p: Vector2i = pts[n - 1] as Vector2i
+		if state.in_bounds(seg_from) and state.in_bounds(last_p) and seg_from != last_p:
+			var lfy := EWDioramaTerrainBuilder.unit_stand_y(state.cell_at(seg_from))
+			var lty := EWDioramaTerrainBuilder.unit_stand_y(state.cell_at(last_p))
+			rig.queue_motion_segment(
+				seg_from, last_p, EWDioramaTerrainBuilder.coord_to_world(seg_from, lfy),
+				EWDioramaTerrainBuilder.coord_to_world(last_p, lty), seg_kind, delay if first else 0.0
+			)
+
+
 func play_timeline(state: EWState, timeline: Dictionary) -> void:
 	if fx_3d != null:
 		fx_3d.play_timeline(state, timeline)
+	if state == null:
+		return
+	var rig_lookup: Dictionary = unit_rigs.duplicate()
+	var cues: Array = timeline.get("cues", [])
+	for raw_c in cues:
+		if not (raw_c is Dictionary):
+			continue
+		var cue: Dictionary = raw_c
+		var delay := float(cue.get("time", 0.0))
+		var ev: Dictionary = cue.get("event", {})
+		var et := String(cue.get("type", ev.get("type", "")))
+		var bid := String(ev.get("body_id", ""))
+		if et in ["MOVE", "PUSH", "MAGNET_SNAP", "DROP_SLAM"]:
+			var rig: EWDioramaUnitRig = rig_lookup.get(bid, null) as EWDioramaUnitRig
+			if rig == null:
+				continue
+			var pts: Array = ev.get("path", ev.get("trail", []))
+			if pts.size() >= 2:
+				_queue_waypoints_on_rig(rig, state, pts, et, delay)
+			else:
+				var fp: Vector2i = ev.get("from", Vector2i(-1, -1))
+				var tp: Vector2i = ev.get("to", Vector2i(-1, -1))
+				if state.in_bounds(fp) and state.in_bounds(tp) and fp != tp:
+					_queue_waypoints_on_rig(rig, state, [fp, tp], et, delay)
+		elif et == "COLLISION":
+			var cp: Vector2i = ev.get("pos", Vector2i(-1, -1))
+			var mover_id := String(ev.get("mover_id", ""))
+			if mover_id != "":
+				var rig_m: EWDioramaUnitRig = rig_lookup.get(mover_id, null) as EWDioramaUnitRig
+				var rig_b: EWDioramaUnitRig = rig_lookup.get(bid, null) as EWDioramaUnitRig
+				if rig_m != null and state.in_bounds(cp):
+					var cy := EWDioramaTerrainBuilder.unit_stand_y(state.cell_at(cp))
+					var target_w := EWDioramaTerrainBuilder.coord_to_world(cp, cy)
+					rig_m.queue_motion_segment(cp, cp, rig_m.position, target_w, "COLLISION", delay)
+					if rig_b != null:
+						rig_b.queue_hit_recoil((target_w - rig_m.position).normalized(), 1.15, delay)
+			else:
+				var rig_c: EWDioramaUnitRig = rig_lookup.get(bid, null) as EWDioramaUnitRig
+				var hit_p: Vector2i = ev.get("hit_pos", Vector2i(-1, -1))
+				if rig_c != null and state.in_bounds(cp):
+					var cy := EWDioramaTerrainBuilder.unit_stand_y(state.cell_at(cp))
+					var cw := EWDioramaTerrainBuilder.coord_to_world(cp, cy)
+					var d_vec := Vector2(hit_p - cp) if hit_p.x >= 0 and hit_p != cp else Vector2(EWTypes.dir_vec(int(ev.get("dir", EWTypes.Dir.E))))
+					var target_w := cw + Vector3(d_vec.x, 0.0, d_vec.y)
+					rig_c.queue_motion_segment(cp, cp, cw, target_w, "COLLISION", delay)
+		elif et == "ENEMY_ACT":
+			var eid := String(ev.get("body_id", ev.get("enemy_id", "")))
+			var rig_e: EWDioramaUnitRig = rig_lookup.get(eid, null) as EWDioramaUnitRig
+			if rig_e != null:
+				var ep: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				var tiles: Array = ev.get("tiles", [])
+				var ldir := Vector3(0.0, 0.0, 1.0)
+				if ep.x >= 0 and not tiles.is_empty() and tiles[0] is Vector2i:
+					var dv := Vector2((tiles[0] as Vector2i) - ep)
+					if dv.length_squared() > 0.01:
+						ldir = Vector3(dv.x, 0.0, dv.y).normalized()
+				rig_e.queue_cast_lunge(ldir, delay)
+		elif et == "DAMAGE":
+			var rig_d: EWDioramaUnitRig = rig_lookup.get(bid, null) as EWDioramaUnitRig
+			if rig_d != null:
+				var dmg_amt := float(ev.get("amount", 2))
+				var rec_dir := Vector3.ZERO
+				var src_p: Vector2i = ev.get("from", ev.get("source_pos", Vector2i(-1, -1)))
+				var dst_p: Vector2i = ev.get("pos", Vector2i(-1, -1))
+				if src_p.x >= 0 and dst_p.x >= 0 and src_p != dst_p:
+					var dv := Vector2(dst_p - src_p).normalized()
+					rec_dir = Vector3(dv.x, 0.0, dv.y)
+				rig_d.queue_hit_recoil(rec_dir, clampf(0.75 + dmg_amt * 0.22, 0.75, 1.5), delay)
+		elif et in ["DEATH", "PIT_KILL", "SHATTER"]:
+			var rig_k: EWDioramaUnitRig = unit_rigs.get(bid, null) as EWDioramaUnitRig
+			if rig_k != null:
+				var death_kind := "PIT_KILL" if (et == "PIT_KILL" or String(ev.get("source", "")) == "PIT_FALL") else et
+				unit_rigs.erase(bid)
+				rig_k.start_death_choreography(death_kind, delay)
+				_dying_rigs.append(rig_k)
+
+	# Light dramatic camera impact punches (3-4% micro zoom-punch + directional spring kick)
+	if _shake_enabled:
+		for raw_imp in timeline.get("impact_cues", []):
+			if raw_imp is Dictionary:
+				var imp: Dictionary = raw_imp
+				_cam_impact_queue.append({
+					"delay": float(imp.get("time", 0.0)),
+					"level": int(imp.get("level", 1)),
+					"dir": imp.get("dir", Vector2.ZERO) as Vector2,
+				})
 
 
 func clear_fx() -> void:
 	if fx_3d != null:
 		fx_3d.clear()
+	_cam_impact_queue.clear()
+	_cam_zoom_kick.snap(0.0)
+	_cam_pos_kick.snap(Vector3.ZERO)
+	for dr: EWDioramaUnitRig in _dying_rigs:
+		if is_instance_valid(dr):
+			dr.queue_free()
+	_dying_rigs.clear()
+	for rig_raw in unit_rigs.values():
+		var r: EWDioramaUnitRig = rig_raw as EWDioramaUnitRig
+		if is_instance_valid(r):
+			r.clear_motion_queues()
 
 
 func _apply_biome_atmosphere(ambient_temp: int, scenario_id: String = "") -> void:
@@ -355,36 +564,63 @@ func sync_frame(delta: float, frame: EWPresentationFrame, pack: EWVisualPack, fx
 	if tac_sig != _last_tactical_sig:
 		_last_tactical_sig = tac_sig
 		terrain_builder.rebuild_tactical_inlays(tactical_root, frame)
-	_sync_hover_reticle(st, frame.hovered_tile, frame.sandbox_edit_mode)
-
 	var dt := clampf(delta, 0.001, 0.05)
-	var damp := clampf(1.0 - exp(-dt * (24.0 if _camera_dragging else 13.0)), 0.0, 1.0)
+	var hitstop_scale := fx.get_time_scale() if fx != null else 1.0
+	var anim_spd := clampf(fx.anim_speed, 0.5, 4.0) if fx != null else 1.0
+	var eff_dt := dt * anim_spd * hitstop_scale
+	var delay_dt := dt * hitstop_scale
+	if fx != null:
+		_shake_enabled = fx.shake_enabled
+
+	_sync_hover_reticle(st, frame.hovered_tile, frame.sandbox_edit_mode, dt)
+
 	var use_px := _parallax_enabled and not _camera_dragging and absf(_orbit_yaw_deg) < 1.0 and _pan_offset.length_squared() < 0.01
-	_smooth_parallax = _smooth_parallax.lerp(_pointer_ndc if use_px else Vector2.ZERO, clampf(1.0 - exp(-dt * 5.0), 0.0, 1.0))
-	_smooth_orbit_yaw = lerpf(_smooth_orbit_yaw, _orbit_yaw_deg, damp)
-	_smooth_orbit_pitch = lerpf(_smooth_orbit_pitch, _orbit_pitch_deg, damp)
-	_smooth_zoom = lerpf(_smooth_zoom, _zoom_factor, clampf(1.0 - exp(-dt * 14.0), 0.0, 1.0))
-	_smooth_pan = _smooth_pan.lerp(_pan_offset, damp)
+	_parallax_spring.step(dt, _pointer_ndc if use_px else Vector2.ZERO)
+	_yaw_spring.step(dt, _orbit_yaw_deg)
+	_pitch_spring.step(dt, _orbit_pitch_deg)
+	_zoom_spring.step(dt, _zoom_factor)
+	_pan_spring.step(dt, _pan_offset)
+
 	if _safe_rect.size.x > 80.0 and _safe_rect.size.y > 80.0:
 		if not _safe_rect_ready:
 			_smooth_safe_rect = _safe_rect
 			_safe_rect_ready = true
 		else:
-			var sr_t := clampf(1.0 - exp(-dt * 12.0), 0.0, 1.0)
+			var sr_t := EWMotion.exp_alpha(12.0, dt)
 			_smooth_safe_rect = Rect2(_smooth_safe_rect.position.lerp(_safe_rect.position, sr_t), _smooth_safe_rect.size.lerp(_safe_rect.size, sr_t))
 
 	var desired_focus := Vector3.ZERO
 	if st.in_bounds(_focus_tile) and _pan_offset.length_squared() < 0.01:
 		desired_focus = (EWDioramaTerrainBuilder.coord_to_world(_focus_tile, 0.0) - Vector3(float(st.width) * 0.5, 0.0, float(st.height) * 0.5)) * 0.06
 		desired_focus.y = 0.0
-	_smooth_focus_offset = _smooth_focus_offset.lerp(desired_focus, clampf(1.0 - exp(-dt * 7.5), 0.0, 1.0))
+	_focus_spring.step(dt, desired_focus)
+	_tick_camera_impacts(dt)
 
 	_update_camera_transform(fx.compute_shake_offset(frame.anim_time) if fx != null else Vector2.ZERO)
-	_tick_living_sanctuary(delta)
-	_sync_units(delta, st, frame, pack, fx)
+	_tick_living_sanctuary(dt)
+	_sync_units(eff_dt, delay_dt, st, frame, pack, fx)
 	_sync_preview_ghosts(frame, pack)
 	if fx_3d != null:
-		fx_3d.tick(delta, st.ambient_temp, st.wind)
+		fx_3d.tick(eff_dt, st.ambient_temp, st.wind, delay_dt)
+
+
+func _tick_camera_impacts(dt: float) -> void:
+	for i in range(_cam_impact_queue.size() - 1, -1, -1):
+		var imp := _cam_impact_queue[i]
+		var dly := float(imp["delay"]) - dt
+		if dly > 0.0:
+			imp["delay"] = dly
+			continue
+		_cam_impact_queue.remove_at(i)
+		if _shake_enabled:
+			var lvl := int(imp["level"])
+			var d2: Vector2 = imp["dir"] as Vector2
+			var kick_z := -0.038 if lvl >= 2 else -0.020
+			_cam_zoom_kick.kick(kick_z)
+			var kdir := Vector3(d2.x, -0.35, d2.y).normalized() if d2.length_squared() > 0.01 else Vector3(0.25, -0.85, 0.25).normalized()
+			_cam_pos_kick.kick(kdir * (0.28 if lvl >= 2 else 0.14))
+	_cam_zoom_kick.step(dt, 0.0)
+	_cam_pos_kick.step(dt, Vector3.ZERO)
 
 
 func _tick_living_sanctuary(delta: float) -> void:
@@ -407,8 +643,9 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 		return
 	var w := float(maxi(4, _last_grid_w))
 	var h := float(maxi(4, _last_grid_h))
-	var yaw_rad := deg_to_rad(BASE_YAW_DEG + _smooth_orbit_yaw + _smooth_parallax.x * 0.42)
-	var pitch_rad := deg_to_rad(clampf(BASE_PITCH_DEG + _smooth_orbit_pitch - _smooth_parallax.y * 0.26, 20.0, 58.0))
+	var px_v := _parallax_spring.y
+	var yaw_rad := deg_to_rad(BASE_YAW_DEG + _yaw_spring.y + px_v.x * 0.42)
+	var pitch_rad := deg_to_rad(clampf(BASE_PITCH_DEG + _pitch_spring.y - px_v.y * 0.26, 20.0, 58.0))
 	_cam_yaw_rad = yaw_rad
 	var vw := maxf(320.0, _view_size.x)
 	var vh := maxf(200.0, _view_size.y)
@@ -420,9 +657,11 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 	var span_z := (w * sin(base_ay) + h * cos(base_ay)) * sin(deg_to_rad(BASE_PITCH_DEG)) + 2.15
 	var dist_y := span_z / maxf(0.1, 2.0 * tan_half_v * clampf(sr.size.y / vh, 0.35, 1.0))
 	var dist_x := ((w * cos(base_ay) + h * sin(base_ay)) * 0.98) / maxf(0.1, 2.0 * tan_half_v * aspect * clampf(sr.size.x / vw, 0.35, 1.0))
-	var dist := clampf(maxf(dist_x, dist_y) * _smooth_zoom, 8.2, 42.0)
+	var eff_zoom := clampf(_zoom_spring.y + clampf(_cam_zoom_kick.y, -0.055, 0.04), 0.54, 1.50)
+	var dist := clampf(maxf(dist_x, dist_y) * eff_zoom, 8.2, 42.0)
 
-	var board_center := Vector3(w * 0.5 + _smooth_pan.x, 0.22, h * 0.5 + _smooth_pan.y) + _smooth_focus_offset
+	var pan_v := _pan_spring.y
+	var board_center := Vector3(w * 0.5 + pan_v.x, 0.22, h * 0.5 + pan_v.y) + _focus_spring.y + _cam_pos_kick.y * 0.35
 	var offset_dir := Vector3(sin(yaw_rad) * cos(pitch_rad), sin(pitch_rad), cos(yaw_rad) * cos(pitch_rad)).normalized()
 	var fwd := -offset_dir
 	var right_v := fwd.cross(Vector3.UP).normalized()
@@ -431,7 +670,7 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 	var half_world_h := dist * tan_half_v
 	var target := board_center - right_v * (((safe_center.x - vw * 0.5) / (vw * 0.5)) * half_world_h * aspect) \
 		+ up_v * ((((safe_center.y - vh * 0.5) / (vh * 0.5)) - 0.055) * half_world_h) \
-		+ right_v * (shake_px.x * 0.014) - up_v * (shake_px.y * 0.014)
+		+ right_v * (shake_px.x * 0.013) - up_v * (shake_px.y * 0.013)
 	camera.look_at_from_position(target + offset_dir * dist, target, Vector3.UP)
 
 	# Temporally stable jitter-free tilt-shift rack focus (board razor-sharp, distant periphery softly blurred)
@@ -447,8 +686,10 @@ func _update_camera_transform(shake_px: Vector2) -> void:
 			attr.dof_blur_amount = 0.18
 
 
-func _sync_hover_reticle(st: EWState, hovered: Vector2i, is_sandbox: bool) -> void:
+func _sync_hover_reticle(st: EWState, hovered: Vector2i, is_sandbox: bool, dt: float) -> void:
 	if not st.in_bounds(hovered):
+		_reticle_was_visible = false
+		_last_hover_coord = Vector2i(-1, -1)
 		if is_instance_valid(_hover_reticle):
 			_hover_reticle.visible = false
 		return
@@ -461,11 +702,24 @@ func _sync_hover_reticle(st: EWState, hovered: Vector2i, is_sandbox: bool) -> vo
 		_hover_sandbox_mode = mode_i
 		var hc := Color(0.20, 0.84, 0.98, 0.94) if is_sandbox else Color(0.98, 0.78, 0.24, 0.94)
 		_hover_reticle.material_override = terrain_builder.element_mat("tac_hov_%d" % mode_i, 6, hc, Color(1.0, 0.98, 0.84), 0.84)
-	_hover_reticle.position = EWDioramaTerrainBuilder.coord_to_world(hovered, EWDioramaTerrainBuilder.tile_top_y(st.cell_at(hovered)) + 0.064)
+	var desired := EWDioramaTerrainBuilder.coord_to_world(hovered, EWDioramaTerrainBuilder.tile_top_y(st.cell_at(hovered)) + 0.064)
+	if not _reticle_was_visible:
+		_reticle_was_visible = true
+		_last_hover_coord = hovered
+		_reticle_spring.snap(desired)
+		_reticle_scale_spring.snap(0.86)
+		_reticle_scale_spring.kick(0.10)
+	elif hovered != _last_hover_coord:
+		_last_hover_coord = hovered
+		_reticle_scale_spring.kick(0.075)
+	_hover_reticle.position = _reticle_spring.step(dt, desired)
+	var breathe := 1.0 + 0.016 * sin(_stage_time * 3.8)
+	var rsc := clampf(_reticle_scale_spring.step(dt, 1.0) * breathe, 0.78, 1.14)
+	_hover_reticle.scale = Vector3(rsc, 1.0, rsc)
 	_hover_reticle.visible = true
 
 
-func _sync_units(delta: float, st: EWState, frame: EWPresentationFrame, pack: EWVisualPack, fx: EWBoardFX) -> void:
+func _sync_units(eff_dt: float, delay_dt: float, st: EWState, frame: EWPresentationFrame, pack: EWVisualPack, fx: EWBoardFX) -> void:
 	var alive_ids: Dictionary = {}
 	for raw_id in st.bodies.keys():
 		var bid := String(raw_id)
@@ -483,7 +737,7 @@ func _sync_units(delta: float, st: EWState, frame: EWPresentationFrame, pack: EW
 			units_root.add_child(rig)
 			unit_rigs[bid] = rig
 		rig.sync_from_state(b, st, frame, pack, fx, _cam_yaw_rad)
-		rig.tick_motion(delta, frame.anim_time)
+		rig.tick_motion(eff_dt, frame.anim_time, delay_dt)
 
 	for old_id in unit_rigs.keys():
 		if not alive_ids.has(old_id):
@@ -491,6 +745,19 @@ func _sync_units(delta: float, st: EWState, frame: EWPresentationFrame, pack: EW
 			if is_instance_valid(old_rig):
 				old_rig.queue_free()
 			unit_rigs.erase(old_id)
+
+	# Tick active 3D death / pit-fall rigs cleanly and dispose once choreography finishes
+	for i in range(_dying_rigs.size() - 1, -1, -1):
+		var dr := _dying_rigs[i]
+		if not is_instance_valid(dr):
+			_dying_rigs.remove_at(i)
+			continue
+		if dr.sprite_quad != null and not bool(dr.is_dying and dr.death_finished):
+			dr.sprite_quad.rotation = Vector3(-0.20, _cam_yaw_rad, 0.0)
+		dr.tick_motion(eff_dt, frame.anim_time, delay_dt)
+		if dr.death_finished:
+			dr.queue_free()
+			_dying_rigs.remove_at(i)
 
 
 func _sync_preview_ghosts(frame: EWPresentationFrame, pack: EWVisualPack) -> void:

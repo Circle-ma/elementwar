@@ -63,6 +63,12 @@ var shake_enabled: bool:
 	set(v):
 		fx.shake_enabled = v
 
+var anim_speed: float:
+	get:
+		return fx.anim_speed
+	set(v):
+		fx.anim_speed = clampf(v, 0.5, 4.0)
+
 var visual_offsets: Dictionary:
 	get:
 		return fx.visual_offsets
@@ -384,12 +390,13 @@ func trigger_shake(strength: float = 6.0, duration: float = 0.22) -> void:
 
 func clear_fx() -> void:
 	fx.clear()
+	_call_skin(&"clear_fx", [], false)
 
 
 func spawn_event_fx(events: Array) -> void:
 	if state == null:
 		return
-	play_timeline(EWTimeline.compile(events))
+	play_timeline(EWTimeline.compile(events, "", fx.anim_speed))
 
 
 func play_timeline(timeline: Dictionary) -> void:

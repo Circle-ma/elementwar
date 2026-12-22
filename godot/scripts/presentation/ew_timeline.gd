@@ -95,10 +95,13 @@ static func _step_advance_after(ev_type: String) -> float:
 	return 0.0
 
 
-static func compile(events: Array, chain_name: String = "") -> Dictionary:
-	## Compiles a causal event array into synchronized visual + audio cues.
+static func compile(events: Array, chain_name: String = "", speed_scale: float = 1.0) -> Dictionary:
+	## Compiles a causal event array into synchronized visual + audio + camera-impact cues.
+	var inv_speed := 1.0 / clampf(speed_scale, 0.5, 4.0)
+	var max_delay := MAX_CASCADE_DELAY * inv_speed
 	var cues: Array[Dictionary] = []
 	var audio_cues: Array[Dictionary] = []
+	var impact_cues: Array[Dictionary] = []
 	var t_cursor := 0.0
 	var combo_step := 0
 	var enemy_acts := 0
@@ -112,7 +115,7 @@ static func compile(events: Array, chain_name: String = "") -> Dictionary:
 		var et := String(ev.get("type", ""))
 		if et == "ENEMY_ACT":
 			if enemy_acts > 0:
-				t_cursor = minf(MAX_CASCADE_DELAY, t_cursor + ENEMY_ACT_STEP)
+				t_cursor = minf(max_delay, t_cursor + ENEMY_ACT_STEP * inv_speed)
 				slice_idx += 1
 				seen_sfx.clear()
 			enemy_acts += 1
@@ -155,15 +158,30 @@ static func compile(events: Array, chain_name: String = "") -> Dictionary:
 			"pitch": pitch,
 		})
 
-		var step_dt := _step_advance_after(et)
+		var imp_lvl := _impact_level(et)
+		if imp_lvl > 0:
+			var imp_pos: Vector2i = ev.get("pos", ev.get("to", Vector2i(-1, -1)))
+			var imp_from: Vector2i = ev.get("from", Vector2i(-1, -1))
+			var imp_dir := Vector2.ZERO
+			if imp_from.x >= 0 and imp_pos.x >= 0 and imp_from != imp_pos:
+				imp_dir = Vector2(imp_pos - imp_from).normalized()
+			impact_cues.append({
+				"time": t_cursor,
+				"level": imp_lvl,
+				"type": et,
+				"pos": imp_pos,
+				"dir": imp_dir,
+			})
+
+		var step_dt := _step_advance_after(et) * inv_speed
 		if step_dt > 0.0:
-			t_cursor = minf(MAX_CASCADE_DELAY, t_cursor + step_dt)
+			t_cursor = minf(max_delay, t_cursor + step_dt)
 			slice_idx += 1
 			seen_sfx.clear()
 
 	var total_dur := t_cursor
 	if chain_name != "":
-		var chain_t := minf(MAX_CASCADE_DELAY + 0.05, t_cursor + CHAIN_TAIL_GAP)
+		var chain_t := minf(max_delay + 0.05 * inv_speed, t_cursor + CHAIN_TAIL_GAP * inv_speed)
 		audio_cues.append({
 			"time": chain_t,
 			"id": "chain",
@@ -177,7 +195,18 @@ static func compile(events: Array, chain_name: String = "") -> Dictionary:
 	return {
 		"cues": cues,
 		"audio_cues": audio_cues,
+		"impact_cues": impact_cues,
 		"total_duration": total_dur,
 		"chain_name": chain_name,
 		"slice_count": slice_idx + 1,
+		"speed_scale": clampf(speed_scale, 0.5, 4.0),
 	}
+
+
+static func _impact_level(ev_type: String) -> int:
+	match ev_type:
+		"OVERLOAD", "FLASHOVER", "MAGNET_SNAP", "PIT_KILL":
+			return 2
+		"DROP_SLAM", "SHARD_WAVE", "BRITTLE_BURST", "RESONANCE_CHAIN", "OVERWATCH_TRIGGER":
+			return 1
+	return 0
